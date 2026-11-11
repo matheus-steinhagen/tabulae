@@ -42,7 +42,7 @@ test("recusa devolve o código e o texto digitado; erro de transporte vira códi
   const r = await s.edit("Duna", "autor", "Lem");
   assert.deepEqual(r, { kind: "refused", code: "divergence", message: "m", typed: "Lem" });
   assert.equal(store.entries.length, 0);
-  assert.deepEqual(await s.edit("Sumiu", "autor", "x"), { kind: "error", code: "row_gone", message: "Sumiu" });
+  assert.deepEqual(await s.edit("Sumiu", "autor", "x"), { kind: "error", code: "row_gone", message: "Sumiu", typed: "x" });
 });
 
 test("sem resposta: a gravação fica pendente e o request.status a resolve", async () => {

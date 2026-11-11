@@ -1,0 +1,96 @@
+// As operações da fase 3 (especificação 3.2, 3.4, 3.5) contra o incisa real,
+// numa pasta temporária com dados inventados.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CsvSession } from "../src/core/csvSession.js";
+import { REAL_INCISA, realIncisaAvailable } from "./helpers.js";
+
+const skip = realIncisaAvailable() ? false : `incisa ausente em ${REAL_INCISA}`;
+
+async function withCsv(content: string, run: (csv: string, s: CsvSession) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "tabularium-ops-"));
+  try {
+    const csv = join(dir, "Teste.csv");
+    writeFileSync(csv, content);
+    const s = new CsvSession(csv, { executable: REAL_INCISA, env: { ...process.env, XDG_STATE_HOME: join(dir, "state") } });
+    assert.equal((await s.load()).kind, "ok");
+    await run(csv, s);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const NAMED = '@document-title,autor,tags\nAlfa,Um,"[""x""]"\nBeta,Dois,\n';
+const UNNAMED = "a,b\n1,2\n3,4\n";
+
+test("linha nova com nome, renomear, apagar; desfazer e refazer", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    assert.equal((await s.addRow("Gama", {})).kind, "committed");
+    await s.load();
+    assert.deepEqual(s.table!.keys, ["Alfa", "Beta", "Gama"]);
+    assert.equal((await s.renameRow("Gama", "Delta")).kind, "committed");
+    await s.load();
+    assert.deepEqual(s.table!.keys, ["Alfa", "Beta", "Delta"]);
+    assert.equal((await s.deleteRow("Beta")).kind, "committed");
+    const after = await s.load();
+    assert.ok(after.kind === "ok" && after.changed.length === 0, "a própria operação não é destacada");
+    assert.deepEqual(s.table!.keys, ["Alfa", "Delta"]);
+    assert.equal((await s.undo()).kind, "committed");
+    await s.load();
+    assert.deepEqual(s.table!.keys, ["Alfa", "Beta", "Delta"]);
+    assert.equal((await s.redo()).kind, "committed");
+    await s.load();
+    assert.deepEqual(s.table!.keys, ["Alfa", "Delta"]);
+    assert.equal(s.canRedo(), false);
+  });
+});
+
+test("linha sem nome nasce com um valor (D-017); sem valor o incisa recusa", { skip }, async () => {
+  await withCsv(UNNAMED, async (csv, s) => {
+    const empty = await s.addRow(null, {});
+    assert.equal(empty.kind, "refused");
+    assert.equal((await s.addRow(null, { b: "9" })).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "a,b\n1,2\n3,4\n,9\n");
+  });
+});
+
+test("lista, esvaziar e apagar coluna", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    assert.equal((await s.edit("Alfa", "tags", ["x", "y"])).kind, "committed");
+    assert.match(readFileSync(csv, "utf8"), /Alfa,Um,"\[""x"", ""y""\]"/);
+    assert.equal((await s.edit("Alfa", "autor", null)).kind, "committed");
+    assert.match(readFileSync(csv, "utf8"), /^Alfa,,/m);
+    assert.equal((await s.deleteColumn("tags")).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8").split("\n")[0], "@document-title,autor");
+    assert.equal((await s.undo()).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8").split("\n")[0], "@document-title,autor,tags");
+  });
+});
+
+test("divergence: outra coluna mudou grava de novo; a mesma pede escolha; o desfazer recusado traz a operação", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    writeFileSync(csv, readFileSync(csv, "utf8").replace("Alfa,Um", "Alfa,Um por fora"));
+    const retried = await s.edit("Alfa", "tags", ["z"]);
+    assert.equal(retried.kind, "committed", JSON.stringify(retried));
+    assert.match(readFileSync(csv, "utf8"), /Alfa,Um por fora,"\[""z""\]"/);
+    writeFileSync(csv, readFileSync(csv, "utf8").replace("Beta,Dois", "Beta,Dois por fora"));
+    const chosen = await s.edit("Beta", "autor", "Dois meu");
+    assert.equal(chosen.kind, "choose");
+    if (chosen.kind !== "choose") return;
+    assert.equal(chosen.choice.theirs, "Dois por fora");
+    const written = await s.writeChosen(chosen.choice);
+    assert.equal(written.kind, "committed", JSON.stringify(written));
+    assert.match(readFileSync(csv, "utf8"), /Beta,Dois meu,/);
+    writeFileSync(csv, readFileSync(csv, "utf8").replace("Beta,Dois meu", "Beta,Outro"));
+    const undone = await s.undo();
+    assert.equal(undone.kind, "refused");
+    assert.ok(undone.kind === "refused" && undone.op?.action === "edit" && undone.op.before === "Dois por fora");
+    await s.load();
+    const reverted = await s.revert(undone.kind === "refused" ? undone.op! : (null as never));
+    assert.equal(reverted.kind, "committed", JSON.stringify(reverted));
+    assert.match(readFileSync(csv, "utf8"), /Beta,Dois por fora,/);
+  });
+});

@@ -10,6 +10,8 @@ const ROOT = process.cwd();
 const messages = JSON.parse(readFileSync(join(ROOT, "locale/pt-BR.json"), "utf8")) as Record<string, string>;
 /** Chaves montadas em tempo de execução: o prefixo e a chave de reserva. */
 const DYNAMIC_PREFIXES: Record<string, string> = { "error.": "error.fallback" };
+/** Os nomes dos comandos da grade, montados de uma lista de ids em src/plugin/main.ts. */
+const GRID_COMMANDS = ["add_row", "delete_row", "rename_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo"];
 
 test("troca os valores e devolve a chave ausente", () => {
   const m = { "a.b": "Olá, {nome}; {falta}" };
@@ -36,4 +38,5 @@ test("toda chave usada em src/ existe no locale", () => {
     }
   }
   for (const fallback of Object.values(DYNAMIC_PREFIXES)) assert.ok(fallback in messages, fallback);
+  for (const id of GRID_COMMANDS) assert.ok(`command.${id}` in messages, `command.${id}`);
 });

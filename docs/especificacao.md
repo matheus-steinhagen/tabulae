@@ -155,3 +155,57 @@ O comando "Tabularium: medir" reabre o CSV ativo N vezes e edita uma célula N v
 2. `npm run build` gera o plugin e a sondagem; `npm run vault` monta a vault de teste com dados inventados.
 3. No Obsidian real, na vault de teste: um CSV abre na grade, navega pelo teclado, uma célula é editada e gravada; uma gravação de fora aparece destacada, com o contador.
 4. A sondagem e a medição gravam os seus arquivos, e o diário recebe a F-06 e os números.
+
+---
+
+## 3. Fase 3 — o uso do dia a dia
+
+> **"Pode implementar" do Stein em 2026-11-11**, sobre a lista: acrescentar e apagar linhas, editar listas, criar e renomear colunas, a mesclagem quando outro programa gravou antes, colar e preencher.
+
+### 3.1 Para quê
+
+A grade da fase 2 mostra e edita uma célula. A fase 3 dá o que falta para usar o CSV no dia a dia sem abrir outro programa: linhas novas, apagadas e renomeadas; listas; apagar uma coluna; desfazer; e não perder o que a pessoa digitou quando outro programa gravou antes.
+
+### 3.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | **Linha nova.** Num CSV com nome, o comando pede o nome (`record.add` com `name`). Num CSV sem nome, uma linha de rascunho aparece no fim da grade e vai ao arquivo com o primeiro valor digitado (`record.add` com `fields`): o incisa recusa a linha sem nome e sem valor | GRD-02, DEC-12; S-27; D-017 |
+| 2 | **Apagar a linha** ativa, com confirmação que mostra a linha (`record.delete`, com o hash) | GRD-08 |
+| 3 | **Renomear a linha** ativa, num CSV com nome (`record.rename`; a resposta traz a `ref` nova) | GRD-02 |
+| 4 | **Editar uma lista** como o JSON do arquivo (`["a", "b"]`); o texto que não é uma lista de textos é recusado na tela, com o que foi digitado | VAL-04, DEC-09 |
+| 5 | **Esvaziar a célula** (Delete) e **copiar a de cima** (Ctrl+D) | GRD-01, VAL-05 |
+| 6 | **Apagar a coluna** ativa, com confirmação que diz quantas linhas têm valor (`record.edit` com `where` `exists`, `all` e `unset`, S-09); sem valor em nenhuma linha, a coluna some do cabeçalho (L-3) | GRD-08 |
+| 7 | **Desfazer e refazer** (Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z) as operações do próprio tabularium nesta sessão (`op.undo`, `op.redo`); a recusa diz o motivo; recusado o desfazer de uma célula, a tela oferece **reverter a célula** ao valor de antes, por uma edição protegida pelo hash | SIN-05, SIN-06; D-018 |
+| 8 | **A mesclagem de três vias** quando a gravação de uma célula volta `divergence`: outra coluna mudou, grava a da pessoa com o hash novo e avisa; a mesma coluna mudou, a pessoa escolhe entre o valor dela e o do arquivo, pelo teclado; não mescla quando a linha sumiu ou a linha sem nome mudou de lugar, e mostra o que foi digitado | SIN-02, S-03; D-020 |
+| 9 | **O LibreOffice aberto:** com o `.~lock.<arquivo>#` ao lado, a grade fica só para leitura, com o aviso "o arquivo pode estar aberto em outro programa" | GRD-09, DEC-31; D-019 |
+| 10 | **Copiar a célula** (Ctrl+C) como texto; numa lista, o JSON | GRD-01, VAL-04 |
+| 11 | Cada ação é um **comando** ("Tabularium: …"), desligado sem grade ativa; as teclas da grade chamam os mesmos comandos | GRD-01 |
+
+### 3.3 O que não entra, e por quê
+
+| Pedido | Por que fica | Quando |
+|---|---|---|
+| Criar coluna | A coluna nova nasce como **coluna de intenção** (DEC-19, GRD-06), guardada na configuração da vista; a configuração (`data.json`) é da fase das vistas | Fase 4 |
+| Renomear coluna | O incisa não renomeia coluna (G-164); simular por várias edições contraria a GRD-08 | Quando o G-164 chegar |
+| Colar e preencher várias células | Cada célula seria um pedido e um undo (ARQ-05); a DEC-17 pede o lote do incisa (G-158) | Quando o G-158 chegar |
+
+Ficam também para depois: a conversão pelo locale (VAL), as vistas, os filtros e as ordens, as fórmulas, o bloco embutido, a exportação, o conflito do Syncthing (SIN-04) e "Ir para a linha" (GRD-10).
+
+### 3.4 O desfazer
+
+- A sessão guarda, em memória, a pilha das operações do próprio tabularium neste CSV (o `operation_id`, o que foi feito e, numa célula, o valor de antes: SIN-06). Uma gravação nova esvazia a pilha do refazer.
+- Ctrl+Z manda `op.undo` com o `operation_id` do topo; `committed` tira da pilha e põe o undo na pilha do refazer; uma recusa (`divergence`, `authorship`, `not_found`) diz o motivo (ARQ-12) e deixa as pilhas como estão.
+- Recusado o desfazer de uma célula, a faixa oferece "reverter a célula": uma confirmação mostra o valor atual e o que vai voltar; Enter grava pela edição comum, com o hash.
+- Fechar a grade esquece as pilhas (o valor de antes não é guardado em disco: R-01; o G-168 é o caminho para depois).
+
+### 3.5 A mesclagem
+
+- Uma função pura recebe o valor lido (a base), o valor atual (os `fields` da `divergence`), a coluna tocada e o valor digitado, e devolve: gravar de novo (com o `current_hash` da recusa), já está igual (nada a gravar), escolher (a mesma coluna mudou) ou não mesclar (motivo).
+- Na escolha, uma janela mostra a coluna, o valor do arquivo e o da pessoa; as setas escolhem o lado, Enter aplica, Esc guarda o que foi digitado na faixa.
+- A gravação de novo vai pela fila do CSV, como qualquer gravação.
+
+### 3.6 Aceite da fase 3
+
+1. `npm run check` e `npm test` passam; a sessão tem testes de cada operação contra o incisa real (linha nova com e sem nome, apagar, renomear, lista, esvaziar, apagar coluna, desfazer, refazer, a mesclagem), e a mesclagem tem testes puros.
+2. Na vault de teste, no Obsidian: cada peça da 3.2 feita pelo teclado; um `.~lock` criado à mão deixa a grade só para leitura; uma gravação de fora seguida de uma edição na mesma linha mescla ou pede a escolha.

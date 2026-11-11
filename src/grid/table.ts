@@ -15,9 +15,13 @@
  *   as refs são "caminho/Nome"; a chave da linha é o nome ou o número da
  *   linha do arquivo ("caminho:12" → "12").
  * - cellText(value) mostra uma lista como itens separados por vírgula e
- *   ausente como vazio; isList diz se o valor original era lista.
- * - A tabela é imutável depois de montada; replaceRow devolve outra linha
- *   atualizada sem copiar as colunas inteiras.
+ *   ausente como vazio; isList diz se o valor original era lista, e
+ *   listOf devolve a lista original (para editar e copiar como o JSON do
+ *   arquivo, VAL-04).
+ * - cellSource(table, row, col) é o texto da célula como o arquivo o tem:
+ *   a lista em JSON, o resto como está (a base da mesclagem e o Ctrl+C).
+ * - replaceCell atualiza uma célula no lugar, depois de uma gravação
+ *   confirmada, sem copiar as colunas inteiras.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -35,8 +39,8 @@
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): a lista vira texto só para mostrar; o valor original
- *   fica marcado em listCells, e a célula de lista é só leitura na fase 2.
- *   Por quê: especificação 2.3. Status: ativa.
+ *   fica guardado em lists. Por quê: mostrar curto, editar e copiar pelo
+ *   JSON do arquivo (VAL-04, especificação 3.2 item 4). Status: ativa.
  */
 
 export interface IncisaRecord {
@@ -53,7 +57,7 @@ export interface Table {
   refs: string[];
   hashes: string[];
   values: string[][];
-  listCells: Set<string>;
+  lists: Map<string, string[]>;
 }
 
 export function cellText(value: unknown): string {
@@ -74,7 +78,7 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
   const keys = new Array<string>(records.length);
   const refs = new Array<string>(records.length);
   const hashes = new Array<string>(records.length);
-  const listCells = new Set<string>();
+  const lists = new Map<string, string[]>();
   let named = false;
   records.forEach((record, row) => {
     const k = rowKey(csvPath, record.ref);
@@ -84,11 +88,11 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
     hashes[row] = record.hash;
     columns.forEach((column, col) => {
       const raw = record.fields[column];
-      if (Array.isArray(raw)) listCells.add(`${row}:${col}`);
+      if (Array.isArray(raw)) lists.set(`${row}:${col}`, raw.map((v) => String(v)));
       values[col]![row] = cellText(raw);
     });
   });
-  return { csvPath, named, columns, keys, refs, hashes, values, listCells };
+  return { csvPath, named, columns, keys, refs, hashes, values, lists };
 }
 
 export function rowCount(table: Table): number {
@@ -96,12 +100,34 @@ export function rowCount(table: Table): number {
 }
 
 export function isList(table: Table, row: number, col: number): boolean {
-  return table.listCells.has(`${row}:${col}`);
+  return table.lists.has(`${row}:${col}`);
 }
 
-/** Atualiza uma linha depois de uma gravação confirmada (a ref pode mudar, S-19). */
-export function replaceRow(table: Table, row: number, ref: string, hash: string, col: number, text: string): void {
+export function listOf(table: Table, row: number, col: number): string[] | undefined {
+  return table.lists.get(`${row}:${col}`);
+}
+
+export function cellSource(table: Table, row: number, col: number): string {
+  const list = listOf(table, row, col);
+  return list ? JSON.stringify(list) : (table.values[col]?.[row] ?? "");
+}
+
+/** Lê o texto digitado numa célula de lista: uma lista JSON de textos, ou null. */
+export function parseListText(text: string): string[] | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Atualiza uma célula depois de uma gravação confirmada (a ref pode mudar, S-19). */
+export function replaceCell(table: Table, row: number, ref: string, hash: string, col: number, value: string | string[] | null): void {
   table.refs[row] = ref;
   table.hashes[row] = hash;
-  table.values[col]![row] = text;
+  const key = `${row}:${col}`;
+  if (Array.isArray(value)) table.lists.set(key, value);
+  else table.lists.delete(key);
+  table.values[col]![row] = cellText(value);
 }

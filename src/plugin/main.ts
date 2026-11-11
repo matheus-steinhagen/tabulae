@@ -13,6 +13,10 @@
  *
  * CONTRATO
  * - Registra VIEW_TYPE para a extensão csv (ARQ-03).
+ * - Cada ação da grade (linha nova, apagar e renomear a linha, apagar a
+ *   coluna, esvaziar, copiar a de cima, copiar, desfazer, refazer) é um
+ *   comando "Tabularium: …", desligado sem grade ativa, sem atalho padrão
+ *   no Obsidian; as teclas da grade chamam as mesmas ações (GRD-01).
  * - ensureIncisa() lê o manifesto uma vez por sessão do Obsidian (ou depois
  *   que o caminho muda) e confere o contrato e as capacidades da fase
  *   (PHASE1_CAPABILITIES); o diagnóstico mostra o resultado (GRD-13).
@@ -32,7 +36,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2 e 2.9. D-010, D-012, D-013, D-014, D-016.
+ * Especificação, seções 2.2, 2.9 e 3.2. D-010, D-012, D-013, D-014, D-016.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -102,6 +106,29 @@ export default class TabulariumPlugin extends Plugin implements GridHost {
         return true;
       },
     });
+    const gridActions: [string, (view: GridView) => Promise<void>][] = [
+      ["add-row", (v) => v.addRow()],
+      ["delete-row", (v) => v.deleteRow()],
+      ["rename-row", (v) => v.renameRow()],
+      ["delete-column", (v) => v.deleteColumn()],
+      ["empty-cell", (v) => v.emptyCell()],
+      ["copy-above", (v) => v.copyAbove()],
+      ["copy-cell", (v) => v.copyCell()],
+      ["undo", (v) => v.undo()],
+      ["redo", (v) => v.redo()],
+    ];
+    for (const [id, action] of gridActions) {
+      this.addCommand({
+        id,
+        name: t(`command.${id.replace(/-/g, "_")}`),
+        checkCallback: (checking) => {
+          const view = this.activeGrid();
+          if (!view?.session) return false;
+          if (!checking) void action(view);
+          return true;
+        },
+      });
+    }
     this.addCommand({
       id: "measure",
       name: t("command.measure"),

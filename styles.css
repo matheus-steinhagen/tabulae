@@ -14,7 +14,18 @@
 .tabularium-row.is-changed .tabularium-key { box-shadow: inset 3px 0 0 var(--text-accent); }
 .tabularium-cell.is-active { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
 .tabularium-cell.is-pending { font-style: italic; color: var(--text-muted); }
-.tabularium-cell.is-readonly { color: var(--text-faint); }
+
 .tabularium-editor { position: absolute; width: 160px; height: 28px; z-index: 5; box-sizing: border-box; }
 .tabularium-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tabularium-status { cursor: pointer; }
+.tabularium-row.is-draft .tabularium-cell { background: var(--background-modifier-form-field); }
+.tabularium-row.is-draft .tabularium-key { color: var(--text-accent); }
+.tabularium-cell.is-list { color: var(--text-accent); }
+.tabularium-grid.is-locked .tabularium-cell { color: var(--text-muted); }
+.tabularium-modal-input { width: 100%; }
+.tabularium-choice { display: flex; flex-direction: column; gap: 8px; }
+.tabularium-choice-item { padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); cursor: pointer; outline: none; }
+.tabularium-choice-item.is-selected { border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
+.tabularium-choice-label { font-size: var(--font-ui-small); color: var(--text-muted); }
+.tabularium-choice-value { white-space: pre-wrap; word-break: break-word; }
+.tabularium-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
