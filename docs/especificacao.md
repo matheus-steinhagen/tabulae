@@ -1,0 +1,157 @@
+# tabularium — Especificação
+
+> **Versão:** 0.1 (fase 1) · **Criada em:** 2026-11-11 · **Autor e decisor:** Stein · **Redação:** Claude
+> **Precedência:** esta especificação manda no que construir. O diário de decisões consolidado (`docs/tabularium-diario-de-decisoes.md`) explica a origem; as decisões de implementação estão em `docs/decisoes.md` (D-nnn).
+> **Fases:** a especificação cresce uma fase por vez. Nada fora da fase atual é construído sem o "pode implementar" do Stein.
+
+---
+
+## 1. Fase 1 — o núcleo do incisa e a medição
+
+### 1.1 Para quê
+
+Antes de desenhar uma grade, medir o que o diário deixou como `medir` e que não depende do Obsidian: quanto custa falar com o incisa, fora e dentro do Flatpak, com CSVs de 50, 1 mil, 5 mil e 30 mil linhas, contra as metas da DEC-42. E deixar pronto, testado, o núcleo que toda fase seguinte usa: o transporte do protocolo (ARQ-01), o manifesto (ARQ-02) e a operação de resultado desconhecido (ARQ-11).
+
+### 1.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | A cadeia de construção: TypeScript, esbuild, `node:test`, versões fixas, `package-lock.json` | ARQ-07; D-001, D-002 |
+| 2 | O envelope do protocolo: montar o pedido, ler a resposta, sem efeito colateral | ARQ-01; contrato do ecossistema |
+| 3 | O transporte: `spawn` do `incisa --protocol` sem shell, envelope pela entrada padrão, resposta lida em fluxo, tempo limite por efeito, cancelamento | ARQ-01; D-004, D-005 |
+| 4 | O manifesto: conferir a versão do contrato e as capacidades necessárias | ARQ-02, GRD-13 |
+| 5 | A operação pendente: resolver um resultado desconhecido pelo `request.status`, com o mesmo `request_id` | ARQ-11; S-20, S-21, S-22 |
+| 6 | O incisa falso, que repete respostas guardadas, com atraso configurável e resposta cortada | ARQ-08, ARQ-13; D-006 |
+| 7 | O teste de cabeçalhos | CLAUDE.md, "Cabeçalho obrigatório" |
+| 8 | A medição | PF-07, DEC-42; D-007 |
+
+### 1.3 O que não entra
+
+A grade, o plugin do Obsidian, o motor de fórmulas, as vistas, o `data.json`, o bloco embutido, a exportação e as frases da tela (ARQ-12). São fases seguintes.
+
+### 1.4 O envelope (`src/incisa/envelope.ts`)
+
+- `buildEnvelope(capability, params, requestId)` devolve o objeto `{contract_version: 1, request_id, caller: {id: "tabularium"}, capability, params}`.
+- `parseResponse(texto)` devolve uma `IncisaResponse`: `status` (`ok`, `committed`, `refused`, `unknown`), `data`, `error` (`code`, `message`, `details`) e `replayed`, quando vier. Um texto que não é JSON, ou JSON sem `status`, é um erro de transporte (1.5), nunca uma resposta inventada.
+- Nenhuma palavra de idioma humano nas mensagens que a tela mostra: o envelope só carrega códigos.
+
+### 1.5 O transporte (`src/incisa/transport.ts`)
+
+- `callIncisa(capability, params, opções)` chama o executável pelo **caminho absoluto**, sem shell, com os argumentos `--protocol`; escreve o envelope na entrada padrão e a fecha; junta a saída padrão em fluxo.
+- O `request_id` é um `crypto.randomUUID()` novo, a menos que as opções tragam um (a nova tentativa e a resolução de pendente usam o mesmo).
+- O resultado é uma de três formas:
+  - `response`: a resposta do incisa, lida (1.4);
+  - `transport_error`: o executável não existe ou não sobe (`spawn_failed`), ou a saída não é uma resposta (`bad_output`, com o código de saída e o fim do erro padrão);
+  - `unknown_outcome`: o tempo limite venceu ou o pedido foi cancelado **depois** de o envelope ser escrito. Traz o `request_id`, para a operação pendente (1.7).
+- **Tempo limite por efeito** (D-005): leitura 60 s; gravação 120 s. O valor é folgado de propósito: a meta é da DEC-42, o tempo limite só evita esperar para sempre. Ao vencer, o processo recebe `SIGTERM`.
+- **Cancelar** (`AbortSignal`): antes do envelope escrito, nada foi pedido (`transport_error`, `cancelled`); depois, é `unknown_outcome`.
+- O transporte pode trocar o executável por um **prefixo de comando** (por exemplo, `flatpak run --command=<incisa> md.obsidian.Obsidian`), usado só pela medição (1.9).
+
+### 1.6 O manifesto (`src/incisa/manifest.ts`)
+
+- `readManifest(executável)` roda `incisa --manifest` e devolve a versão do incisa, o `contract_version` e a lista de capacidades (`id`, `effect`).
+- `checkManifest(manifesto, necessárias)` devolve `ok`, ou a lista do que falta: contrato de outra versão (bloqueia tudo) e capacidades ausentes (desligam só a função que depende delas, ARQ-02).
+- As capacidades necessárias na fase 1: `record.query`, `record.edit`, `request.status`, `collection.fields`.
+- A **impressão do manifesto** (GRD-13): versão, contrato e capacidades, em ordem, numa cadeia comparável; mudou, o diagnóstico roda de novo (a tela é de fase seguinte; a função de comparar é desta).
+
+### 1.7 A operação pendente (`src/incisa/pending.ts`)
+
+- `resolvePending(requestId)` pergunta o `request.status`:
+  - `committed` → confirmada, com o `operation_id`;
+  - `not_found` → **não gravou ou nunca chegou** (S-22): o chamador relê a linha; nunca reenvia sozinho;
+  - `unknown` ou erro de transporte → continua pendente.
+- O estado de cada operação é um destes: `prepared`, `sent`, `committed`, `refused`, `unknown` (ARQ-11). A função só muda o estado; guardar os ids no armazenamento local é da fase do plugin.
+
+### 1.8 Os testes
+
+- **Camada 1, puros:** o envelope e a leitura da resposta; a comparação de manifestos.
+- **Camada 2, o protocolo:**
+  - contra o **incisa falso** (`tests/fake-incisa.mjs`): resposta guardada, atraso, resposta cortada no meio, processo que não termina, saída que não é JSON, executável inexistente, cancelamento antes e depois do envelope;
+  - contra o **incisa real**, numa pasta de `mktemp -d` com dados inventados e `XDG_STATE_HOME` próprio: ler, editar com o hash, `divergence` com hash velho (S-03), reenvio com o mesmo `request_id` sem gravar de novo (S-20), `request.status` de um recusado (`not_found`, S-22). Se o incisa não estiver instalado, estes testes são pulados com o motivo, nunca dados como aprovados.
+- **O teste de cabeçalhos** (CLAUDE.md): todo `src/**/*.ts` começa com o bloco `/** … */` com as seções na ordem; os imports de `src/` batem com o `Pode importar:`, e nenhum está no `Não pode importar:`; os D-nnn citados existem em `docs/decisoes.md` e não estão revogados.
+- `npm test` transpila com o esbuild e roda o `node --test` (D-001); `npm run check` roda o `tsc --noEmit`.
+
+### 1.9 A medição (`bench/measure.ts`)
+
+- Gera, por script e de forma determinística, CSVs de 5 colunas (`nome`, `categoria`, `valor`, `data`, `nota`) com 50, 1 mil, 5 mil e 30 mil linhas, numa pasta de `mktemp -d`. Nunca lê um CSV real.
+- Para cada tamanho, **N repetições** (padrão 30; `--reps`):
+  - **abrir:** `record.query` sem filtro; mede o tempo total, o tempo até o fim da saída do incisa e o tempo do `JSON.parse`, à parte;
+  - **editar uma célula:** `record.edit` com o hash, alternando uma linha do começo e uma do fim; o valor gravado alterna, para cada edição mudar o arquivo de verdade.
+- **Dois modos:** `direto` (o incisa do `.venv`, fora do Flatpak) e `flatpak` (o mesmo incisa por `flatpak run --command=…`). No modo `flatpak`, mede também o `flatpak run` de um comando vazio e o desconta: o resultado é uma **estimativa** do custo dentro da caixa de areia, marcada como tal, até a medição dentro do Obsidian (fase do plugin).
+- **Saída:** mediana, p95, mínimo e máximo por tamanho e ação; a memória do processo de medição; a meta da DEC-42 ao lado e se cumpriu (mediana dentro da meta e p95 até o dobro). Um arquivo JSON em `bench/results/<máquina>-<data>-<modo>.json` e um resumo em texto. Os números são **gerados**, nunca digitados (CLAUDE.md).
+- O roteiro mede duas vezes na mesma máquina antes de comparar máquinas (ARQ-14): o comando aceita `--label` para separar as rodadas.
+
+### 1.10 Aceite da fase 1
+
+1. `npm run check` e `npm test` passam, com a camada do incisa real rodando (não pulada) nesta máquina.
+2. A medição roda nos dois modos e grava os resultados.
+3. O diário recebe os números como sondagens novas, e o PF-07 diz o que cumpre e o que não cumpre a DEC-42.
+
+---
+
+## 2. Fase 2 — o plugin mínimo no Obsidian
+
+> **"Pode implementar" do Stein em 2026-11-11.**
+
+### 2.1 Para quê
+
+Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminho, a prévia, o custo de desenhar e de atualizar) e ter a primeira versão usável: abrir um CSV numa grade e editar uma célula, com a proteção do hash.
+
+### 2.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | O plugin de sondagem, descartável (`probe/`, id `tabularium-sondagem`) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
+| 2 | O esqueleto: `.csv` abre na vista do tabularium (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
+| 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
+| 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
+| 5 | O teclado da grade (navegar, editar, confirmar, cancelar) e a grade ARIA | GRD-01, GRD-12 |
+| 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação" | R-03, ARQ-01, ARQ-11 |
+| 7 | A atualização ao vivo, o destaque das linhas mudadas por fora e o contador na barra de status | ARQ-04, GRA-08, DEC-21, DEC-44 |
+| 8 | Os textos da tela num arquivo de locale | CLAUDE.md, regra 7; D-011 |
+| 9 | A medição no Obsidian e a vault de teste | PF-07, ARQ-14; D-014, D-015 |
+
+### 2.3 O que não entra
+
+Fórmulas, vistas com nome, filtros e ordens, colar e preencher (lote), a mesclagem de três vias (SIN-02), o bloco embutido, a exportação, a conversão pelo locale (VAL), a criação e a renomeação de colunas. Nesta fase, o texto digitado vai ao incisa como foi digitado (nunca é convertido: R-04), e uma célula de lista é só leitura.
+
+### 2.4 A leitura
+
+- `collection.fields` (a ordem das colunas) e `record.query` (as linhas) correm juntos. A primeira coluna da grade é o **nome**, tirado da `ref` (`…/Compras.csv/Pão`), quando o CSV tem nome; senão, o **número da linha** do arquivo.
+- A leitura guarda os valores **por coluna** e, por linha, a `ref` e o `hash`. Cada leitura tem uma **geração**; uma resposta mais velha que a atual é descartada (ARQ-01, ARQ-11).
+- Uma lista (S-12) aparece como os itens separados por vírgula.
+
+### 2.5 A grade
+
+- Desenha só as linhas e as colunas visíveis, com uma margem; altura de linha e largura de coluna fixas nesta fase (D-009).
+- `role="grid"`, uma parada de Tab (a grade), a célula ativa por `aria-activedescendant`, `aria-rowcount` e `aria-colcount` reais. A célula ativa guarda a linha e a coluna lógicas, não o elemento.
+- **Teclado:** setas; Home e End (na linha); Ctrl+Home e Ctrl+End; Ctrl+setas até a borda; PageUp e PageDown; Enter ou F2 editam (F2 sem apagar; digitar um caractere começa a editar substituindo); no editor, Enter confirma e desce, Tab confirma e vai à direita, Esc cancela e volta à grade.
+- **Estados da célula**, mostrados também em texto para o leitor de tela: do arquivo, em confirmação, mudou por fora, só leitura.
+
+### 2.6 A gravação
+
+- `record.edit` com a `ref` e o `expected_current_hash` da leitura; a gravação entra na **fila do CSV** (uma por vez; a seguinte usa o hash que a anterior devolveu).
+- `committed`: a linha guarda o `hash` e a `ref` da resposta (a `ref` pode mudar, S-19); a grade relê o arquivo depois, como qualquer mudança.
+- `refused`: a célula volta ao valor do arquivo, e uma faixa no topo da grade diz o motivo (pelo código, ARQ-12) e mostra o valor que a pessoa digitou, para não se perder.
+- `unknown_outcome`: a célula fica **em confirmação**; o id vai para o armazenamento local e é resolvido pelo `request.status` (ARQ-11), também ao carregar o plugin.
+
+### 2.7 A atualização ao vivo
+
+- O evento `modify` do arquivo aberto agenda uma releitura, com atraso que cresce enquanto os eventos continuam, até um teto (ARQ-04): 300 ms, dobrando até 2 s.
+- Depois da releitura, a linha cujo `hash` mudou e que **não** é de uma gravação do próprio tabularium fica destacada; a barra de status mostra quantas ("3 linhas mudaram por fora"); um clique vai à próxima; o comando "limpar os destaques" zera (DEC-44).
+- O foco, a célula ativa e a rolagem ficam onde estavam.
+
+### 2.8 A sondagem (`probe/`)
+
+Um plugin à parte, só na vault de teste, que grava em `.tabularium-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a vista recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabularium-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
+
+### 2.9 A medição no Obsidian
+
+O comando "Tabularium: medir" reabre o CSV ativo N vezes e edita uma célula N vezes (padrão 10), medindo à parte o incisa, a montagem das colunas, o primeiro desenho e o tempo da gravação até a grade mostrar o valor relido; acrescenta uma linha a `.tabularium-medicao.jsonl` na vault de teste (uma por CSV medido).
+
+### 2.10 Aceite da fase 2
+
+1. `npm run check` e `npm test` passam; os módulos puros novos (a leitura por colunas, a janela visível, o teclado, a fila, o locale) têm testes.
+2. `npm run build` gera o plugin e a sondagem; `npm run vault` monta a vault de teste com dados inventados.
+3. No Obsidian real, na vault de teste: um CSV abre na grade, navega pelo teclado, uma célula é editada e gravada; uma gravação de fora aparece destacada, com o contador.
+4. A sondagem e a medição gravam os seus arquivos, e o diário recebe a F-06 e os números.

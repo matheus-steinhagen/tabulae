@@ -1,0 +1,39 @@
+// Os textos da tela (especificação 2.2, item 8; D-011): a tradução e a
+// conferência de que toda chave usada em src/ existe no locale.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { KEY_PATTERN, translate, translateCount } from "../src/i18n/i18n.js";
+
+const ROOT = process.cwd();
+const messages = JSON.parse(readFileSync(join(ROOT, "locale/pt-BR.json"), "utf8")) as Record<string, string>;
+/** Chaves montadas em tempo de execução: o prefixo e a chave de reserva. */
+const DYNAMIC_PREFIXES: Record<string, string> = { "error.": "error.fallback" };
+
+test("troca os valores e devolve a chave ausente", () => {
+  const m = { "a.b": "Olá, {nome}; {falta}" };
+  assert.equal(translate(m, "a.b", { nome: "x" }), "Olá, x; {falta}");
+  assert.equal(translate(m, "a.c"), "a.c");
+  assert.equal(translateCount({ "c.one": "{n} linha", "c.other": "{n} linhas" }, "c", 1), "1 linha");
+  assert.equal(translateCount({ "c.one": "{n} linha", "c.other": "{n} linhas" }, "c", 3), "3 linhas");
+});
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? sources(path) : path.endsWith(".ts") ? [path] : [];
+  });
+}
+
+test("toda chave usada em src/ existe no locale", () => {
+  for (const key of Object.keys(messages)) assert.match(key, KEY_PATTERN, `chave bem formada: ${key}`);
+  for (const file of sources(join(ROOT, "src"))) {
+    const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of text.matchAll(/\bt\("([^"]+)"/g)) assert.ok(m[1]! in messages, `${file}: ${m[1]}`);
+    for (const m of text.matchAll(/\btn\("([^"]+)"/g)) {
+      assert.ok(`${m[1]}.one` in messages && `${m[1]}.other` in messages, `${file}: ${m[1]} (one e other)`);
+    }
+  }
+  for (const fallback of Object.values(DYNAMIC_PREFIXES)) assert.ok(fallback in messages, fallback);
+});

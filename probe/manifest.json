@@ -1,0 +1,9 @@
+{
+  "id": "tabularium-sondagem",
+  "name": "Tabularium (sondagem)",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "description": "Descartável: registra os eventos do Obsidian para a fase 2 do tabularium.",
+  "author": "Stein",
+  "isDesktopOnly": true
+}

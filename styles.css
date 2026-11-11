@@ -1,0 +1,20 @@
+/* A grade do tabularium (especificação 2.5). Cores pelas variáveis do tema do Obsidian. */
+.tabularium-view { display: flex; flex-direction: column; padding: 0 !important; }
+.tabularium-banner { padding: 6px 12px; background: var(--background-modifier-error); color: var(--text-normal); border-bottom: 1px solid var(--background-modifier-border); }
+.tabularium-grid { position: relative; flex: 1; overflow: auto; outline: none; font-variant-numeric: tabular-nums; }
+.tabularium-grid:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.tabularium-spacer { position: relative; }
+.tabularium-row { position: absolute; left: 0; right: 0; height: 28px; }
+.tabularium-header { height: 30px; z-index: 3; font-weight: var(--font-semibold); }
+.tabularium-cell { position: absolute; top: 0; width: 160px; height: 100%; box-sizing: border-box; padding: 4px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
+.tabularium-header .tabularium-cell { background: var(--background-secondary); }
+.tabularium-key { width: 180px; z-index: 2; background: var(--background-secondary); color: var(--text-muted); }
+.tabularium-header .tabularium-key { z-index: 4; }
+.tabularium-row.is-changed .tabularium-cell { background: var(--background-modifier-hover); }
+.tabularium-row.is-changed .tabularium-key { box-shadow: inset 3px 0 0 var(--text-accent); }
+.tabularium-cell.is-active { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.tabularium-cell.is-pending { font-style: italic; color: var(--text-muted); }
+.tabularium-cell.is-readonly { color: var(--text-faint); }
+.tabularium-editor { position: absolute; width: 160px; height: 28px; z-index: 5; box-sizing: border-box; }
+.tabularium-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tabularium-status { cursor: pointer; }

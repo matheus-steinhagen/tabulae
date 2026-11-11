@@ -1,0 +1,9 @@
+{
+  "id": "tabularium",
+  "name": "Tabularium",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "description": "Abre, mostra e edita os CSVs da vault pelo incisa.",
+  "author": "Stein",
+  "isDesktopOnly": true
+}
