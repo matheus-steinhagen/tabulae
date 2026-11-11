@@ -64,7 +64,7 @@ test("sem resposta: a gravação fica pendente e o request.status a resolve", as
 });
 
 test("incisa real: edita, a releitura não marca a própria gravação, e marca a de fora", { skip: realIncisaAvailable() ? false : `incisa ausente em ${REAL_INCISA}` }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "tabularium-session-"));
+  const dir = mkdtempSync(join(tmpdir(), "tabulae-session-"));
   try {
     const csv = join(dir, "Livros.csv");
     writeFileSync(csv, "@document-title,autor\nDuna,Herbert\nSolaris,Lem\n");

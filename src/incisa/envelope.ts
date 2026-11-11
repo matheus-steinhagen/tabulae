@@ -6,13 +6,13 @@
  * nenhum efeito colateral (nem processo, nem arquivo, nem relógio).
  *
  * POR QUE EXISTE
- * Toda leitura e toda gravação do tabularium passam pelo incisa (R-02). O
+ * Toda leitura e toda gravação do tabulae passam pelo incisa (R-02). O
  * formato do pedido e da resposta é do contrato do ecossistema; separá-lo do
  * transporte deixa a regra testável sem processo nenhum (camada 1 da ARQ-08).
  *
  * CONTRATO
  * - buildEnvelope(capability, params, requestId) devolve o pedido com
- *   contract_version 1 e caller "tabularium".
+ *   contract_version 1 e caller "tabulae".
  * - parseResponse(texto) devolve { ok: true, response } ou { ok: false,
  *   reason }; um texto que não é JSON, ou sem status conhecido, nunca vira
  *   uma resposta inventada. O operation_id de uma gravação confirmada vem
@@ -41,7 +41,7 @@
  */
 
 export const CONTRACT_VERSION = 1;
-export const CALLER_ID = "tabularium";
+export const CALLER_ID = "tabulae";
 
 export type Params = Record<string, unknown>;
 

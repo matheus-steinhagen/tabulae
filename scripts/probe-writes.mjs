@@ -1,7 +1,7 @@
 // O roteiro das gravações de fora da sondagem (especificação 2.8, D-013).
 // Uso: node scripts/probe-writes.mjs <vault de teste>, com o Livros.csv aberto
 // na grade. Cada passo muda uma linha diferente, espera 4 s e anota a hora em
-// .tabularium-sondagem-escritas.jsonl, para casar com o .tabularium-sondagem.jsonl.
+// .tabulae-sondagem-escritas.jsonl, para casar com o .tabulae-sondagem.jsonl.
 // Recusa uma pasta que não foi montada pelo npm run vault (nunca a vault real).
 // Os passos dependem do Livros.csv original: se ele foi mudado (pela grade, por
 // um editor de texto ou por uma rodada anterior), o roteiro recusa e pede
@@ -16,14 +16,14 @@ import { join } from "node:path";
 
 const vault = process.argv[2];
 const reset = process.argv.includes("--reset");
-if (!vault || !vault.includes("tabularium-vault-") || !existsSync(join(vault, "Leia-me.md"))) {
+if (!vault || !vault.includes("tabulae-vault-") || !existsSync(join(vault, "Leia-me.md"))) {
   console.error("uso: node scripts/probe-writes.mjs <vault de teste montada por npm run vault> [--reset]");
   process.exit(2);
 }
-const incisa = process.env.TABULARIUM_INCISA ?? join(homedir(), ".local", "bin", "incisa");
+const incisa = process.env.TABULAE_INCISA ?? join(homedir(), ".local", "bin", "incisa");
 const csv = join(vault, "Livros.csv");
-const probeData = join(vault, ".obsidian", "plugins", "tabularium-sondagem", "data.json");
-const log = join(vault, ".tabularium-sondagem-escritas.jsonl");
+const probeData = join(vault, ".obsidian", "plugins", "tabulae-sondagem", "data.json");
+const log = join(vault, ".tabulae-sondagem-escritas.jsonl");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const note = (step) => {
   appendFileSync(log, JSON.stringify({ at: new Date().toISOString(), step }) + "\n");
@@ -32,7 +32,7 @@ const note = (step) => {
 // O mesmo estado isolado que o plugin usa na vault de teste (D-015).
 const env = { ...process.env, XDG_STATE_HOME: join(vault, ".incisa-state") };
 const call = (capability, params) =>
-  JSON.parse(execFileSync(incisa, ["--protocol"], { env, input: JSON.stringify({ contract_version: 1, request_id: randomUUID(), caller: { id: "tabularium" }, capability, params }) }).toString());
+  JSON.parse(execFileSync(incisa, ["--protocol"], { env, input: JSON.stringify({ contract_version: 1, request_id: randomUUID(), caller: { id: "tabulae" }, capability, params }) }).toString());
 const replaceText = (from, to) => {
   const text = readFileSync(csv, "utf8");
   if (!text.includes(from)) throw new Error(`o Livros.csv não tem "${from}": rode com --reset`);

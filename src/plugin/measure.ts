@@ -4,7 +4,7 @@
  * O QUE É
  * A medição dentro do Obsidian: reabre o CSV da vista ativa N vezes e edita
  * uma célula N vezes, medindo à parte o incisa, a montagem das colunas e o
- * desenho; o plugin acrescenta o resultado a .tabularium-medicao.jsonl na
+ * desenho; o plugin acrescenta o resultado a .tabulae-medicao.jsonl na
  * vault (uma linha por medição, um CSV por vez).
  *
  * POR QUE EXISTE

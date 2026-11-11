@@ -2,7 +2,7 @@
  * src/probe/main.ts
  *
  * O QUE É
- * O plugin de sondagem, descartável (id tabularium-sondagem): registra num
+ * O plugin de sondagem, descartável (id tabulae-sondagem): registra num
  * arquivo os eventos que o Obsidian entrega, para responder o que só o
  * Obsidian real responde.
  *
@@ -14,7 +14,7 @@
  * As respostas viram a fonte F-06, e o plugin é apagado depois (D-013).
  *
  * CONTRATO
- * - Ao carregar, cria .tabularium-sondagem.jsonl na raiz da vault (se não
+ * - Ao carregar, cria .tabulae-sondagem.jsonl na raiz da vault (se não
  *   existir) e grava o próprio data.json, para que exista o que trocar.
  * - Cada evento vira uma linha JSON: { at, source: "probe", event, ... },
  *   com o caminho e o stat (mtime, tamanho) quando há arquivo.
@@ -47,7 +47,7 @@
 import { Plugin, TFile, type TAbstractFile } from "obsidian";
 import { t } from "../plugin/locale.js";
 
-const LOG = ".tabularium-sondagem.jsonl";
+const LOG = ".tabulae-sondagem.jsonl";
 
 export default class ProbePlugin extends Plugin {
   private marks = 0;

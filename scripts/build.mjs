@@ -1,6 +1,6 @@
 // Empacota o plugin e a sondagem para o Obsidian (D-010): main.js CommonJS,
 // com obsidian, electron e os módulos do Node como externos; o locale entra
-// no pacote. Saída: dist/tabularium/ e dist/tabularium-sondagem/.
+// no pacote. Saída: dist/tabulae/ e dist/tabulae-sondagem/.
 import { build } from "esbuild";
 import { builtinModules } from "node:module";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
@@ -10,8 +10,8 @@ const common = { bundle: true, format: "cjs", platform: "node", target: "es2022"
 
 rmSync("dist", { recursive: true, force: true });
 for (const [entry, out, manifest, styles] of [
-  ["src/plugin/main.ts", "dist/tabularium", "manifest.json", "styles.css"],
-  ["src/probe/main.ts", "dist/tabularium-sondagem", "probe/manifest.json", null],
+  ["src/plugin/main.ts", "dist/tabulae", "manifest.json", "styles.css"],
+  ["src/probe/main.ts", "dist/tabulae-sondagem", "probe/manifest.json", null],
 ]) {
   mkdirSync(out, { recursive: true });
   await build({ ...common, entryPoints: [entry], outfile: `${out}/main.js` });

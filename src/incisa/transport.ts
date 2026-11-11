@@ -7,7 +7,7 @@
  *
  * POR QUE EXISTE
  * O incisa é chamado um processo por pedido (L-1 do diário). Tudo o que pode
- * dar errado entre o tabularium e o incisa (o executável não sobe, a saída não
+ * dar errado entre o tabulae e o incisa (o executável não sobe, a saída não
  * é resposta, o tempo vence, a pessoa cancela) precisa virar um resultado que
  * o chamador trata, nunca uma exceção perdida (ARQ-01, ARQ-11).
  *

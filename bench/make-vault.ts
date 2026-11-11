@@ -14,7 +14,7 @@
  *   caminho; node .build/bench/make-vault.js <vault> só recopia os plugins
  *   de dist/ para uma vault de teste já montada (depois de um build novo).
  * - Os plugins entram como cópias de dist/ (rodar npm run build antes).
- * - Escreve o marcador .tabularium-vault-de-teste: com ele, o plugin guarda
+ * - Escreve o marcador .tabulae-vault-de-teste: com ele, o plugin guarda
  *   o estado do incisa em <vault>/.incisa-state, nunca no estado real.
  * - Escreve .obsidian/community-plugins.json; não toca na configuração
  *   global do Obsidian (obsidian.json).
@@ -30,7 +30,7 @@
  * Especificação, seções 2.8 e 2.10. D-015.
  *
  * NOTAS PARA IA
- * O nome da pasta começa com tabularium-vault- para ser fácil de achar e
+ * O nome da pasta começa com tabulae-vault- para ser fácil de achar e
  * apagar; nada aqui apaga uma vault antiga.
  *
  * DIÁRIO DE DECISÕES
@@ -46,10 +46,10 @@ import { join, resolve } from "node:path";
 import { booksCsv, expensesCsv, wideCsv } from "./data.js";
 
 const dist = resolve("dist");
-for (const id of ["tabularium", "tabularium-sondagem"]) {
+for (const id of ["tabulae", "tabulae-sondagem"]) {
   if (!existsSync(join(dist, id, "main.js"))) throw new Error(`falta ${id}: rode npm run build`);
 }
-const ids = ["tabularium", "tabularium-sondagem"];
+const ids = ["tabulae", "tabulae-sondagem"];
 
 function copyPlugins(vault: string): void {
   const plugins = join(vault, ".obsidian", "plugins");
@@ -63,20 +63,20 @@ function copyPlugins(vault: string): void {
 
 const existing = process.argv[2];
 if (existing) {
-  if (!existsSync(join(existing, "Leia-me.md")) || !existsSync(join(existing, ".obsidian", "plugins", "tabularium"))) {
+  if (!existsSync(join(existing, "Leia-me.md")) || !existsSync(join(existing, ".obsidian", "plugins", "tabulae"))) {
     throw new Error(`${existing} não parece uma vault de teste montada por este script`);
   }
   copyPlugins(existing);
   console.log(existing);
 } else {
-  const vault = mkdtempSync(join(homedir(), "tabularium-vault-"));
+  const vault = mkdtempSync(join(homedir(), "tabulae-vault-"));
   for (const size of [50, 1000, 5000, 30000]) writeFileSync(join(vault, `Gastos-${size}.csv`), expensesCsv(size));
   writeFileSync(join(vault, "Livros.csv"), booksCsv());
   writeFileSync(join(vault, "Largo.csv"), wideCsv(100, 200));
   writeFileSync(
     join(vault, "Leia-me.md"),
     [
-      "# Vault de teste do tabularium",
+      "# Vault de teste do tabulae",
       "",
       "Dados inventados. Links para a sondagem (passar o mouse e clicar):",
       "",
@@ -86,7 +86,7 @@ if (existing) {
       "",
     ].join("\n"),
   );
-  writeFileSync(join(vault, ".tabularium-vault-de-teste"), "vault de teste: o incisa do plugin guarda o estado em .incisa-state (D-015)\n");
+  writeFileSync(join(vault, ".tabulae-vault-de-teste"), "vault de teste: o incisa do plugin guarda o estado em .incisa-state (D-015)\n");
   copyPlugins(vault);
   writeFileSync(join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(ids) + "\n");
   console.log(vault);

@@ -7,7 +7,7 @@
  *
  * POR QUE EXISTE
  * Quando a resposta de uma gravação não chega (tempo vencido, processo
- * morto, cancelamento depois do envelope), o tabularium não sabe se gravou.
+ * morto, cancelamento depois do envelope), o tabulae não sabe se gravou.
  * Nunca a apresenta como sucesso nem como falha, e nunca reenvia com um id
  * novo (ARQ-11). O incisa guarda em disco os pedidos que gravaram (S-21); um
  * pedido recusado não fica guardado (S-22).

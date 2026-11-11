@@ -1,5 +1,5 @@
 {
-  "name": "tabularium",
+  "name": "tabulae",
   "version": "0.1.0",
   "private": true,
   "description": "Plugin do Obsidian que abre, mostra e edita os CSVs da vault pelo incisa.",

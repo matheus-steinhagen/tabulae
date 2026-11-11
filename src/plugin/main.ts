@@ -15,7 +15,7 @@
  * - Registra VIEW_TYPE para a extensão csv (ARQ-03).
  * - Cada ação da grade (linha nova, apagar e renomear a linha, apagar a
  *   coluna, esvaziar, copiar a de cima, copiar, desfazer, refazer) é um
- *   comando "Tabularium: …", desligado sem grade ativa, sem atalho padrão
+ *   comando "Tabulae: …", desligado sem grade ativa, sem atalho padrão
  *   no Obsidian; as teclas da grade chamam as mesmas ações (GRD-01).
  * - ensureIncisa() lê o manifesto uma vez por sessão do Obsidian (ou depois
  *   que o caminho muda) e confere o contrato e as capacidades da fase
@@ -25,7 +25,7 @@
  *   (DEC-44).
  * - Uma medição por vez (D-014): duas ao mesmo tempo disputam o processador
  *   e estragam os números das duas.
- * - probeLog grava no .tabularium-sondagem.jsonl só quando esse arquivo
+ * - probeLog grava no .tabulae-sondagem.jsonl só quando esse arquivo
  *   existe (a sondagem o cria na vault de teste, D-013).
  *
  * DEPENDÊNCIAS
@@ -66,12 +66,12 @@ import { measureView } from "./measure.js";
 import { PHASE1_CAPABILITIES, checkManifest, readManifest } from "../incisa/manifest.js";
 import { CsvSession, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
 
-const PENDING_KEY = "tabularium-pending";
-const PROBE_FILE = ".tabularium-sondagem.jsonl";
-const MEASURE_FILE = ".tabularium-medicao.jsonl";
+const PENDING_KEY = "tabulae-pending";
+const PROBE_FILE = ".tabulae-sondagem.jsonl";
+const MEASURE_FILE = ".tabulae-medicao.jsonl";
 const MEASURE_REPS = 10;
 
-export default class TabulariumPlugin extends Plugin implements GridHost {
+export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
   private incisaChecked: { path: string; ok: boolean } | null = null;
   private measuring = false;
@@ -81,7 +81,7 @@ export default class TabulariumPlugin extends Plugin implements GridHost {
     this.registerExtensions(["csv"], VIEW_TYPE);
     this.addSettingTab(new SettingsTab(this.app, this));
     this.statusEl = this.addStatusBarItem();
-    this.statusEl.addClass("tabularium-status");
+    this.statusEl.addClass("tabulae-status");
     this.statusEl.hide();
     this.registerDomEvent(this.statusEl, "click", () => this.activeGrid()?.gotoNextChanged());
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.refreshStatus()));
@@ -189,7 +189,7 @@ export default class TabulariumPlugin extends Plugin implements GridHost {
   probeLog(event: string, payload: Record<string, unknown>): void {
     const adapter = this.app.vault.adapter;
     void adapter.exists(PROBE_FILE).then((exists) => {
-      if (exists) void adapter.append(PROBE_FILE, JSON.stringify({ at: new Date().toISOString(), source: "tabularium", event, ...payload }) + "\n");
+      if (exists) void adapter.append(PROBE_FILE, JSON.stringify({ at: new Date().toISOString(), source: "tabulae", event, ...payload }) + "\n");
     });
   }
 

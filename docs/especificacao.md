@@ -1,7 +1,7 @@
-# tabularium — Especificação
+# tabulae — Especificação
 
 > **Versão:** 0.1 (fase 1) · **Criada em:** 2026-11-11 · **Autor e decisor:** Stein · **Redação:** Claude
-> **Precedência:** esta especificação manda no que construir. O diário de decisões consolidado (`docs/tabularium-diario-de-decisoes.md`) explica a origem; as decisões de implementação estão em `docs/decisoes.md` (D-nnn).
+> **Precedência:** esta especificação manda no que construir. O diário de decisões consolidado (`docs/tabulae-diario-de-decisoes.md`) explica a origem; as decisões de implementação estão em `docs/decisoes.md` (D-nnn).
 > **Fases:** a especificação cresce uma fase por vez. Nada fora da fase atual é construído sem o "pode implementar" do Stein.
 
 ---
@@ -31,7 +31,7 @@ A grade, o plugin do Obsidian, o motor de fórmulas, as vistas, o `data.json`, o
 
 ### 1.4 O envelope (`src/incisa/envelope.ts`)
 
-- `buildEnvelope(capability, params, requestId)` devolve o objeto `{contract_version: 1, request_id, caller: {id: "tabularium"}, capability, params}`.
+- `buildEnvelope(capability, params, requestId)` devolve o objeto `{contract_version: 1, request_id, caller: {id: "tabulae"}, capability, params}`.
 - `parseResponse(texto)` devolve uma `IncisaResponse`: `status` (`ok`, `committed`, `refused`, `unknown`), `data`, `error` (`code`, `message`, `details`) e `replayed`, quando vier. Um texto que não é JSON, ou JSON sem `status`, é um erro de transporte (1.5), nunca uma resposta inventada.
 - Nenhuma palavra de idioma humano nas mensagens que a tela mostra: o envelope só carrega códigos.
 
@@ -101,8 +101,8 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 
 | # | Peça | Origem no diário |
 |---|---|---|
-| 1 | O plugin de sondagem, descartável (`probe/`, id `tabularium-sondagem`) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
-| 2 | O esqueleto: `.csv` abre na vista do tabularium (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
+| 1 | O plugin de sondagem, descartável (`probe/`, id `tabulae-sondagem`) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
+| 2 | O esqueleto: `.csv` abre na vista do tabulae (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
 | 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
 | 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
 | 5 | O teclado da grade (navegar, editar, confirmar, cancelar) e a grade ARIA | GRD-01, GRD-12 |
@@ -138,16 +138,16 @@ Fórmulas, vistas com nome, filtros e ordens, colar e preencher (lote), a mescla
 ### 2.7 A atualização ao vivo
 
 - O evento `modify` do arquivo aberto agenda uma releitura, com atraso que cresce enquanto os eventos continuam, até um teto (ARQ-04): 300 ms, dobrando até 2 s.
-- Depois da releitura, a linha cujo `hash` mudou e que **não** é de uma gravação do próprio tabularium fica destacada; a barra de status mostra quantas ("3 linhas mudaram por fora"); um clique vai à próxima; o comando "limpar os destaques" zera (DEC-44).
+- Depois da releitura, a linha cujo `hash` mudou e que **não** é de uma gravação do próprio tabulae fica destacada; a barra de status mostra quantas ("3 linhas mudaram por fora"); um clique vai à próxima; o comando "limpar os destaques" zera (DEC-44).
 - O foco, a célula ativa e a rolagem ficam onde estavam.
 
 ### 2.8 A sondagem (`probe/`)
 
-Um plugin à parte, só na vault de teste, que grava em `.tabularium-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a vista recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabularium-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
+Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a vista recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabulae-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
 
 ### 2.9 A medição no Obsidian
 
-O comando "Tabularium: medir" reabre o CSV ativo N vezes e edita uma célula N vezes (padrão 10), medindo à parte o incisa, a montagem das colunas, o primeiro desenho e o tempo da gravação até a grade mostrar o valor relido; acrescenta uma linha a `.tabularium-medicao.jsonl` na vault de teste (uma por CSV medido).
+O comando "Tabulae: medir" reabre o CSV ativo N vezes e edita uma célula N vezes (padrão 10), medindo à parte o incisa, a montagem das colunas, o primeiro desenho e o tempo da gravação até a grade mostrar o valor relido; acrescenta uma linha a `.tabulae-medicao.jsonl` na vault de teste (uma por CSV medido).
 
 ### 2.10 Aceite da fase 2
 
@@ -176,11 +176,11 @@ A grade da fase 2 mostra e edita uma célula. A fase 3 dá o que falta para usar
 | 4 | **Editar uma lista** como o JSON do arquivo (`["a", "b"]`); o texto que não é uma lista de textos é recusado na tela, com o que foi digitado | VAL-04, DEC-09 |
 | 5 | **Esvaziar a célula** (Delete) e **copiar a de cima** (Ctrl+D) | GRD-01, VAL-05 |
 | 6 | **Apagar a coluna** ativa, com confirmação que diz quantas linhas têm valor (`record.edit` com `where` `exists`, `all` e `unset`, S-09); sem valor em nenhuma linha, a coluna some do cabeçalho (L-3) | GRD-08 |
-| 7 | **Desfazer e refazer** (Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z) as operações do próprio tabularium nesta sessão (`op.undo`, `op.redo`); a recusa diz o motivo; recusado o desfazer de uma célula, a tela oferece **reverter a célula** ao valor de antes, por uma edição protegida pelo hash | SIN-05, SIN-06; D-018 |
+| 7 | **Desfazer e refazer** (Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z) as operações do próprio tabulae nesta sessão (`op.undo`, `op.redo`); a recusa diz o motivo; recusado o desfazer de uma célula, a tela oferece **reverter a célula** ao valor de antes, por uma edição protegida pelo hash | SIN-05, SIN-06; D-018 |
 | 8 | **A mesclagem de três vias** quando a gravação de uma célula volta `divergence`: outra coluna mudou, grava a da pessoa com o hash novo e avisa; a mesma coluna mudou, a pessoa escolhe entre o valor dela e o do arquivo, pelo teclado; não mescla quando a linha sumiu ou a linha sem nome mudou de lugar, e mostra o que foi digitado | SIN-02, S-03; D-020 |
 | 9 | **O LibreOffice aberto:** com o `.~lock.<arquivo>#` ao lado, a grade fica só para leitura, com o aviso "o arquivo pode estar aberto em outro programa" | GRD-09, DEC-31; D-019 |
 | 10 | **Copiar a célula** (Ctrl+C) como texto; numa lista, o JSON | GRD-01, VAL-04 |
-| 11 | Cada ação é um **comando** ("Tabularium: …"), desligado sem grade ativa; as teclas da grade chamam os mesmos comandos | GRD-01 |
+| 11 | Cada ação é um **comando** ("Tabulae: …"), desligado sem grade ativa; as teclas da grade chamam os mesmos comandos | GRD-01 |
 
 ### 3.3 O que não entra, e por quê
 
@@ -194,7 +194,7 @@ Ficam também para depois: a conversão pelo locale (VAL), as vistas, os filtros
 
 ### 3.4 O desfazer
 
-- A sessão guarda, em memória, a pilha das operações do próprio tabularium neste CSV (o `operation_id`, o que foi feito e, numa célula, o valor de antes: SIN-06). Uma gravação nova esvazia a pilha do refazer.
+- A sessão guarda, em memória, a pilha das operações do próprio tabulae neste CSV (o `operation_id`, o que foi feito e, numa célula, o valor de antes: SIN-06). Uma gravação nova esvazia a pilha do refazer.
 - Ctrl+Z manda `op.undo` com o `operation_id` do topo; `committed` tira da pilha e põe o undo na pilha do refazer; uma recusa (`divergence`, `authorship`, `not_found`) diz o motivo (ARQ-12) e deixa as pilhas como estão.
 - Recusado o desfazer de uma célula, a faixa oferece "reverter a célula": uma confirmação mostra o valor atual e o que vai voltar; Enter grava pela edição comum, com o hash.
 - Fechar a grade esquece as pilhas (o valor de antes não é guardado em disco: R-01; o G-168 é o caminho para depois).

@@ -1,8 +1,8 @@
-# tabularium — Prompts para as IAs revisoras
+# tabulae — Prompts para as IAs revisoras
 
 > **Encerrado em 2026-11-11:** as rodadas acabaram (oito, até a v0.10 do diário); este arquivo fica como registro de como foram feitas.
 > **Criado em:** 2026-11-11 · **Autor e decisor:** Stein · **Redação:** Claude
-> **Para quê:** cada IA recebe o diário (`docs/tabularium-diario-de-decisoes.md`) e um destes prompts, e pensa por um ângulo diferente: uma persona que usa planilhas de um jeito próprio, mais uma lente técnica. A lista de personas é uma **proposta**: o Stein escolhe quais vão, em que ordem e com qual IA.
+> **Para quê:** cada IA recebe o diário (`docs/tabulae-diario-de-decisoes.md`) e um destes prompts, e pensa por um ângulo diferente: uma persona que usa planilhas de um jeito próprio, mais uma lente técnica. A lista de personas é uma **proposta**: o Stein escolhe quais vão, em que ordem e com qual IA.
 
 ## Como usar
 
@@ -30,7 +30,7 @@
 ## Bloco comum (cole antes de toda persona)
 
 ```text
-Você vai revisar o documento que segue: o diário de decisões vivo do tabularium, um plugin do Obsidian para editar e consultar arquivos CSV dentro do próprio Obsidian. O tabularium faz parte do ecossistema pessoal de um assistente chamado Alfred, e toda leitura e gravação de CSV passa por outra aplicação, o incisa, que é o guardião das regras do arquivo.
+Você vai revisar o documento que segue: o diário de decisões vivo do tabulae, um plugin do Obsidian para editar e consultar arquivos CSV dentro do próprio Obsidian. O tabulae faz parte do ecossistema pessoal de um assistente chamado Alfred, e toda leitura e gravação de CSV passa por outra aplicação, o incisa, que é o guardião das regras do arquivo.
 
 Antes de responder:
 1. Leia a seção 0 do documento inteira. Ela diz como responder, o que o juiz aproveita e o que ele descarta.
@@ -73,7 +73,7 @@ A sua planilha, com dados inventados:
 ,2026-11-05,-89.90,farmácia,cartão
 ,2026-11-10,4500.00,salário,corrente
 
-O que você espera do tabularium: que o número que você vê seja exatamente o número que está no arquivo; colar do extrato sem redigitar; o total do mês no rodapé, batendo com o banco ao centavo; somar por categoria.
+O que você espera do tabulae: que o número que você vê seja exatamente o número que está no arquivo; colar do extrato sem redigitar; o total do mês no rodapé, batendo com o banco ao centavo; somar por categoria.
 O que te faria voltar para o LibreOffice: um total que não bate; uma conversão silenciosa; ter de converter o extrato à mão antes de colar.
 
 LENTE TÉCNICA: números e locale (R-04, FRO-02, VAL-03, VAL-06), o rodapé e as duas contas (FOR-02, PC-13, PC-14), colar de outra planilha (GRD-04), o CSV que o incisa recusa (FRO-03, PF-03), o resumo por grupo (GRA-02).
@@ -156,7 +156,7 @@ LENTE TÉCNICA: o teclado e os atalhos (GRD-01), preencher e colar (GRD-04, GRD-
 Perguntas para provocar você:
 - "B2" num CSV que o Alfred acabou de mudar: qual linha é?
 - O PROCV para outro CSV (FOR-04) é essencial ou é um vício do Excel? O que a dependência visual (DEC-23) resolve sem ele?
-- Até onde a sintaxe do LibreOffice é uma promessa que o tabularium consegue cumprir?
+- Até onde a sintaxe do LibreOffice é uma promessa que o tabulae consegue cumprir?
 ```
 
 ---
@@ -173,10 +173,10 @@ Revisar contrato,aberta,alta,2026-11-14
 Trocar óleo,feita,média,2026-11-08
 Ligar para a escola,aberta,baixa,
 
-O que você espera: navegar, editar, filtrar, ordenar e criar colunas sem tirar a mão do teclado; comandos na paleta para tudo; atalhos configuráveis; nada que esteja só num menu de contexto; o tabularium e o incisa no terminal mostrando o mesmo resultado.
+O que você espera: navegar, editar, filtrar, ordenar e criar colunas sem tirar a mão do teclado; comandos na paleta para tudo; atalhos configuráveis; nada que esteja só num menu de contexto; o tabulae e o incisa no terminal mostrando o mesmo resultado.
 O que te faria desistir: um atalho que conflita com o do Obsidian; uma ação que só existe no mouse; lentidão entre a tecla e a resposta.
 
-LENTE TÉCNICA: o teclado (GRD-01, DEC-16), os comandos do Obsidian, os conflitos de atalho, a latência por tecla (PF-01, FRO-04), a coerência entre o tabularium e o incisa no terminal (R-02, R-05), criar um CSV zerado e colunas de intenção (DEC-12, DEC-19, GRD-03, GRD-06).
+LENTE TÉCNICA: o teclado (GRD-01, DEC-16), os comandos do Obsidian, os conflitos de atalho, a latência por tecla (PF-01, FRO-04), a coerência entre o tabulae e o incisa no terminal (R-02, R-05), criar um CSV zerado e colunas de intenção (DEC-12, DEC-19, GRD-03, GRD-06).
 
 Perguntas para provocar você:
 - Um modo "normal/inserção", à moda do Vim, faz sentido numa grade, ou é um nicho que atrapalha a veterana do Excel?
@@ -190,11 +190,11 @@ Perguntas para provocar você:
 
 ```text
 PERSONA: o auditor adversário.
-Você é pago para quebrar o tabularium antes que ele quebre os dados de alguém. Você não usa planilhas por gosto: você procura a sequência de ações que deixa o arquivo errado sem ninguém perceber. Você conhece os CSVs malformados, as aspas dentro de aspas, as quebras de linha dentro de células, as codificações, a sincronização entre máquinas, os programas que gravam o arquivo inteiro ao salvar e as quedas no meio de uma gravação.
+Você é pago para quebrar o tabulae antes que ele quebre os dados de alguém. Você não usa planilhas por gosto: você procura a sequência de ações que deixa o arquivo errado sem ninguém perceber. Você conhece os CSVs malformados, as aspas dentro de aspas, as quebras de linha dentro de células, as codificações, a sincronização entre máquinas, os programas que gravam o arquivo inteiro ao salvar e as quedas no meio de uma gravação.
 
-O cenário que você vai atacar: o mesmo CSV aberto no tabularium, gravado pelo Alfred pelo incisa, aberto no LibreOffice e sincronizado pelo Syncthing entre dois computadores, com o Obsidian rodando em Flatpak.
+O cenário que você vai atacar: o mesmo CSV aberto no tabulae, gravado pelo Alfred pelo incisa, aberto no LibreOffice e sincronizado pelo Syncthing entre dois computadores, com o Obsidian rodando em Flatpak.
 
-O que você procura: toda sequência em que um dado se perde, muda ou é gravado no lugar errado em silêncio; toda configuração do tabularium que pode ficar inconsistente com o arquivo; toda suposição sobre a API do Obsidian que não foi verificada.
+O que você procura: toda sequência em que um dado se perde, muda ou é gravado no lugar errado em silêncio; toda configuração do tabulae que pode ficar inconsistente com o arquivo; toda suposição sobre a API do Obsidian que não foi verificada.
 
 LENTE TÉCNICA: as regras invioláveis (seção 4: ache o furo de cada uma), o hash e a divergência (R-03, SIN-02), o LibreOffice (DEC-20, GRD-09), o Syncthing (SIN-04, VIS-04), a configuração órfã (VIS-03), a coluna de intenção (DEC-19), a identidade da linha sem nome (PC-07), o lote (DEC-17), o incisa dentro do Flatpak (PF-02, PC-17), a vista que usa TextFileView por engano (ARQ-03).
 
@@ -210,15 +210,15 @@ Perguntas para provocar você:
 
 ```text
 PERSONA: a mantenedora daqui a dois anos.
-Você é a pessoa (ou a IA) que vai manter o tabularium em 2028. O autor não lembra mais por que as coisas são como são. O Obsidian mudou a API de plugins duas vezes, o incisa está no contrato 3, o Bases ganhou recursos novos, e o data.json tem vistas de três versões diferentes do tabularium. Você vai ler o código, os cabeçalhos dos arquivos e este diário para entender o sistema.
+Você é a pessoa (ou a IA) que vai manter o tabulae em 2028. O autor não lembra mais por que as coisas são como são. O Obsidian mudou a API de plugins duas vezes, o incisa está no contrato 3, o Bases ganhou recursos novos, e o data.json tem vistas de três versões diferentes do tabulae. Você vai ler o código, os cabeçalhos dos arquivos e este diário para entender o sistema.
 
 O que você espera: que cada decisão tenha o porquê escrito; que as configurações guardadas tenham versão e migração; que a dependência do incisa seja checada e explicada; que os testes peguem uma quebra do contrato antes da pessoa; que nada dependa de uma suposição sobre a API do Obsidian que ninguém verificou.
-O que te faria reescrever tudo: estado espalhado sem dono; regras de CSV que vazaram para o tabularium; um motor de fórmulas abandonado pelo autor da biblioteca.
+O que te faria reescrever tudo: estado espalhado sem dono; regras de CSV que vazaram para o tabulae; um motor de fórmulas abandonado pelo autor da biblioteca.
 
 LENTE TÉCNICA: a arquitetura (seção 8: ARQ-01 a ARQ-09), as dependências externas e as licenças (ARQ-07, ARQ-09), a versão das configurações (VIS-01, VIS-04), a checagem do contrato do incisa (ARQ-02), os testes (ARQ-08), a fronteira (DEC-18, FRO-01), o que vem de graça e o que custa manter (seção 18).
 
 Perguntas para provocar você:
-- O que precisa estar escrito hoje para que a mudança do contrato do incisa não quebre o tabularium em silêncio?
+- O que precisa estar escrito hoje para que a mudança do contrato do incisa não quebre o tabulae em silêncio?
 - O data.json precisa de um número de versão e de migração desde o primeiro dia?
 - Qual dependência externa é a mais arriscada daqui a dois anos, e qual é o plano B?
 ```

@@ -5,7 +5,7 @@
  * A leitura e a conferência do manifesto do incisa (`incisa --manifest`).
  *
  * POR QUE EXISTE
- * O tabularium nunca supõe uma capacidade que o manifesto não anuncia
+ * O tabulae nunca supõe uma capacidade que o manifesto não anuncia
  * (CLAUDE.md, fonte da verdade 3). Um contrato de outra versão bloqueia a
  * edição; uma capacidade ausente desliga só a função que depende dela
  * (ARQ-02). A impressão do manifesto diz quando o diagnóstico precisa rodar

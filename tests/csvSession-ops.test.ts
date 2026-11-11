@@ -11,7 +11,7 @@ import { REAL_INCISA, realIncisaAvailable } from "./helpers.js";
 const skip = realIncisaAvailable() ? false : `incisa ausente em ${REAL_INCISA}`;
 
 async function withCsv(content: string, run: (csv: string, s: CsvSession) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "tabularium-ops-"));
+  const dir = mkdtempSync(join(tmpdir(), "tabulae-ops-"));
   try {
     const csv = join(dir, "Teste.csv");
     writeFileSync(csv, content);

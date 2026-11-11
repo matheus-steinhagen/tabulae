@@ -23,7 +23,7 @@ test("manda o envelope pela entrada padrão, com o id pedido", async () => {
   await callIncisa("record.edit", { a: 1 }, { ...base, effect: "write", requestId: "fixo-1", env: fakeEnv({ recordTo: log, response: { status: "committed", data: {} } }) });
   const sent = JSON.parse(readFileSync(log, "utf8").trim());
   assert.equal(sent.request_id, "fixo-1");
-  assert.equal(sent.caller.id, "tabularium");
+  assert.equal(sent.caller.id, "tabulae");
   assert.deepEqual(sent.params, { a: 1 });
 });
 

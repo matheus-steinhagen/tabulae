@@ -29,7 +29,7 @@
  *   addRow(name, fields) — linha nova (nome num CSV com nome; fields não
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
- *   undo(), redo() — só as operações do próprio tabularium nesta sessão
+ *   undo(), redo() — só as operações do próprio tabulae nesta sessão
  *     (D-018); a recusa do undo traz a operação (op), e revert(op) grava de
  *     volta o valor de antes de uma célula.
  * - canUndo(), canRedo() para os comandos.
@@ -104,7 +104,7 @@ export type LoadResult =
   | { kind: "stale" }
   | { kind: "error"; code: string; message: string };
 
-/** Uma operação do próprio tabularium, para desfazer (D-018). */
+/** Uma operação do próprio tabulae, para desfazer (D-018). */
 export interface OwnOperation {
   operationId: string;
   action: "edit" | "add" | "delete" | "rename" | "delete_column";

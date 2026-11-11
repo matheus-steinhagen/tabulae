@@ -40,7 +40,7 @@
  * do incisa ficariam partidos entre o Obsidian e o Alfred.
  *
  * DIÁRIO DE DECISÕES
- * L-01 (2026-11-11): a chave do armazenamento local é "tabularium-incisa-path".
+ * L-01 (2026-11-11): a chave do armazenamento local é "tabulae-incisa-path".
  *   Por quê: o loadLocalStorage já separa por vault. Status: ativa.
  */
 
@@ -50,7 +50,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { t } from "./locale.js";
 
-const KEY = "tabularium-incisa-path";
+const KEY = "tabulae-incisa-path";
 
 export function defaultIncisaPath(): string {
   return join(homedir(), ".local", "bin", "incisa");
@@ -65,7 +65,7 @@ export function setIncisaPath(app: App, path: string): void {
   app.saveLocalStorage(KEY, path.trim() === "" ? null : path.trim());
 }
 
-export const TEST_VAULT_MARKER = ".tabularium-vault-de-teste";
+export const TEST_VAULT_MARKER = ".tabulae-vault-de-teste";
 
 export function incisaEnv(vaultBase: string | null): NodeJS.ProcessEnv {
   if (vaultBase && existsSync(join(vaultBase, TEST_VAULT_MARKER))) return { ...process.env, XDG_STATE_HOME: join(vaultBase, ".incisa-state") };

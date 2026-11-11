@@ -91,7 +91,7 @@ import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, t } from "./locale.js";
 import { askText, chooseSide, confirm } from "./modals.js";
 
-export const VIEW_TYPE = "tabularium-grid";
+export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
 const COL_W = 160;
@@ -116,7 +116,7 @@ export class GridView extends FileView {
   changed = new Set<string>();
   suspendAutoReload = false;
   locked = false;
-  private readonly uid = `tabularium-${++viewCounter}`;
+  private readonly uid = `tabulae-${++viewCounter}`;
   private active: Cell = { row: 0, col: 0 };
   private inflight = new Map<string, string>();
   private draft = false;
@@ -158,11 +158,11 @@ export class GridView extends FileView {
 
   async onOpen(): Promise<void> {
     this.contentEl.empty();
-    this.contentEl.addClass("tabularium-view");
-    this.bannerEl = this.contentEl.createDiv({ cls: "tabularium-banner" });
+    this.contentEl.addClass("tabulae-view");
+    this.bannerEl = this.contentEl.createDiv({ cls: "tabulae-banner" });
     this.bannerEl.hide();
-    this.gridEl = this.contentEl.createDiv({ cls: "tabularium-grid", attr: { role: "grid", tabindex: "0" } });
-    this.spacerEl = this.gridEl.createDiv({ cls: "tabularium-spacer" });
+    this.gridEl = this.contentEl.createDiv({ cls: "tabulae-grid", attr: { role: "grid", tabindex: "0" } });
+    this.spacerEl = this.gridEl.createDiv({ cls: "tabulae-spacer" });
     this.registerDomEvent(this.gridEl, "scroll", () => this.schedulePaint());
     this.registerDomEvent(this.gridEl, "keydown", (e) => this.onKey(e));
     this.registerDomEvent(this.gridEl, "click", (e) => this.onClick(e));
@@ -535,13 +535,13 @@ export class GridView extends FileView {
     const rRange = visibleRange(top, Math.max(0, this.gridEl.clientHeight - HEADER_H), ROW_H, rows, OVERSCAN);
     const cRange = visibleRange(left, Math.max(0, this.gridEl.clientWidth - KEY_W), COL_W, cols, 1);
 
-    const header = this.spacerEl.createDiv({ cls: "tabularium-row tabularium-header", attr: { role: "row", "aria-rowindex": "1" } });
+    const header = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-header", attr: { role: "row", "aria-rowindex": "1" } });
     header.style.top = `${top}px`;
-    const corner = header.createDiv({ cls: "tabularium-cell tabularium-key", attr: { role: "columnheader", "aria-colindex": "1" } });
+    const corner = header.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "columnheader", "aria-colindex": "1" } });
     corner.style.left = `${left}px`;
     corner.setText(table.named ? t("grid.key_named") : t("grid.key_line"));
     for (let c = cRange.first; c <= cRange.last; c++) {
-      const h = header.createDiv({ cls: "tabularium-cell", attr: { role: "columnheader", "aria-colindex": String(c + 2) } });
+      const h = header.createDiv({ cls: "tabulae-cell", attr: { role: "columnheader", "aria-colindex": String(c + 2) } });
       h.style.left = `${KEY_W + c * COL_W}px`;
       h.setText(table.columns[c]!);
     }
@@ -549,21 +549,21 @@ export class GridView extends FileView {
     for (let r = rRange.first; r <= rRange.last; r++) {
       const draft = this.isDraftRow(r);
       const key = draft ? "" : table.keys[r]!;
-      const rowEl = this.spacerEl.createDiv({ cls: "tabularium-row", attr: { role: "row", "aria-rowindex": String(r + 2) } });
+      const rowEl = this.spacerEl.createDiv({ cls: "tabulae-row", attr: { role: "row", "aria-rowindex": String(r + 2) } });
       rowEl.style.top = `${HEADER_H + r * ROW_H}px`;
       const changed = !draft && this.changed.has(key);
       if (changed) rowEl.addClass("is-changed");
       if (draft) rowEl.addClass("is-draft");
-      const keyEl = rowEl.createDiv({ cls: "tabularium-cell tabularium-key", attr: { role: "rowheader", "aria-colindex": "1" } });
+      const keyEl = rowEl.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "rowheader", "aria-colindex": "1" } });
       keyEl.style.left = `${left}px`;
       keyEl.setText(draft ? t("grid.draft_key") : key);
-      if (changed) keyEl.createSpan({ cls: "tabularium-sr", text: t("cell.changed_outside") });
+      if (changed) keyEl.createSpan({ cls: "tabulae-sr", text: t("cell.changed_outside") });
       for (let c = cRange.first; c <= cRange.last; c++) {
         const column = table.columns[c]!;
         const typed = draft ? undefined : this.inflight.get(cellId(key, column));
         const pending = typed !== undefined || (!draft && this.session?.isPending(key, column) === true);
         const cell = rowEl.createDiv({
-          cls: "tabularium-cell",
+          cls: "tabulae-cell",
           attr: { role: "gridcell", "aria-colindex": String(c + 2), id: this.domId(r, c), "data-row": String(r), "data-col": String(c) },
         });
         cell.style.left = `${KEY_W + c * COL_W}px`;
@@ -574,11 +574,11 @@ export class GridView extends FileView {
         }
         if (pending) {
           cell.addClass("is-pending");
-          cell.createSpan({ cls: "tabularium-sr", text: t("cell.pending") });
+          cell.createSpan({ cls: "tabulae-sr", text: t("cell.pending") });
         }
         if (!draft && isList(table, r, c)) {
           cell.addClass("is-list");
-          cell.createSpan({ cls: "tabularium-sr", text: t("cell.list") });
+          cell.createSpan({ cls: "tabulae-sr", text: t("cell.list") });
         }
       }
     }
@@ -685,7 +685,7 @@ export class GridView extends FileView {
     });
     if (e) menu.showAtMouseEvent(e);
     else {
-      const cell = this.gridEl.querySelector(".tabularium-cell.is-active")?.getBoundingClientRect() ?? this.gridEl.getBoundingClientRect();
+      const cell = this.gridEl.querySelector(".tabulae-cell.is-active")?.getBoundingClientRect() ?? this.gridEl.getBoundingClientRect();
       menu.showAtPosition({ x: cell.left, y: cell.bottom });
     }
   }
@@ -700,7 +700,7 @@ export class GridView extends FileView {
     const column = table.columns[col]!;
     const key = draft ? t("grid.draft_key") : table.keys[row]!;
     const current = draft ? "" : (this.inflight.get(cellId(key, column)) ?? cellSource(table, row, col));
-    const input = createEl("input", { cls: "tabularium-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column, key }) } });
+    const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column, key }) } });
     input.value = initial ?? current;
     input.style.top = `${HEADER_H + row * ROW_H}px`;
     input.style.left = `${KEY_W + col * COL_W}px`;

@@ -49,7 +49,7 @@ import { callIncisa, type CallOptions } from "../src/incisa/transport.js";
 import { readManifest } from "../src/incisa/manifest.js";
 import { expensesCsv } from "./data.js";
 
-const INCISA = process.env.TABULARIUM_INCISA ?? "/home/steinfer/dev/incisa/.venv/bin/incisa";
+const INCISA = process.env.TABULAE_INCISA ?? "/home/steinfer/dev/incisa/.venv/bin/incisa";
 const FLATPAK_APP = "md.obsidian.Obsidian";
 
 /** Metas da DEC-42, em milissegundos, pela mediana; o p95 pode ir ao dobro. */
@@ -92,7 +92,7 @@ function flatpakBaseline(state: string): number {
 }
 
 async function measure(mode: "direct" | "flatpak") {
-  const dir = mkdtempSync(join(homedir(), ".cache", "tabularium-bench-"));
+  const dir = mkdtempSync(join(homedir(), ".cache", "tabulae-bench-"));
   const state = join(dir, "state");
   mkdirSync(state, { recursive: true });
   const env = { ...process.env, XDG_STATE_HOME: state };

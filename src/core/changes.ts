@@ -7,7 +7,7 @@
  *
  * POR QUE EXISTE
  * A linha que outro programa gravou aparece destacada, com o contador na
- * barra de status (DEC-44, GRA-08); as gravações do próprio tabularium não
+ * barra de status (DEC-44, GRA-08); as gravações do próprio tabulae não
  * contam. Os eventos seguidos se juntam com um atraso que cresce até um teto
  * (ARQ-04).
  *

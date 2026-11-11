@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildEnvelope, parseResponse } from "../src/incisa/envelope.js";
 
-test("o envelope leva o contrato 1 e o caller tabularium", () => {
+test("o envelope leva o contrato 1 e o caller tabulae", () => {
   const e = buildEnvelope("record.query", { target: { collection: "/v/A.csv" } }, "id-1");
-  assert.deepEqual(e, { contract_version: 1, request_id: "id-1", caller: { id: "tabularium" }, capability: "record.query", params: { target: { collection: "/v/A.csv" } } });
+  assert.deepEqual(e, { contract_version: 1, request_id: "id-1", caller: { id: "tabulae" }, capability: "record.query", params: { target: { collection: "/v/A.csv" } } });
 });
 
 test("lê uma resposta committed com o replayed", () => {

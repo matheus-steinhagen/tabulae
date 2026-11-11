@@ -66,7 +66,7 @@ export function askText(app: App, title: string, initial: string): Promise<strin
   return new Promise((resolve) => {
     const m = new Base<string | null>(app, resolve, null);
     m.titleEl.setText(title);
-    const input = m.contentEl.createEl("input", { type: "text", cls: "tabularium-modal-input" });
+    const input = m.contentEl.createEl("input", { type: "text", cls: "tabulae-modal-input" });
     input.value = initial;
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && input.value.trim() !== "") {
@@ -99,12 +99,12 @@ export function chooseSide(app: App, title: string, options: { label: string; va
   return new Promise((resolve) => {
     const m = new Base<number | null>(app, resolve, null);
     m.titleEl.setText(title);
-    const list = m.contentEl.createDiv({ cls: "tabularium-choice", attr: { role: "radiogroup" } });
+    const list = m.contentEl.createDiv({ cls: "tabulae-choice", attr: { role: "radiogroup" } });
     let current = 0;
     const items = options.map((o, i) => {
-      const item = list.createDiv({ cls: "tabularium-choice-item", attr: { role: "radio", tabindex: "-1" } });
-      item.createDiv({ cls: "tabularium-choice-label", text: o.label });
-      item.createDiv({ cls: "tabularium-choice-value", text: o.value });
+      const item = list.createDiv({ cls: "tabulae-choice-item", attr: { role: "radio", tabindex: "-1" } });
+      item.createDiv({ cls: "tabulae-choice-label", text: o.label });
+      item.createDiv({ cls: "tabulae-choice-value", text: o.value });
       item.addEventListener("click", () => m.finish(i));
       return item;
     });
@@ -123,7 +123,7 @@ export function chooseSide(app: App, title: string, options: { label: string; va
       else return;
       e.preventDefault();
     });
-    m.contentEl.createEl("p", { cls: "tabularium-hint", text: t("modal.choice_hint") });
+    m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("modal.choice_hint") });
     m.open();
     select(0);
   });
