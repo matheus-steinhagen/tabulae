@@ -2,8 +2,9 @@
  * src/plugin/main.ts
  *
  * O QUE É
- * O plugin do Obsidian: registra a vista de .csv, os comandos, a tela de
- * configurações e o contador da barra de status.
+ * O plugin do Obsidian: registra o painel de .csv, os comandos, a tela de
+ * configurações, o contador da barra de status e a configuração da vault
+ * (as visualizações, D-021).
  *
  * POR QUE EXISTE
  * É a entrada que o Obsidian carrega (D-010). Nada pesado acontece ao
@@ -23,20 +24,28 @@
  * - O contador da barra de status mostra as linhas mudadas por fora na grade
  *   da área principal usada por último (getMostRecentLeaf); um clique vai à próxima; o comando "limpar os destaques" zera
  *   (DEC-44).
+ * - As ações da visualização (abrir, salvar como, renomear e apagar a visualização;
+ *   ordenar, filtrar, mover, alargar, estreitar, esconder e inserir coluna;
+ *   ir para a linha e para a coluna; buscar) também são comandos (GRD-01,
+ *   GRA-14).
+ * - A configuração é lida ao carregar (o data.json é pequeno) e relida no
+ *   onExternalSettingsChange; o rename de um .csv dentro do Obsidian leva a
+ *   configuração dele junto (VIS-03); uma mudança numa grade redesenha as
+ *   outras grades abertas do mesmo CSV.
  * - Uma medição por vez (D-014): duas ao mesmo tempo disputam o processador
  *   e estragam os números das duas.
  * - probeLog grava no .tabulae-sondagem.jsonl só quando esse arquivo
  *   existe (a sondagem o cria na vault de teste, D-013).
  *
  * DEPENDÊNCIAS
- * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, incisa/manifest, core/csvSession
+ * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, plugin/configStore, incisa/manifest, core/csvSession, view/config
  * Não pode importar: grid/table
  *
  * TESTES
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9 e 3.2. D-010, D-012, D-013, D-014, D-016.
+ * Especificação, seções 2.2, 2.9, 3.2 e 4.2. D-010, D-012, D-013, D-014, D-016, D-021.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -58,13 +67,15 @@
  *   getActiveViewOfType deixava de achar a grade. Status: ativa.
  */
 
-import { FileSystemAdapter, Notice, Plugin, type WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, Notice, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 import { GridView, VIEW_TYPE, type GridHost } from "./gridView.js";
 import { SettingsTab, incisaEnv, incisaPath } from "./settings.js";
 import { t, tn } from "./locale.js";
 import { measureView } from "./measure.js";
 import { PHASE1_CAPABILITIES, checkManifest, readManifest } from "../incisa/manifest.js";
 import { CsvSession, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
+import { ConfigStore } from "./configStore.js";
+import { renameCsv } from "../view/config.js";
 
 const PENDING_KEY = "tabulae-pending";
 const PROBE_FILE = ".tabulae-sondagem.jsonl";
@@ -75,8 +86,16 @@ export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
   private incisaChecked: { path: string; ok: boolean } | null = null;
   private measuring = false;
+  private store: ConfigStore | null = null;
 
   async onload(): Promise<void> {
+    this.store = new ConfigStore(this.app, this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`, () => this.refreshGrids(null));
+    await this.store.load();
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        if (file instanceof TFile && file.extension === "csv" && this.store && renameCsv(this.store.config, oldPath, file.path)) this.store.changed();
+      }),
+    );
     this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new GridView(leaf, this));
     this.registerExtensions(["csv"], VIEW_TYPE);
     this.addSettingTab(new SettingsTab(this.app, this));
@@ -116,6 +135,31 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["copy-cell", (v) => v.copyCell()],
       ["undo", (v) => v.undo()],
       ["redo", (v) => v.redo()],
+      ["choose-view", (v) => v.chooseView()],
+      ["save-view-as", (v) => v.saveViewAs()],
+      ["rename-view", (v) => v.renameView()],
+      ["delete-view", (v) => v.deleteView()],
+      ["sort-asc", async (v) => v.sortBy(false, false)],
+      ["sort-desc", async (v) => v.sortBy(true, false)],
+      ["sort-add-asc", async (v) => v.sortBy(false, true)],
+      ["sort-values", (v) => v.sortByValues()],
+      ["clear-sort", async (v) => v.clearSort()],
+      ["filter-column", (v) => v.filterColumn(false)],
+      ["filter-by-cell", (v) => v.filterColumn(true)],
+      ["edit-filter", (v) => v.editFilter()],
+      ["clear-filter", async (v) => v.clearFilter()],
+      ["move-column-left", async (v) => v.moveColumnBy(-1)],
+      ["move-column-right", async (v) => v.moveColumnBy(1)],
+      ["widen-column", async (v) => v.resizeColumnBy(40)],
+      ["narrow-column", async (v) => v.resizeColumnBy(-40)],
+      ["hide-column", async (v) => v.hideColumn()],
+      ["show-all-columns", async (v) => v.showAllColumns()],
+      ["insert-column", (v) => v.insertColumn()],
+      ["goto-row", (v) => v.gotoRow()],
+      ["goto-column", (v) => v.gotoColumn()],
+      ["search", async (v) => v.openSearch()],
+      ["find-next", async (v) => v.findAgain(false)],
+      ["find-previous", async (v) => v.findAgain(true)],
     ];
     for (const [id, action] of gridActions) {
       this.addCommand({
@@ -140,6 +184,30 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       },
     });
     this.app.workspace.onLayoutReady(() => void this.resolveOldPending());
+  }
+
+  onunload(): void {
+    void this.store?.flush();
+  }
+
+  async onExternalSettingsChange(): Promise<void> {
+    await this.store?.externalChange();
+  }
+
+  configStore(): ConfigStore {
+    return this.store!;
+  }
+
+  viewConfigChanged(source: GridView): void {
+    this.refreshGrids(source);
+  }
+
+  /** Redesenha as grades abertas (menos a que mudou, que já se redesenhou). */
+  private refreshGrids(source: GridView | null): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      const view = leaf.view;
+      if (view instanceof GridView && view !== source && (!source || view.file === source.file)) view.refresh();
+    }
   }
 
   callBase(): CallBase {

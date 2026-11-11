@@ -27,7 +27,7 @@ Antes de desenhar uma grade, medir o que o diário deixou como `medir` e que nã
 
 ### 1.3 O que não entra
 
-A grade, o plugin do Obsidian, o motor de fórmulas, as vistas, o `data.json`, o bloco embutido, a exportação e as frases da tela (ARQ-12). São fases seguintes.
+A grade, o plugin do Obsidian, o motor de fórmulas, as visualizações, o `data.json`, o bloco embutido, a exportação e as frases da tela (ARQ-12). São fases seguintes.
 
 ### 1.4 O envelope (`src/incisa/envelope.ts`)
 
@@ -102,7 +102,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 | # | Peça | Origem no diário |
 |---|---|---|
 | 1 | O plugin de sondagem, descartável (`probe/`, id `tabulae-sondagem`) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
-| 2 | O esqueleto: `.csv` abre na vista do tabulae (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
+| 2 | O esqueleto: `.csv` abre na visualização do tabulae (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
 | 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
 | 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
 | 5 | O teclado da grade (navegar, editar, confirmar, cancelar) e a grade ARIA | GRD-01, GRD-12 |
@@ -113,7 +113,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 
 ### 2.3 O que não entra
 
-Fórmulas, vistas com nome, filtros e ordens, colar e preencher (lote), a mesclagem de três vias (SIN-02), o bloco embutido, a exportação, a conversão pelo locale (VAL), a criação e a renomeação de colunas. Nesta fase, o texto digitado vai ao incisa como foi digitado (nunca é convertido: R-04), e uma célula de lista é só leitura.
+Fórmulas, visualizações com nome, filtros e ordens, colar e preencher (lote), a mesclagem de três vias (SIN-02), o bloco embutido, a exportação, a conversão pelo locale (VAL), a criação e a renomeação de colunas. Nesta fase, o texto digitado vai ao incisa como foi digitado (nunca é convertido: R-04), e uma célula de lista é só leitura.
 
 ### 2.4 A leitura
 
@@ -143,7 +143,7 @@ Fórmulas, vistas com nome, filtros e ordens, colar e preencher (lote), a mescla
 
 ### 2.8 A sondagem (`probe/`)
 
-Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a vista recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabulae-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
+Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a visualização recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabulae-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
 
 ### 2.9 A medição no Obsidian
 
@@ -186,11 +186,11 @@ A grade da fase 2 mostra e edita uma célula. A fase 3 dá o que falta para usar
 
 | Pedido | Por que fica | Quando |
 |---|---|---|
-| Criar coluna | A coluna nova nasce como **coluna de intenção** (DEC-19, GRD-06), guardada na configuração da vista; a configuração (`data.json`) é da fase das vistas | Fase 4 |
+| Criar coluna | A coluna nova nasce como **coluna de intenção** (DEC-19, GRD-06), guardada na configuração da visualização; a configuração (`data.json`) é da fase das visualizações | Fase 4 |
 | Renomear coluna | O incisa não renomeia coluna (G-164); simular por várias edições contraria a GRD-08 | Quando o G-164 chegar |
 | Colar e preencher várias células | Cada célula seria um pedido e um undo (ARQ-05); a DEC-17 pede o lote do incisa (G-158) | Quando o G-158 chegar |
 
-Ficam também para depois: a conversão pelo locale (VAL), as vistas, os filtros e as ordens, as fórmulas, o bloco embutido, a exportação, o conflito do Syncthing (SIN-04) e "Ir para a linha" (GRD-10).
+Ficam também para depois: a conversão pelo locale (VAL), as visualizações, os filtros e as ordens, as fórmulas, o bloco embutido, a exportação, o conflito do Syncthing (SIN-04) e "Ir para a linha" (GRD-10).
 
 ### 3.4 O desfazer
 
@@ -209,3 +209,70 @@ Ficam também para depois: a conversão pelo locale (VAL), as vistas, os filtros
 
 1. `npm run check` e `npm test` passam; a sessão tem testes de cada operação contra o incisa real (linha nova com e sem nome, apagar, renomear, lista, esvaziar, apagar coluna, desfazer, refazer, a mesclagem), e a mesclagem tem testes puros.
 2. Na vault de teste, no Obsidian: cada peça da 3.2 feita pelo teclado; um `.~lock` criado à mão deixa a grade só para leitura; uma gravação de fora seguida de uma edição na mesma linha mescla ou pede a escolha.
+
+---
+
+## 4. Fase 4 — as visualizações
+
+> **"Pode começar a fase 4" do Stein em 2026-11-11**, sobre a proposta: a configuração da visualização, a ordem e a largura das colunas, filtrar e ordenar, as visualizações com nome, criar coluna (coluna de intenção), o aviso de mudança de colunas e a navegação.
+
+### 4.1 Para quê
+
+Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, mover e alargar colunas; filtrar e ordenar; guardar isso com um nome e abrir por `[[Livros.csv#Emprestados]]`; criar uma coluna nova antes do primeiro valor; achar uma linha, uma coluna ou um texto.
+
+### 4.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | **A configuração no `data.json`** (DEC-11), com versão de esquema, validação por entrada (a entrada inválida fica de fora, com aviso: R-01), conferência antes de gravar (o arquivo mudou desde a leitura, ou há um `data.sync-conflict-*.json`: para e avisa, sem "o último vence"), releitura pelo `onExternalSettingsChange` e a configuração que segue o CSV renomeado dentro do Obsidian | VIS-01, VIS-03, VIS-04, R-01; D-021 |
+| 2 | **A visualização**: a ordem das colunas, as escondidas, as larguras, a ordem das linhas (regra, nunca resultado: DEC-30) e o filtro. Toda mudança vale na hora e é guardada sozinha: a visualização padrão do CSV, ou a visualização com nome aberta (como o Bases) | DEC-10, DEC-30, GRD-07, VIS-02; D-022 |
+| 3 | **Filtrar** com E, OU e NÃO, pela **semântica do `where` do incisa** (seção 5.3 da especificação dele: texto sem acentos nem maiúsculas; número quando o valor pedido é número; datas e `--MM-DD`; as datas do mesmo campo num E valem juntas; numa lista, algum item), com testes cruzados contra o `record.query` real | FRO-04, S-18, ARQ-08; D-023 |
+| 4 | **Ordenar** por uma ou mais colunas, pela regra do `--sort` do incisa (números, depois textos normalizados, vazios sempre no fim), ou por uma **lista de valores** (os valores fora da lista num grupo no fim) | DEC-10, GRD-07; D-023 |
+| 5 | **Visualizações com nome**: salvar como, abrir (modal difuso), renomear, apagar; `[[x.csv#Nome]]` abre a visualização (F-06); a visualização de cada painel fica no estado da folha. Precedência: o subcaminho, o estado da folha, a visualização padrão | GRD-10, VIS-02 |
+| 6 | **Criar coluna** como **coluna de intenção**: o nome fica na configuração do CSV e na ordem da visualização até o primeiro valor, que a cria no arquivo (`record.edit`, D-334 do incisa); a coluna de mesmo nome criada por fora é adotada com um aviso discreto | DEC-19, DEC-41, GRD-03, GRD-06 |
+| 7 | **O aviso de mudança de colunas** feita por fora: coluna nova (com quantas linhas têm valor), coluna sumida (e se a visualização a cita); a coluna nova aparece no fim, destacada | GRD-11 |
+| 8 | **Navegar**: "Ir para a linha" (Ctrl+G) e "Ir para a coluna", pelo modal difuso; **buscar no CSV** (Ctrl+F), sem acentos nem maiúsculas, também dentro das listas, com próxima e anterior | GRD-10, GRD-14, FRO-04 |
+| 9 | **A barra da visualização**, acima da grade: o nome da visualização, "N de M linhas" quando há filtro, e o resumo do filtro e da ordem | VIS-02 |
+| 10 | O **menu do cabeçalho** (botão direito, ou Shift+F10 com a célula ativa): ordenar, filtrar por esta coluna, esconder, mover, alargar e estreitar, inserir coluna, mostrar as escondidas; cada ação também é comando | GRD-01 |
+
+### 4.3 O que não entra
+
+O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL); pedir ao incisa só as colunas da visualização (GRD-14, PC-16: fica para quando a medição mostrar o ganho; P-nn); várias visualizações do mesmo CSV compartilhando a leitura (VIS-05); "apontar para outra coluna" no aviso de esquema (GRD-11); os exemplos do `data.json` por versão no roteiro de release (VIS-06: entra o exemplo da versão 1, gerado pelo código, e o inválido; a migração, quando houver a versão 2).
+
+### 4.4 A forma da configuração (versão 1)
+
+```json
+{
+  "schema": 1,
+  "csvs": {
+    "Pasta/Livros.csv": {
+      "intents": ["status"],
+      "views": {
+        "": { "columns": [{ "name": "autor", "width": 200 }, { "name": "status" }], "hidden": ["tags"], "sort": [{ "column": "ano", "desc": true }], "filter": null },
+        "Emprestados": { "columns": [], "hidden": [], "sort": [], "filter": { "all": [{ "field": "status", "op": "eq", "value": "emprestado" }] } }
+      }
+    }
+  }
+}
+```
+
+- `""` é a visualização padrão. As colunas do arquivo que a visualização não cita aparecem no fim, na ordem do arquivo.
+- O filtro é uma árvore: `{ "all": [...] }` (E), `{ "any": [...] }` (OU), `{ "not": ... }` (NÃO) e a comparação `{ "field", "op", "value" }`, com os `op` do `where` do incisa (`eq`, `ne`, `contains`, `gt`, `lt`, `gte`, `lte`, `exists`).
+- Uma ordem com lista de valores: `{ "column": "status", "values": ["a fazer", "fazendo", "feito"] }`.
+- A chave do CSV é o caminho na vault; a renomeação dentro do Obsidian move a entrada (VIS-03).
+- Uma entrada inválida fica numa lista `quarantine`, guardada e regravada, sem efeito, com aviso (R-01). Um `schema` maior que 1 (versão mais nova do plugin noutra máquina) não é lido nem gravado.
+- Os exemplos da versão 1, o válido e o inválido, ficam em `docs/exemplos/`, gerados pelo código (`npm run examples`) e conferidos pelos testes (VIS-06).
+
+### 4.5 Como se usa
+
+- **Menu da célula** (botão direito, tecla de menu, Shift+F10): ganha "filtrar pelo valor desta célula", "menu da coluna…" e "inserir uma coluna…".
+- **Menu da coluna** (botão direito no cabeçalho, ou "menu da coluna…"): ordenar crescente e decrescente, acrescentar à ordem, ordenar por uma lista de valores (um por linha), tirar a ordem; filtrar por esta coluna (uma comparação, com "não", somada ao E da visualização), editar o filtro inteiro em JSON (`all`, `any`, `not`), tirar o filtro; mover, alargar, estreitar, esconder, mostrar as escondidas; inserir e apagar coluna.
+- **Largura com o mouse:** arrastar a borda direita do cabeçalho.
+- **Teclas da grade:** Ctrl+G vai para a linha; Ctrl+F abre a busca (Enter, a próxima; Shift+Enter, a anterior; Esc fecha); F3 e Shift+F3 repetem. Tudo também é comando, com atalho configurável.
+- **A barra da visualização**, acima da grade: o nome da visualização (clique: abrir outra), "N de M linhas", o filtro (clique: editar; ×: tirar), a ordem (×: tirar), as colunas escondidas (clique: mostrar).
+- **Visualizações com nome:** os comandos "abrir a visualização…", "salvar a visualização como…", "renomear a visualização" e "apagar a visualização"; o link `[[Livros.csv#Lendo]]` abre a visualização "Lendo".
+
+### 4.6 Aceite da fase 4
+
+1. `npm run check` e `npm test` passam; o filtro tem testes cruzados com o `record.query` real (os mesmos casos, o mesmo resultado); a ordem, a validação da configuração e a janela visível com larguras variáveis têm testes puros; o exemplo da configuração da versão 1 e o inválido são gerados pelo código e validados.
+2. Na vault de teste, no Obsidian: cada peça da 4.2 pelo teclado e pelo menu; uma visualização com nome aberta por um link com subcaminho; uma coluna de intenção criada, preenchida e materializada; uma coluna acrescentada por fora avisada.

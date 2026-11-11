@@ -2,7 +2,7 @@
  * src/plugin/measure.ts
  *
  * O QUE É
- * A medição dentro do Obsidian: reabre o CSV da vista ativa N vezes e edita
+ * A medição dentro do Obsidian: reabre o CSV da visualização ativa N vezes e edita
  * uma célula N vezes, medindo à parte o incisa, a montagem das colunas e o
  * desenho; o plugin acrescenta o resultado a .tabulae-medicao.jsonl na
  * vault (uma linha por medição, um CSV por vez).
@@ -20,7 +20,7 @@
  * - Só deve rodar na vault de teste (D-014); o comando avisa isso no nome.
  * - failureCodes diz o motivo de cada falha (o código do incisa ou o tipo
  *   do resultado).
- * - Se a vista trocar de arquivo no meio, a medição para e devolve null
+ * - Se a visualização trocar de arquivo no meio, a medição para e devolve null
  *   (nada é gravado): os números seriam de dois arquivos.
  *
  * DEPENDÊNCIAS
@@ -43,7 +43,7 @@
  *   S-23 pela mesma régua. Status: ativa.
  * L-03 (2026-11-11): devolver o valor original no fim. Por quê: o Stein viu
  *   a célula ficar com "1" ou "2" depois da medição. Status: ativa.
- * L-02 (2026-11-11): parar quando a vista troca de arquivo. Por quê: na
+ * L-02 (2026-11-11): parar quando a visualização troca de arquivo. Por quê: na
  *   primeira rodada do Stein, a de 30 mil linhas leva uns 4 minutos e a
  *   troca de aba no meio fazia medir outro arquivo. Status: ativa.
  */
@@ -100,7 +100,7 @@ export async function measureView(view: GridView, reps: number): Promise<Record<
       for (let i = 0; i < reps; i++) {
         if (moved()) return null;
         const start = performance.now();
-        const e = await view.editCell(0, col, i % 2 === 0 ? "1" : "2");
+        const e = await view.editCell(0, table.columns[col]!, i % 2 === 0 ? "1" : "2");
         if (!e || e.kind !== "committed") {
           failures++;
           failureCodes.push(!e ? "no_session" : e.kind === "refused" || e.kind === "error" ? `${e.kind}:${e.code}` : e.kind);
@@ -111,7 +111,7 @@ export async function measureView(view: GridView, reps: number): Promise<Record<
         await view.firstPaint();
         edit.untilShown.push(performance.now() - start);
       }
-      if (!moved()) await view.editCell(0, col, original);
+      if (!moved()) await view.editCell(0, table.columns[col]!, original);
     }
   } finally {
     view.suspendAutoReload = false;

@@ -94,3 +94,15 @@ test("divergence: outra coluna mudou grava de novo; a mesma pede escolha; o desf
     assert.match(readFileSync(csv, "utf8"), /Beta,Dois por fora,/);
   });
 });
+
+test("coluna de intenção: o primeiro valor cria a coluna, numa linha ou na linha nova (DEC-19)", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    const r = await s.edit("Alfa", "status", "lendo");
+    assert.equal(r.kind, "committed", JSON.stringify(r));
+    assert.equal(readFileSync(csv, "utf8").split("\n")[0], "@document-title,autor,tags,status");
+    await s.load();
+    assert.deepEqual(s.table!.columns, ["autor", "tags", "status"]);
+    assert.equal((await s.addRow("Gama", { nota: "9" })).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8").split("\n")[0], "@document-title,autor,tags,status,nota");
+  });
+});

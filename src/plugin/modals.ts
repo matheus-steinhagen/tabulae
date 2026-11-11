@@ -3,7 +3,9 @@
  *
  * O QUE É
  * As janelas da grade: pedir um texto (o nome de uma linha), confirmar uma
- * operação e escolher um lado na mesclagem.
+ * operação, escolher um lado na mesclagem, escolher numa lista com busca
+ * difusa (visualização, linha, coluna), pedir várias linhas de texto e montar uma
+ * comparação do filtro.
  *
  * POR QUE EXISTE
  * Linha nova e renomear pedem um nome; apagar pede confirmação mostrando o
@@ -17,6 +19,13 @@
  *   ou o botão, false com Esc.
  * - chooseSide(app, título, opções) devolve o índice escolhido (setas mudam,
  *   Enter aplica) ou null com Esc.
+ * - pick(app, placeholder, itens, texto) abre o FuzzySuggestModal e devolve
+ *   o item escolhido, ou null com Esc (GRD-10, GRA-14).
+ * - askLines(app, título, valor inicial, validar) pede um texto de várias
+ *   linhas; Ctrl+Enter confirma; validar devolve a mensagem de erro (fica na
+ *   janela) ou null.
+ * - askComparison(app, coluna, valor inicial) monta { op, value, not } com
+ *   os filtros do incisa (o rótulo de cada op vem do locale, filter.op.*).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -27,7 +36,7 @@
  * Sem teste automático (DOM do Obsidian); aceite da fase 3, item 2.
  *
  * REFERÊNCIAS
- * Especificação, seções 3.2 e 3.5.
+ * Especificação, seções 3.2, 3.5 e 4.2 (itens 3, 4, 5 e 8).
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -39,7 +48,7 @@
  *   nada, porque a faixa guarda o texto. Status: ativa.
  */
 
-import { Modal, Setting, type App } from "obsidian";
+import { FuzzySuggestModal, Modal, Setting, type App } from "obsidian";
 import { t } from "./locale.js";
 
 class Base<T> extends Modal {
@@ -126,5 +135,115 @@ export function chooseSide(app: App, title: string, options: { label: string; va
     m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("modal.choice_hint") });
     m.open();
     select(0);
+  });
+}
+
+class Picker<T> extends FuzzySuggestModal<T> {
+  private chosen = false;
+  constructor(app: App, private readonly items: T[], private readonly text: (item: T) => string, private readonly resolve: (item: T | null) => void) {
+    super(app);
+  }
+  getItems(): T[] {
+    return this.items;
+  }
+  getItemText(item: T): string {
+    return this.text(item);
+  }
+  onChooseItem(item: T): void {
+    this.chosen = true;
+    this.resolve(item);
+  }
+  onClose(): void {
+    super.onClose();
+    // O onChooseItem chega depois do onClose; espera um quadro antes de dar Esc.
+    window.setTimeout(() => {
+      if (!this.chosen) this.resolve(null);
+    }, 0);
+  }
+}
+
+export function pick<T>(app: App, placeholder: string, items: T[], text: (item: T) => string): Promise<T | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const once = (v: T | null) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    const m = new Picker(app, items, text, once);
+    m.setPlaceholder(placeholder);
+    m.open();
+  });
+}
+
+export function askLines(app: App, title: string, initial: string, validate: (text: string) => string | null): Promise<string | null> {
+  return new Promise((resolve) => {
+    const m = new Base<string | null>(app, resolve, null);
+    m.titleEl.setText(title);
+    const area = m.contentEl.createEl("textarea", { cls: "tabulae-modal-area" });
+    area.value = initial;
+    const error = m.contentEl.createEl("p", { cls: "tabulae-hint mod-warning" });
+    const submit = () => {
+      const problem = validate(area.value);
+      if (problem === null) m.finish(area.value);
+      else error.setText(problem);
+    };
+    area.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("modal.lines_hint") });
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) => b.setButtonText(t("modal.apply")).setCta().onClick(submit));
+    m.open();
+    area.focus();
+  });
+}
+
+export interface ComparisonInput {
+  op: string;
+  value: string | boolean;
+  not: boolean;
+}
+
+export function askComparison(app: App, column: string, ops: readonly string[], initial: string, validate: (c: ComparisonInput) => boolean): Promise<ComparisonInput | null> {
+  return new Promise((resolve) => {
+    const m = new Base<ComparisonInput | null>(app, resolve, null);
+    m.titleEl.setText(t("filter.title", { column }));
+    const state: ComparisonInput = { op: "eq", value: initial, not: false };
+    let input: HTMLInputElement | null = null;
+    const error = m.contentEl.createEl("p", { cls: "tabulae-hint mod-warning" });
+    const current = (): ComparisonInput => (state.op === "exists" ? { ...state, value: true } : { ...state, value: input?.value ?? "" });
+    const submit = () => {
+      const c = current();
+      if (validate(c)) m.finish(c);
+      else error.setText(t("filter.invalid"));
+    };
+    new Setting(m.contentEl).setName(t("filter.op")).addDropdown((d) => {
+      for (const op of ops) d.addOption(op, t(`filter.op.${op}`));
+      d.setValue(state.op).onChange((v) => {
+        state.op = v;
+        input?.toggleAttribute("disabled", v === "exists");
+      });
+    });
+    new Setting(m.contentEl).setName(t("filter.value")).setDesc(t("filter.value_hint")).addText((x) => {
+      input = x.inputEl;
+      x.setValue(initial);
+      x.inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit();
+        }
+      });
+    });
+    new Setting(m.contentEl).setName(t("filter.not")).addToggle((x) => x.onChange((v) => (state.not = v)));
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) => b.setButtonText(t("modal.apply")).setCta().onClick(submit));
+    m.open();
+    window.setTimeout(() => input?.focus(), 0);
   });
 }

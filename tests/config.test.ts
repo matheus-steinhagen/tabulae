@@ -1,0 +1,81 @@
+// A configuração da vault (especificação 4.2, itens 1, 2, 5, 6; 4.4; D-021,
+// D-022; VIS-06): validação com quarentena, mudanças e os exemplos.
+import { test } from "node:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import {
+  addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
+  moveColumn, parseConfig, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+} from "../src/view/config.js";
+
+test("o exemplo da versão 1 é válido e volta igual", () => {
+  const example = exampleConfig();
+  const parsed = parseConfig(example);
+  assert.deepEqual(parsed.problems, []);
+  assert.deepEqual(serialize(parsed.config), example);
+  const books = parsed.config.csvs["Pasta/Livros.csv"]!;
+  assert.deepEqual(books.intents, ["status"], "a coluna criada por fora foi adotada (DEC-41)");
+  assert.deepEqual(viewNames(books), ["Lendo"]);
+  assert.deepEqual(displayColumns(books.views[""]!, ["autor", "ano", "tags", "nota"], books.intents), ["ano", "autor", "status", "nota"], "a coluna que a visualização não cita vem depois");
+});
+
+test("o exemplo inválido abre sem as entradas estragadas, e elas voltam ao arquivo", () => {
+  const parsed = parseConfig(invalidExample());
+  assert.equal(parsed.newer, false);
+  assert.deepEqual(parsed.problems.sort(), ["Gastos.csv", "Pasta/Livros.csv (intents)", "Pasta/Livros.csv#Quebrada"]);
+  const books = parsed.config.csvs["Pasta/Livros.csv"]!;
+  assert.deepEqual(viewNames(books), ["Lendo"]);
+  const again = parseConfig(serialize(parsed.config));
+  assert.equal(again.config.quarantine.length, 3, "a quarentena é regravada");
+});
+
+test("schema mais novo não é lido nem gravado; lixo vira quarentena", () => {
+  assert.equal(parseConfig({ schema: SCHEMA + 1, csvs: {} }).newer, true);
+  assert.deepEqual(parseConfig(null).problems, []);
+  assert.equal(parseConfig("lixo").config.quarantine.length, 1);
+});
+
+test("ordem, largura, escondidas e intenções", () => {
+  const view = emptyView();
+  const file = ["a", "b", "c"];
+  moveColumn(view, displayColumns(view, file, ["x"]), 3, 0);
+  assert.deepEqual(displayColumns(view, file, ["x"]), ["x", "a", "b", "c"]);
+  setWidth(view, "b", 10);
+  assert.equal(widthOf(view, "b"), 40, "largura mínima");
+  hideColumn(view, "a");
+  assert.deepEqual(displayColumns(view, file, ["x"]), ["x", "b", "c"]);
+  showAll(view);
+  assert.deepEqual(displayColumns(view, ["c", "a"], []), ["a", "c"], "coluna sumida sai da tela");
+  const csv = { intents: [], views: {} };
+  assert.ok(addIntent(csv, "status"));
+  assert.ok(!addIntent(csv, "status"));
+  assert.deepEqual(adoptIntents(csv, ["status"]), ["status"]);
+  assert.deepEqual(csv.intents, []);
+});
+
+test("visualizações com nome e CSV renomeado", () => {
+  const config = parseConfig(null).config;
+  viewConfig(config, "a.csv", "").hidden.push("z");
+  const csv = csvConfig(config, "a.csv");
+  assert.ok(saveViewAs(csv, "", "Uma"));
+  assert.deepEqual(csv.views.Uma!.hidden, ["z"]);
+  assert.ok(!saveViewAs(csv, "", "Uma"));
+  assert.ok(renameView(csv, "Uma", "Duas"));
+  assert.ok(!renameView(csv, "", "X"), "a visualização padrão não se renomeia");
+  assert.ok(deleteView(csv, "Duas"));
+  assert.ok(renameCsv(config, "a.csv", "b.csv"));
+  assert.ok(config.csvs["b.csv"] && !config.csvs["a.csv"]);
+});
+
+// VIS-06: os exemplos do repositório são os gerados pelo código; para
+// regravá-los depois de mudar o esquema: npm run examples.
+test("os exemplos do data.json no repositório são os gerados pelo código", () => {
+  const files: [string, Record<string, unknown>][] = [["data-v1.json", exampleConfig()], ["data-v1-invalido.json", invalidExample()]];
+  for (const [name, value] of files) {
+    const path = join(process.cwd(), "docs/exemplos", name);
+    const text = JSON.stringify(value, null, 2) + "\n";
+    if (process.env.UPDATE_EXAMPLES === "1") writeFileSync(path, text);
+    assert.equal(readFileSync(path, "utf8"), text, `${name} desatualizado: rode npm run examples`);
+  }
+});

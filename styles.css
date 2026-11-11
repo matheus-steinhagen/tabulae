@@ -29,3 +29,18 @@
 .tabulae-choice-label { font-size: var(--font-ui-small); color: var(--text-muted); }
 .tabulae-choice-value { white-space: pre-wrap; word-break: break-word; }
 .tabulae-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
+
+/* A visualização (especificação 4.2). */
+.tabulae-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); color: var(--text-muted); }
+.tabulae-bar button { padding: 2px 8px; height: auto; font-size: var(--font-ui-small); }
+.tabulae-bar-view { font-weight: var(--font-semibold); }
+.tabulae-bar-item { cursor: pointer; }
+.tabulae-bar-clear { box-shadow: none; background: transparent; }
+.tabulae-search { padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.tabulae-search input { width: 100%; }
+.tabulae-header .tabulae-cell.is-intent { font-style: italic; color: var(--text-accent); }
+.tabulae-cell.is-intent { background: var(--background-primary-alt); }
+.tabulae-header .tabulae-cell.is-new { box-shadow: inset 0 -3px 0 var(--text-accent); }
+.tabulae-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
+.tabulae-resize:hover { background: var(--interactive-accent); }
+.tabulae-modal-area { width: 100%; min-height: 12em; font-family: var(--font-monospace); }

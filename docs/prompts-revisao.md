@@ -17,7 +17,7 @@
 | Persona | Família sugerida | Lente técnica |
 |---|---|---|
 | 1. O contador doméstico | GPT | números, locale, rodapé, colar do banco |
-| 2. A colecionadora | Gemini | navegação, vistas, listas, o bloco embutido |
+| 2. A colecionadora | Gemini | navegação, visualizações, listas, o bloco embutido |
 | 3. O pesquisador | DeepSeek | desempenho, CSVs grandes, precisão das fórmulas |
 | 4. A veterana do Excel | Qwen | atalhos, preencher, colar, Ctrl+Z, fórmulas |
 | 5. O usuário de teclado | Grok | teclado, comandos, velocidade |
@@ -98,15 +98,15 @@ O Nome da Rosa,Umberto Eco,1980,"[""ficção"",""policial""]",bom,
 Duna,Frank Herbert,1965,"[""ficção científica""]",gasto,Bruno
 Cem Anos de Solidão,Gabriel García Márquez,1967,"[""ficção""]",novo,
 
-O que você espera: achar um item em dois segundos; vistas diferentes (os emprestados, os de ficção, os não lidos); as listas como etiquetas; um bloco numa nota mostrando "os livros desta estante"; ir da resenha ao item e voltar.
-O que te faria desistir: não conseguir ligar a nota à linha; ter de rolar a tela para achar uma coluna; perder as vistas quando troca de computador.
+O que você espera: achar um item em dois segundos; visualizações diferentes (os emprestados, os de ficção, os não lidos); as listas como etiquetas; um bloco numa nota mostrando "os livros desta estante"; ir da resenha ao item e voltar.
+O que te faria desistir: não conseguir ligar a nota à linha; ter de rolar a tela para achar uma coluna; perder as visualizações quando troca de computador.
 
-LENTE TÉCNICA: navegar e buscar (GRD-10, PC-15), vistas e o espelho do Bases (VIS-02, DEC-05), listas e etiquetas (VAL-04, DEC-09), o bloco embutido (EMB-01), o link para uma linha que o Obsidian não tem (PC-03, DEC-23), as configurações sincronizadas e órfãs (VIS-01, VIS-03, VIS-04).
+LENTE TÉCNICA: navegar e buscar (GRD-10, PC-15), visualizações e o espelho do Bases (VIS-02, DEC-05), listas e etiquetas (VAL-04, DEC-09), o bloco embutido (EMB-01), o link para uma linha que o Obsidian não tem (PC-03, DEC-23), as configurações sincronizadas e órfãs (VIS-01, VIS-03, VIS-04).
 
 Perguntas para provocar você:
 - Se não existe link do Obsidian para uma linha, como a resenha aponta o livro sem contradizer o Obsidian?
-- A vista de cartões do Bases faz sentido para um catálogo?
-- O que acontece com as suas vistas quando o Alfred renomeia o CSV?
+- A visualização de cartões do Bases faz sentido para um catálogo?
+- O que acontece com as suas visualizações quando o Alfred renomeia o CSV?
 ```
 
 ---
@@ -151,7 +151,7 @@ Pedido 103,Loja Azul,40,1.75,sim
 O que você espera: que os atalhos funcionem como no Excel; preencher uma série com a alça; colar um bloco do Excel; uma coluna de total por linha; o Ctrl+Z desfazendo exatamente o que você fez; um SOMASE no rodapé.
 O que te faria voltar ao Excel: um atalho que faz outra coisa; o Ctrl+Z desfazendo o que o Alfred fez; uma fórmula que quebra quando a ordem muda; ter de aprender uma sintaxe nova.
 
-LENTE TÉCNICA: o teclado e os atalhos (GRD-01), preencher e colar (GRD-04, GRD-05, DEC-13, DEC-17), as fórmulas e a sintaxe do LibreOffice (FOR-01 a FOR-05, ARQ-09), as referências de célula numa vista que muda de ordem (FOR-05, PC-07), o undo (SIN-05), renomear e apagar colunas (GRD-08).
+LENTE TÉCNICA: o teclado e os atalhos (GRD-01), preencher e colar (GRD-04, GRD-05, DEC-13, DEC-17), as fórmulas e a sintaxe do LibreOffice (FOR-01 a FOR-05, ARQ-09), as referências de célula numa visualização que muda de ordem (FOR-05, PC-07), o undo (SIN-05), renomear e apagar colunas (GRD-08).
 
 Perguntas para provocar você:
 - "B2" num CSV que o Alfred acabou de mudar: qual linha é?
@@ -196,7 +196,7 @@ O cenário que você vai atacar: o mesmo CSV aberto no tabulae, gravado pelo Alf
 
 O que você procura: toda sequência em que um dado se perde, muda ou é gravado no lugar errado em silêncio; toda configuração do tabulae que pode ficar inconsistente com o arquivo; toda suposição sobre a API do Obsidian que não foi verificada.
 
-LENTE TÉCNICA: as regras invioláveis (seção 4: ache o furo de cada uma), o hash e a divergência (R-03, SIN-02), o LibreOffice (DEC-20, GRD-09), o Syncthing (SIN-04, VIS-04), a configuração órfã (VIS-03), a coluna de intenção (DEC-19), a identidade da linha sem nome (PC-07), o lote (DEC-17), o incisa dentro do Flatpak (PF-02, PC-17), a vista que usa TextFileView por engano (ARQ-03).
+LENTE TÉCNICA: as regras invioláveis (seção 4: ache o furo de cada uma), o hash e a divergência (R-03, SIN-02), o LibreOffice (DEC-20, GRD-09), o Syncthing (SIN-04, VIS-04), a configuração órfã (VIS-03), a coluna de intenção (DEC-19), a identidade da linha sem nome (PC-07), o lote (DEC-17), o incisa dentro do Flatpak (PF-02, PC-17), a visualização que usa TextFileView por engano (ARQ-03).
 
 Perguntas para provocar você:
 - Qual é a sequência mais curta de ações que perde um dado sem nenhum aviso?
@@ -210,7 +210,7 @@ Perguntas para provocar você:
 
 ```text
 PERSONA: a mantenedora daqui a dois anos.
-Você é a pessoa (ou a IA) que vai manter o tabulae em 2028. O autor não lembra mais por que as coisas são como são. O Obsidian mudou a API de plugins duas vezes, o incisa está no contrato 3, o Bases ganhou recursos novos, e o data.json tem vistas de três versões diferentes do tabulae. Você vai ler o código, os cabeçalhos dos arquivos e este diário para entender o sistema.
+Você é a pessoa (ou a IA) que vai manter o tabulae em 2028. O autor não lembra mais por que as coisas são como são. O Obsidian mudou a API de plugins duas vezes, o incisa está no contrato 3, o Bases ganhou recursos novos, e o data.json tem visualizações de três versões diferentes do tabulae. Você vai ler o código, os cabeçalhos dos arquivos e este diário para entender o sistema.
 
 O que você espera: que cada decisão tenha o porquê escrito; que as configurações guardadas tenham versão e migração; que a dependência do incisa seja checada e explicada; que os testes peguem uma quebra do contrato antes da pessoa; que nada dependa de uma suposição sobre a API do Obsidian que ninguém verificou.
 O que te faria reescrever tudo: estado espalhado sem dono; regras de CSV que vazaram para o tabulae; um motor de fórmulas abandonado pelo autor da biblioteca.

@@ -10,8 +10,13 @@ const ROOT = process.cwd();
 const messages = JSON.parse(readFileSync(join(ROOT, "locale/pt-BR.json"), "utf8")) as Record<string, string>;
 /** Chaves montadas em tempo de execução: o prefixo e a chave de reserva. */
 const DYNAMIC_PREFIXES: Record<string, string> = { "error.": "error.fallback" };
+/** As comparações do filtro, montadas de OPS (view/match). */
+const FILTER_OPS = ["eq", "ne", "contains", "gt", "lt", "gte", "lte", "exists"];
 /** Os nomes dos comandos da grade, montados de uma lista de ids em src/plugin/main.ts. */
-const GRID_COMMANDS = ["add_row", "delete_row", "rename_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo"];
+const GRID_COMMANDS = ["add_row", "delete_row", "rename_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo",
+  "choose_view", "save_view_as", "rename_view", "delete_view", "sort_asc", "sort_desc", "sort_add_asc", "sort_values", "clear_sort",
+  "filter_column", "filter_by_cell", "edit_filter", "clear_filter", "move_column_left", "move_column_right", "widen_column",
+  "narrow_column", "hide_column", "show_all_columns", "insert_column", "goto_row", "goto_column", "search", "find_next", "find_previous"];
 
 test("troca os valores e devolve a chave ausente", () => {
   const m = { "a.b": "Olá, {nome}; {falta}" };
@@ -39,4 +44,5 @@ test("toda chave usada em src/ existe no locale", () => {
   }
   for (const fallback of Object.values(DYNAMIC_PREFIXES)) assert.ok(fallback in messages, fallback);
   for (const id of GRID_COMMANDS) assert.ok(`command.${id}` in messages, `command.${id}`);
+  for (const op of FILTER_OPS) assert.ok(`filter.op.${op}` in messages, `filter.op.${op}`);
 });

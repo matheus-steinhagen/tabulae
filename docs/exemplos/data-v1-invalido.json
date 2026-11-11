@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "csvs": {
+    "Pasta/Livros.csv": {
+      "intents": "status",
+      "views": {
+        "": {
+          "columns": [
+            {
+              "name": "ano"
+            },
+            {
+              "name": "autor",
+              "width": 220
+            },
+            {
+              "name": "tags"
+            },
+            {
+              "name": "status"
+            }
+          ],
+          "hidden": [
+            "tags"
+          ],
+          "sort": [
+            {
+              "column": "ano",
+              "desc": true
+            }
+          ],
+          "filter": null
+        },
+        "Lendo": {
+          "columns": [
+            {
+              "name": "ano"
+            },
+            {
+              "name": "autor",
+              "width": 220
+            },
+            {
+              "name": "tags"
+            },
+            {
+              "name": "status"
+            }
+          ],
+          "hidden": [
+            "tags"
+          ],
+          "sort": [
+            {
+              "column": "status",
+              "values": [
+                "lendo",
+                "a ler",
+                "lido"
+              ]
+            }
+          ],
+          "filter": {
+            "all": [
+              {
+                "field": "status",
+                "op": "ne",
+                "value": "lido"
+              },
+              {
+                "any": [
+                  {
+                    "field": "ano",
+                    "op": "gte",
+                    "value": "1960"
+                  },
+                  {
+                    "not": {
+                      "field": "tags",
+                      "op": "contains",
+                      "value": "classico"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "Quebrada": {
+          "columns": "autor",
+          "filter": {
+            "field": "ano",
+            "op": "between",
+            "value": "1"
+          }
+        }
+      }
+    },
+    "Gastos.csv": 7
+  }
+}

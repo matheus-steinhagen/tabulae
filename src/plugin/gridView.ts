@@ -2,19 +2,24 @@
  * src/plugin/gridView.ts
  *
  * O QUE É
- * A vista do Obsidian que abre um .csv numa grade: desenha só o que se vê,
+ * O painel do Obsidian (FileView) que abre um .csv numa grade: desenha só o que se vê,
  * navega pelo teclado, edita células e listas, acrescenta, apaga e renomeia
  * linhas, apaga colunas, desfaz e refaz, e se atualiza quando o arquivo muda.
+ * Mostra o CSV pela visualização aberta: colunas em ordem, larguras, escondidas,
+ * filtro, ordem das linhas, colunas de intenção, busca e "ir para".
  *
  * POR QUE EXISTE
  * É a apresentação (DEC-18): toda leitura e gravação vai à CsvSession, que
- * fala com o incisa. Aqui ficam só o DOM, o teclado, os estados da célula,
- * as janelas e os avisos (especificação 2.5 a 2.7 e 3).
+ * fala com o incisa; a projeção da visualização é de view/project, e a
+ * configuração, do ConfigStore. Aqui ficam só o DOM, o teclado, os estados
+ * da célula, as janelas e os avisos (especificação 2.5 a 2.7, 3 e 4).
  *
  * CONTRATO
  * - VIEW_TYPE é o tipo registrado para a extensão csv (ARQ-03).
  * - A grade é role="grid"; a célula ativa é anunciada por
- *   aria-activedescendant; aria-rowcount e aria-colcount são os reais.
+ *   aria-activedescendant; aria-rowcount e aria-colcount são os mostrados.
+ * - A célula ativa é uma posição da tela (linha e coluna da projeção); as
+ *   ações traduzem para a linha e a coluna do arquivo.
  * - Tab e Shift+Tab andam entre as células, como no LibreOffice (GRD-01);
  *   sai-se da grade com Ctrl+Tab (trocar de aba) ou pelo mouse. Duplo
  *   clique, Enter e F2 editam.
@@ -22,11 +27,22 @@
  *   recusa mostra a faixa com o motivo e o que foi digitado; um resultado
  *   desconhecido fica "em confirmação" (ARQ-11); a divergence na mesma
  *   coluna abre a escolha (SIN-02).
- * - As ações públicas (addRow, deleteRow, renameRow, deleteColumn,
- *   emptyCell, copyAbove, copyCell, undo, redo) são as dos comandos; as
- *   teclas da grade e o menu (botão direito, tecla de menu ou Shift+F10)
+ * - As ações públicas são as dos comandos; as teclas da grade e os menus
+ *   (da célula e do cabeçalho; botão direito, tecla de menu ou Shift+F10)
  *   chamam as mesmas (GRD-01). Ctrl++ insere e Ctrl+- apaga a linha, como
- *   no LibreOffice.
+ *   no LibreOffice; Ctrl+G vai para a linha; Ctrl+F busca, F3 e Shift+F3
+ *   repetem.
+ * - A visualização de cada painel fica no estado da folha (getState/setState, a
+ *   chave "view"); o subpath "#Nome" de um link abre a visualização com esse nome
+ *   (F-06). Precedência: o subpath, o estado da folha, a visualização padrão.
+ * - Toda mudança da visualização vale na hora e é guardada na visualização aberta (D-022).
+ * - Uma coluna de intenção (DEC-19) é mostrada vazia; o primeiro valor a
+ *   cria no arquivo; a coluna de mesmo nome que aparece no arquivo é
+ *   adotada, com aviso (DEC-41). Apagar uma coluna de intenção só a tira da
+ *   configuração.
+ * - Uma releitura que traz coluna nova ou tira coluna avisa (GRD-11): quantas
+ *   linhas têm valor na nova; se a visualização citava a sumida. A coluna nova fica
+ *   destacada no cabeçalho até a próxima releitura.
  * - Com o .~lock do LibreOffice ao lado, a grade fica só para leitura
  *   (GRD-09, D-019).
  * - O evento modify do próprio arquivo agenda uma releitura (300 ms, dobrando
@@ -36,16 +52,17 @@
  *   suspendAutoReload desliga a releitura automática.
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals
+ * Pode importar: core/csvSession, core/changes, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort
  * Não pode importar: incisa/transport
  *
  * TESTES
  * Sem teste automático (DOM do Obsidian); as regras estão nos módulos puros
- * testados (viewport, navigation, changes, merge, csvSession). Aceite das
- * fases 2 e 3.
+ * testados (viewport, navigation, changes, merge, csvSession, match, sort,
+ * config, project). Aceite das fases 2, 3 e 4.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.4 a 2.7 e 3.2 a 3.5. D-009, D-011, D-017, D-019.
+ * Especificação, seções 2.4 a 2.7, 3.2 a 3.5 e 4.2. D-009, D-011, D-017,
+ * D-019, D-022, D-023, D-024.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -53,15 +70,26 @@
  * guarde a linha e a coluna lógicas.
  * A coluna da chave (nome ou número da linha) é cabeçalho de linha, não
  * navegável; o nome muda pelo comando "renomear a linha".
- * A linha de rascunho (D-017) é a última linha lógica, depois das do
- * arquivo; rowCount da tabela não a conta, totalRows() sim.
+ * A linha de rascunho (D-017) é a última linha da tela, depois das da
+ * projeção; uma linha nova que não passa no filtro some da tela, com aviso.
+ * Desfazer o primeiro valor de uma coluna de intenção tira a coluna do
+ * arquivo; a intenção já foi adotada e não volta (fica registrado).
  *
  * DIÁRIO DE DECISÕES
- * L-01 (2026-11-11): altura de linha 28 px, largura de coluna 160 px, chave
- *   180 px. Por quê: D-009, tamanhos fixos na fase 2. Status: ativa.
+ * L-01 (2026-11-11): altura de linha 28 px, chave 180 px; a largura das
+ *   colunas vem da visualização (padrão 160 px). Por quê: D-009, D-024. Status:
+ *   ativa.
  * L-02 (2026-11-11): o valor digitado aparece na célula enquanto a gravação
  *   está em confirmação. Por quê: a pessoa vê o que digitou; o estado diz
  *   que ainda não está no arquivo (ARQ-11). Status: ativa.
+ * L-03 (2026-11-11): a célula de lista se edita como o JSON do arquivo; o
+ *   texto que não é lista de textos é recusado na faixa, sem gravar. Por
+ *   quê: VAL-04 e R-04 (nunca adivinhar). Status: ativa.
+ * L-04 (2026-11-11): menu na grade e Ctrl++/Ctrl+-. Por quê: o Stein
+ *   procurou a linha nova no Tab e no botão direito; só a paleta não basta.
+ *   O menu também abre pelo teclado (nada só no mouse, GRD-01). Grupos:
+ *   linha, célula, apagar (linha e coluna juntas, mesmo ícone, pedido do
+ *   Stein), desfazer. Status: ativa.
  * L-05 (2026-11-11): o redesenho nunca tira o editor do DOM. Por quê: no
  *   teste do Stein, a rolagem até a linha nova (Gastos-5000) redesenhava,
  *   o blur fechava o editor e gravava uma letra por vez. Status: ativa.
@@ -71,35 +99,46 @@
  * L-07 (2026-11-11): Tab anda entre as células. Por quê: GRD-01 ("Tab e
  *   Enter como lá"); o Stein esperava isso, e o Tab saía para os botões do
  *   Obsidian. Status: ativa.
- * L-04 (2026-11-11): menu na grade e Ctrl++/Ctrl+-. Por quê: o Stein
- *   procurou a linha nova no Tab e no botão direito; só a paleta não basta.
- *   O menu também abre pelo teclado (nada só no mouse, GRD-01). Grupos:
- *   linha, célula, apagar (linha e coluna juntas, mesmo ícone, pedido do
- *   Stein), desfazer. Status: ativa.
- * L-03 (2026-11-11): a célula de lista se edita como o JSON do arquivo; o
- *   texto que não é lista de textos é recusado na faixa, sem gravar. Por
- *   quê: VAL-04 e R-04 (nunca adivinhar). Status: ativa.
+ * L-08 (2026-11-11): o filtro se monta por coluna (uma comparação, com
+ *   "não", somada ao E da visualização) e se edita inteiro em JSON (E, OU, NÃO).
+ *   Por quê: o caso comum é uma comparação por vez; a árvore inteira, rara,
+ *   tem a forma da configuração (4.4), como a lista se edita em JSON (L-03).
+ *   Status: ativa.
+ * L-09 (2026-11-11): o menu da célula tem o item "menu da coluna", que abre
+ *   o do cabeçalho. Por quê: o caminho de teclado para as ações de coluna
+ *   (Shift+F10, depois o item), sem tecla nova nem modo escondido. Status:
+ *   ativa.
  */
 
-import { FileSystemAdapter, FileView, Menu, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, FileView, Menu, Notice, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { basename, dirname, join } from "node:path";
 import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
 import { cellSource, isList, listOf, parseListText, rowCount, type Table } from "../grid/table.js";
-import { scrollToShow, visibleRange } from "../grid/viewport.js";
+import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
-import { errorText, t } from "./locale.js";
-import { askText, chooseSide, confirm } from "./modals.js";
+import { errorText, t, tn } from "./locale.js";
+import { askComparison, askLines, askText, chooseSide, confirm, pick } from "./modals.js";
+import type { ConfigStore } from "./configStore.js";
+import {
+  addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeIntent, renameView,
+  saveViewAs, setFilter, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH, type ViewConfig,
+} from "../view/config.js";
+import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
+import { filterFields, isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
+import type { SortKey } from "../view/sort.js";
 
 export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
-const COL_W = 160;
 const KEY_W = 180;
 const HEADER_H = 30;
 const OVERSCAN = 4;
 const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
+const WIDTH_STEP = 40;
+const RESIZE_HANDLE = 6;
+const LIST_PREVIEW = 3;
 
 export interface GridHost {
   callBase(): CallBase;
@@ -107,6 +146,14 @@ export interface GridHost {
   ensureIncisa(): Promise<boolean>;
   changedCountUpdated(view: GridView): void;
   probeLog(event: string, payload: Record<string, unknown>): void;
+  configStore(): ConfigStore;
+  viewConfigChanged(source: GridView): void;
+}
+
+interface Resize {
+  column: string;
+  startX: number;
+  startWidth: number;
 }
 
 let viewCounter = 0;
@@ -116,11 +163,20 @@ export class GridView extends FileView {
   changed = new Set<string>();
   suspendAutoReload = false;
   locked = false;
+  viewName = "";
   private readonly uid = `tabulae-${++viewCounter}`;
   private active: Cell = { row: 0, col: 0 };
   private inflight = new Map<string, string>();
   private draft = false;
+  private proj: Projection | null = null;
+  private prevColumns: string[] | null = null;
+  private newColumns = new Set<string>();
+  private searchText = "";
+  private resize: Resize | null = null;
+  private barEl!: HTMLElement;
   private bannerEl!: HTMLElement;
+  private searchEl!: HTMLElement;
+  private searchInput!: HTMLInputElement;
   private gridEl!: HTMLElement;
   private spacerEl!: HTMLElement;
   private editorEl: HTMLInputElement | null = null;
@@ -139,26 +195,44 @@ export class GridView extends FileView {
   }
 
   getDisplayText(): string {
-    return this.file?.basename ?? t("view.empty_title");
+    const name = this.file?.basename ?? t("view.empty_title");
+    return this.viewName ? `${name} · ${this.viewName}` : name;
   }
 
   getIcon(): string {
     return "table";
   }
 
+  getState(): Record<string, unknown> {
+    return { ...super.getState(), view: this.viewName };
+  }
+
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     this.host.probeLog("view.setState", { state });
+    const wanted = typeof (state as { view?: unknown })?.view === "string" ? ((state as { view: string }).view) : "";
     await super.setState(state, result);
+    this.openView(wanted, false);
   }
 
   setEphemeralState(state: unknown): void {
     this.host.probeLog("view.setEphemeralState", { state });
     super.setEphemeralState(state);
+    const subpath = (state as { subpath?: unknown })?.subpath;
+    if (typeof subpath === "string" && subpath.startsWith("#")) {
+      const name = decodeURIComponent(subpath.slice(1));
+      if (viewNames(this.csv()).includes(name)) this.openView(name, true);
+      else new Notice(t("view.not_found", { name }));
+    }
   }
 
   async onOpen(): Promise<void> {
     this.contentEl.empty();
     this.contentEl.addClass("tabulae-view");
+    this.barEl = this.contentEl.createDiv({ cls: "tabulae-bar" });
+    this.searchEl = this.contentEl.createDiv({ cls: "tabulae-search" });
+    this.searchInput = this.searchEl.createEl("input", { type: "search", attr: { "aria-label": t("search.label"), placeholder: t("search.placeholder") } });
+    this.searchEl.hide();
+    this.registerDomEvent(this.searchInput, "keydown", (e) => this.onSearchKey(e));
     this.bannerEl = this.contentEl.createDiv({ cls: "tabulae-banner" });
     this.bannerEl.hide();
     this.gridEl = this.contentEl.createDiv({ cls: "tabulae-grid", attr: { role: "grid", tabindex: "0" } });
@@ -169,9 +243,17 @@ export class GridView extends FileView {
     this.registerDomEvent(this.gridEl, "mousedown", (e) => this.onMouseDown(e));
     this.registerDomEvent(this.gridEl, "contextmenu", (e) => {
       e.preventDefault();
+      const header = headerAt(e);
+      if (header !== null) {
+        this.setActive({ row: this.active.row, col: header });
+        this.openColumnMenu(e);
+        return;
+      }
       this.onClick(e);
       this.openMenu(e);
     });
+    this.registerDomEvent(window, "mousemove", (e) => this.onResizeMove(e));
+    this.registerDomEvent(window, "mouseup", () => this.onResizeEnd());
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         if (file === this.file && !this.suspendAutoReload) this.scheduleReload();
@@ -185,6 +267,9 @@ export class GridView extends FileView {
 
   async onLoadFile(file: TFile): Promise<void> {
     this.session = null;
+    this.proj = null;
+    this.prevColumns = null;
+    this.newColumns.clear();
     this.changed.clear();
     this.inflight.clear();
     this.draft = false;
@@ -210,6 +295,7 @@ export class GridView extends FileView {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.reloadTimer = null;
     this.session = null;
+    this.proj = null;
     this.changed.clear();
     this.host.changedCountUpdated(this);
   }
@@ -233,11 +319,22 @@ export class GridView extends FileView {
     for (const key of result.changed) this.changed.add(key);
     const table = result.table;
     for (const key of [...this.changed]) if (!table.keys.includes(key)) this.changed.delete(key);
-    this.clampActive();
+    this.noticeColumns(table);
+    this.refresh();
     await this.checkLock();
     this.host.changedCountUpdated(this);
-    this.paintNow();
     return result;
+  }
+
+  /** Refaz a projeção pela visualização aberta e redesenha (depois de ler ou de mudar a visualização). */
+  refresh(): void {
+    const table = this.table();
+    if (this.viewName !== "" && !viewNames(this.csv()).includes(this.viewName)) this.viewName = "";
+    this.proj = table ? project(table, this.readView(), this.intents()) : null;
+    this.host.probeLog("view.refresh", { view: this.viewName, rows: this.proj?.rows.length ?? null, filter: this.readView().filter });
+    this.clampActive();
+    this.updateBar();
+    this.paintNow();
   }
 
   /** Resolve depois do próximo desenho completo (medição, 2.9). */
@@ -250,6 +347,7 @@ export class GridView extends FileView {
 
   clearHighlights(): void {
     this.changed.clear();
+    this.newColumns.clear();
     this.host.changedCountUpdated(this);
     this.schedulePaint();
   }
@@ -257,37 +355,46 @@ export class GridView extends FileView {
   /** Vai à próxima linha mudada por fora, depois da célula ativa (DEC-44). */
   gotoNextChanged(): void {
     const table = this.table();
-    if (!table || this.changed.size === 0) return;
-    const rows = [...this.changed].map((k) => table.keys.indexOf(k)).filter((r) => r >= 0).sort((a, b) => a - b);
+    const proj = this.proj;
+    if (!table || !proj || this.changed.size === 0) return;
+    const rows = proj.rows.map((r, i) => (this.changed.has(table.keys[r]!) ? i : -1)).filter((i) => i >= 0);
     const next = rows.find((r) => r > this.active.row) ?? rows[0];
-    if (next === undefined) return;
+    if (next === undefined) {
+      new Notice(t("view.changed_filtered"));
+      return;
+    }
     this.setActive({ row: next, col: this.active.col });
     this.gridEl.focus();
   }
 
-  /** Grava uma célula (texto, lista ou null para esvaziar); a linha de rascunho vira record.add (D-017). */
-  async editCell(row: number, col: number, value: CellValue): Promise<WriteResult | null> {
+  /**
+   * Grava uma célula (texto, lista ou null para esvaziar). row é a linha da
+   * tabela; -1 é a linha de rascunho, que vira record.add (D-017). Uma coluna
+   * que o arquivo ainda não tem (de intenção) nasce com o valor (DEC-19).
+   */
+  async editCell(row: number, column: string, value: CellValue): Promise<WriteResult | null> {
     const session = this.session;
     const table = session?.table;
     if (!session || !table || !this.writable()) return null;
-    const column = table.columns[col];
-    if (column === undefined) return null;
-    if (this.isDraftRow(row)) {
+    const known = table.columns.includes(column);
+    if (row < 0) {
       if (value === null || valueText(value) === "") return null;
       const r = await session.addRow(null, { [column]: valueText(value) });
       if (r.kind === "committed") this.draft = false;
       await this.afterWrite(r, valueText(value));
+      this.warnIfFiltered(r);
       return r;
     }
     const key = table.keys[row];
     if (key === undefined) return null;
+    if (!known && value === null) return null;
     const id = cellId(key, column);
     this.inflight.set(id, valueText(value));
     this.schedulePaint();
     const result = await session.edit(key, column, value);
     if (result.kind !== "unknown") this.inflight.delete(id);
     if (result.kind === "choose") await this.resolveChoice(result.choice.column, result.choice.theirs, result.choice.mine, () => session.writeChosen(result.choice));
-    else await this.afterWrite(result, valueText(value), false);
+    else await this.afterWrite(result, valueText(value), !known);
     return result;
   }
 
@@ -298,7 +405,7 @@ export class GridView extends FileView {
     if (!this.session || !table || !this.writable()) return;
     if (!table.named) {
       this.draft = true;
-      this.setActive({ row: rowCount(table), col: 0 });
+      this.setActive({ row: this.shownRows(), col: 0 });
       this.showBanner(t("banner.draft_row"));
       return;
     }
@@ -306,8 +413,7 @@ export class GridView extends FileView {
     if (name === null) return;
     const r = await this.session.addRow(name, {});
     await this.afterWrite(r, name);
-    const row = this.table()?.keys.indexOf(name) ?? -1;
-    if (row >= 0) this.setActive({ row, col: this.active.col });
+    if (r.kind === "committed") this.focusKey(name);
   }
 
   async deleteRow(): Promise<void> {
@@ -320,9 +426,10 @@ export class GridView extends FileView {
       this.paintNow();
       return;
     }
-    const key = table.keys[this.active.row];
-    if (key === undefined) return;
-    const values = table.columns.map((c, i) => `${c}: ${cellSource(table, this.active.row, i)}`).filter((l) => !l.endsWith(": "));
+    const row = this.tableRow(this.active.row);
+    const key = row === undefined ? undefined : table.keys[row];
+    if (row === undefined || key === undefined) return;
+    const values = table.columns.map((c, i) => `${c}: ${cellSource(table, row, i)}`).filter((l) => !l.endsWith(": "));
     if (!(await confirm(this.app, t("row.delete_title", { key }), values, t("row.delete_action")))) return;
     await this.afterWrite(await this.session.deleteRow(key), key);
   }
@@ -334,44 +441,50 @@ export class GridView extends FileView {
       this.showBanner(t("banner.rename_needs_name"));
       return;
     }
-    const key = table.keys[this.active.row];
+    const row = this.tableRow(this.active.row);
+    const key = row === undefined ? undefined : table.keys[row];
     if (key === undefined) return;
     const name = await askText(this.app, t("row.rename_title", { key }), key);
     if (name === null || name === key) return;
-    await this.afterWrite(await this.session.renameRow(key, name), name);
-    const row = this.table()?.keys.indexOf(name) ?? -1;
-    if (row >= 0) this.setActive({ row, col: this.active.col });
+    const r = await this.session.renameRow(key, name);
+    await this.afterWrite(r, name);
+    if (r.kind === "committed") this.focusKey(name);
   }
 
   async deleteColumn(): Promise<void> {
     const table = this.table();
-    if (!this.session || !table || !this.writable()) return;
-    const column = table.columns[this.active.col];
-    if (column === undefined) return;
-    const filled = table.values[this.active.col]!.filter((v) => v !== "").length;
+    const column = this.activeColumn();
+    if (!this.session || !table || !column || !this.writable()) return;
+    if (column.file < 0) {
+      this.editCsv((csv) => removeIntent(csv, column.name));
+      return;
+    }
+    const filled = table.values[column.file]!.filter((v) => v !== "").length;
     const lines = [filled === 0 ? t("column.delete_empty") : t("column.delete_filled", { n: filled })];
-    if (!(await confirm(this.app, t("column.delete_title", { column }), lines, t("column.delete_action")))) return;
-    await this.afterWrite(await this.session.deleteColumn(column), column);
+    if (!(await confirm(this.app, t("column.delete_title", { column: column.name }), lines, t("column.delete_action")))) return;
+    await this.afterWrite(await this.session.deleteColumn(column.name), column.name);
   }
 
   async emptyCell(): Promise<void> {
-    const table = this.table();
-    if (!table || this.isDraftRow(this.active.row) || cellSource(table, this.active.row, this.active.col) === "") return;
-    await this.editCell(this.active.row, this.active.col, null);
+    const row = this.tableRow(this.active.row);
+    if (row === undefined || this.cellSourceAt(row, this.activeColumn()) === "") return;
+    await this.editCell(row, this.activeColumn()!.name, null);
   }
 
   async copyAbove(): Promise<void> {
     const table = this.table();
-    const { row, col } = this.active;
-    if (!table || row === 0) return;
-    const value: CellValue = listOf(table, row - 1, col) ?? (table.values[col]?.[row - 1] || null);
-    await this.editCell(row, col, value);
+    const column = this.activeColumn();
+    if (!table || !column || this.active.row === 0) return;
+    const above = this.tableRow(this.active.row - 1);
+    if (above === undefined) return;
+    const value: CellValue = column.file < 0 ? null : (listOf(table, above, column.file) ?? (table.values[column.file]![above] || null));
+    await this.editCell(this.tableRow(this.active.row) ?? -1, column.name, value);
   }
 
   async copyCell(): Promise<void> {
-    const table = this.table();
-    if (!table || this.isDraftRow(this.active.row)) return;
-    await navigator.clipboard.writeText(cellSource(table, this.active.row, this.active.col));
+    const row = this.tableRow(this.active.row);
+    if (row === undefined) return;
+    await navigator.clipboard.writeText(this.cellSourceAt(row, this.activeColumn()));
   }
 
   async undo(): Promise<void> {
@@ -387,6 +500,296 @@ export class GridView extends FileView {
   async redo(): Promise<void> {
     if (!this.session || !this.writable()) return;
     await this.afterWrite(await this.session.redo(), "");
+  }
+
+  // ----- a visualização (especificação 4.2) -----
+
+  /** Abre a visualização pelo nome ("" é a sem nome); fromLink grava a escolha no estado da folha. */
+  openView(name: string, fromLink: boolean): void {
+    const exists = name === "" || viewNames(this.csv()).includes(name);
+    this.host.probeLog("view.open", { asked: name, exists, fromLink, before: this.viewName, names: viewNames(this.csv()) });
+    this.viewName = exists ? name : "";
+    this.active = { row: 0, col: 0 };
+    if (fromLink) this.app.workspace.requestSaveLayout();
+    this.refresh();
+    (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
+  }
+
+  async chooseView(): Promise<void> {
+    const names = ["", ...viewNames(this.csv())];
+    const name = await pick(this.app, t("view.pick"), names, (n) => (n === "" ? t("view.unnamed") : n));
+    if (name !== null) this.openView(name, true);
+    this.gridEl.focus();
+  }
+
+  async saveViewAs(): Promise<void> {
+    if (!this.file) return;
+    const name = await askText(this.app, t("view.save_as_title"), "");
+    if (name === null) return;
+    if (viewNames(this.csv()).includes(name)) {
+      new Notice(t("view.exists", { name }));
+      return;
+    }
+    this.editCsv((csv) => saveViewAs(csv, this.viewName, name));
+    this.openView(name, true);
+  }
+
+  async renameView(): Promise<void> {
+    if (!this.file || this.viewName === "") {
+      new Notice(t("view.unnamed_fixed"));
+      return;
+    }
+    const from = this.viewName;
+    const name = await askText(this.app, t("view.rename_title", { name: from }), from);
+    if (name === null || name === from) return;
+    if (viewNames(this.csv()).includes(name)) {
+      new Notice(t("view.exists", { name }));
+      return;
+    }
+    this.editCsv((csv) => renameView(csv, from, name));
+    this.openView(name, true);
+  }
+
+  async deleteView(): Promise<void> {
+    if (!this.file || this.viewName === "") {
+      new Notice(t("view.unnamed_fixed"));
+      return;
+    }
+    const name = this.viewName;
+    if (!(await confirm(this.app, t("view.delete_title", { name }), [t("view.delete_line")], t("view.delete_action")))) return;
+    this.editCsv((csv) => deleteView(csv, name));
+    this.openView("", true);
+  }
+
+  async insertColumn(): Promise<void> {
+    const table = this.table();
+    if (!table || !this.file || !this.writable()) return;
+    const name = await askText(this.app, t("column.insert_title"), "");
+    if (name === null) return;
+    if (table.columns.includes(name) || this.intents().includes(name)) {
+      new Notice(t("column.exists", { column: name }));
+      return;
+    }
+    const shown = this.proj?.columns.map((c) => c.name) ?? [];
+    this.editCsv((csv) => addIntent(csv, name));
+    this.editView((view) => moveColumn(view, [...shown, name], shown.length, Math.min(this.active.col + 1, shown.length)));
+    const col = this.proj?.columns.findIndex((c) => c.name === name) ?? -1;
+    if (col >= 0) this.setActive({ row: this.active.row, col });
+    new Notice(t("column.intent_created", { column: name }));
+  }
+
+  moveColumnBy(delta: number): void {
+    const shown = this.proj?.columns.map((c) => c.name) ?? [];
+    const to = this.active.col + delta;
+    if (to < 0 || to >= shown.length) return;
+    this.editView((view) => moveColumn(view, shown, this.active.col, to));
+    this.setActive({ row: this.active.row, col: to });
+  }
+
+  resizeColumnBy(delta: number): void {
+    const column = this.activeColumn();
+    if (!column) return;
+    this.editView((view) => setWidth(view, column.name, column.width + delta));
+  }
+
+  hideColumn(): void {
+    const column = this.activeColumn();
+    if (!column) return;
+    if ((this.proj?.columns.length ?? 0) <= 1) {
+      new Notice(t("column.last_shown"));
+      return;
+    }
+    this.editView((view) => hideColumn(view, column.name));
+  }
+
+  showAllColumns(): void {
+    this.editView((view) => showAll(view));
+  }
+
+  sortBy(desc: boolean, add: boolean): void {
+    const column = this.activeColumn();
+    if (!column) return;
+    const view = this.readView();
+    const key: SortKey = desc ? { column: column.name, desc: true } : { column: column.name };
+    const rest = add ? view.sort.filter((k) => k.column !== column.name) : [];
+    this.editView((v) => setSort(v, [...rest, key]));
+  }
+
+  async sortByValues(): Promise<void> {
+    const column = this.activeColumn();
+    const table = this.table();
+    if (!column || !table) return;
+    const current = this.readView().sort.find((k) => k.column === column.name)?.values;
+    const seen = column.file < 0 ? [] : [...new Set(table.values[column.file]!.filter((v) => v !== ""))].slice(0, 50);
+    const text = await askLines(this.app, t("sort.values_title", { column: column.name }), (current ?? seen).join("\n"), (x) =>
+      x.split("\n").some((l) => l.trim() !== "") ? null : t("sort.values_empty"),
+    );
+    if (text === null) return;
+    const values = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+    this.editView((v) => setSort(v, [{ column: column.name, values }]));
+  }
+
+  clearSort(): void {
+    this.editView((v) => setSort(v, []));
+  }
+
+  async filterColumn(byCell: boolean): Promise<void> {
+    const column = this.activeColumn();
+    const row = this.tableRow(this.active.row);
+    if (!column) return;
+    const initial = byCell && row !== undefined ? this.cellSourceAt(row, column) : "";
+    let input: { op: string; value: string | boolean; not: boolean } | null;
+    if (byCell) input = { op: "eq", value: initial, not: false };
+    else input = await askComparison(this.app, column.name, OPS, initial, (c) => isValidComparison({ field: column.name, op: c.op, value: c.value }));
+    if (input === null) return;
+    const comparison: Comparison = { field: column.name, op: input.op as Op, value: input.value };
+    const added: Filter = input.not ? { not: comparison } : comparison;
+    const current = this.readView().filter;
+    const next: Filter = current === null ? added : "all" in current ? { all: [...current.all, added] } : { all: [current, added] };
+    this.editView((v) => setFilter(v, next));
+    this.active = { row: 0, col: this.active.col };
+  }
+
+  async editFilter(): Promise<void> {
+    const current = this.readView().filter;
+    const text = await askLines(this.app, t("filter.edit_title"), current === null ? "" : JSON.stringify(current, null, 2), (x) => {
+      if (x.trim() === "") return null;
+      try {
+        return isValidFilter(JSON.parse(x)) ? null : t("filter.json_invalid");
+      } catch {
+        return t("filter.json_invalid");
+      }
+    });
+    if (text === null) return;
+    this.editView((v) => setFilter(v, text.trim() === "" ? null : (JSON.parse(text) as Filter)));
+  }
+
+  clearFilter(): void {
+    this.editView((v) => setFilter(v, null));
+  }
+
+  async gotoRow(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    if (!table || !proj) return;
+    const items = proj.rows.map((row, i) => ({ i, text: this.rowLabel(table, row) }));
+    const chosen = await pick(this.app, t("goto.row"), items, (x) => x.text);
+    if (chosen) this.setActive({ row: chosen.i, col: this.active.col });
+    this.gridEl.focus();
+  }
+
+  async gotoColumn(): Promise<void> {
+    const proj = this.proj;
+    if (!proj) return;
+    const items = proj.columns.map((c, i) => ({ i, name: c.name }));
+    const chosen = await pick(this.app, t("goto.column"), items, (x) => x.name);
+    if (chosen) this.setActive({ row: this.active.row, col: chosen.i });
+    this.gridEl.focus();
+  }
+
+  openSearch(): void {
+    this.searchEl.show();
+    this.searchInput.value = this.searchText;
+    this.searchInput.focus();
+    this.searchInput.select();
+  }
+
+  findAgain(backward: boolean): void {
+    if (this.searchText === "") {
+      this.openSearch();
+      return;
+    }
+    const table = this.table();
+    if (!table || !this.proj) return;
+    const found = findNext(table, this.proj, this.searchText, this.active, backward);
+    if (found) this.setActive(found);
+    else new Notice(t("search.none", { text: this.searchText }));
+  }
+
+  // ----- a configuração da visualização -----
+
+  private csv() {
+    return this.file ? this.host.configStore().config.csvs[this.file.path] : undefined;
+  }
+
+  private intents(): string[] {
+    return this.csv()?.intents ?? [];
+  }
+
+  private readView(): ViewConfig {
+    return this.csv()?.views[this.viewName] ?? emptyView();
+  }
+
+  /** Muda a visualização aberta, grava (D-022) e avisa os outros painéis. */
+  private editView(change: (view: ViewConfig) => void): void {
+    if (!this.file) return;
+    const store = this.host.configStore();
+    change(viewConfig(store.config, this.file.path, this.viewName));
+    this.host.probeLog("view.edit", { view: this.viewName, config: viewConfig(store.config, this.file.path, this.viewName) });
+    store.changed();
+    this.host.viewConfigChanged(this);
+    this.refresh();
+  }
+
+  private editCsv(change: (csv: ReturnType<typeof csvConfig>) => void): void {
+    if (!this.file) return;
+    const store = this.host.configStore();
+    change(csvConfig(store.config, this.file.path));
+    store.changed();
+    this.host.viewConfigChanged(this);
+    this.refresh();
+  }
+
+  /** As colunas novas e sumidas desde a leitura anterior (GRD-11), e as intenções adotadas (DEC-41). */
+  private noticeColumns(table: Table): void {
+    const before = this.prevColumns;
+    this.prevColumns = [...table.columns];
+    this.newColumns.clear();
+    const csv = this.csv();
+    if (csv && this.file) {
+      const adopted = adoptIntents({ ...csv, intents: [...csv.intents] }, table.columns);
+      if (adopted.length > 0) {
+        this.editCsv((c) => adoptIntents(c, table.columns));
+        for (const column of adopted) new Notice(t("column.adopted", { column }));
+      }
+    }
+    if (before === null) return;
+    const view = this.readView();
+    const changes = columnChanges(before, table.columns, citedColumns(view, filterFields(view.filter)));
+    for (const column of changes.added) {
+      const filled = table.values[table.columns.indexOf(column)]!.filter((v) => v !== "").length;
+      this.newColumns.add(column);
+      new Notice(t("column.appeared", { column, n: filled }));
+    }
+    for (const column of changes.removed) new Notice(t(changes.removedCited.includes(column) ? "column.gone_cited" : "column.gone", { column }));
+  }
+
+  private updateBar(): void {
+    const bar = this.barEl;
+    bar.empty();
+    const table = this.table();
+    if (!table || !this.proj) return;
+    const name = bar.createEl("button", { cls: "tabulae-bar-view", text: this.viewName || t("view.unnamed"), attr: { "aria-label": t("view.pick") } });
+    name.addEventListener("click", () => void this.chooseView());
+    const total = rowCount(table);
+    const shown = this.proj.rows.length;
+    bar.createSpan({ cls: "tabulae-bar-count", text: shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total }) });
+    const view = this.readView();
+    if (view.filter !== null) {
+      const f = bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.filter", { text: filterSummary(view.filter) }) });
+      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_filter") } });
+      clear.addEventListener("click", () => this.clearFilter());
+      f.addEventListener("click", () => void this.editFilter());
+    }
+    if (view.sort.length > 0) {
+      bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.sort", { text: view.sort.map((k) => `${k.column} ${k.values ? "≡" : k.desc ? "↓" : "↑"}`).join(", ") }) });
+      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_sort") } });
+      clear.addEventListener("click", () => this.clearSort());
+    }
+    if (view.hidden.length > 0) {
+      const h = bar.createEl("button", { cls: "tabulae-bar-item", text: tn("bar.hidden", view.hidden.length), attr: { "aria-label": t("command.show_all_columns") } });
+      h.addEventListener("click", () => this.showAllColumns());
+    }
   }
 
   // ----- gravação: o que a tela faz com cada resultado -----
@@ -407,12 +810,12 @@ export class GridView extends FileView {
 
   /** A escolha da mesclagem (SIN-02): o valor da pessoa ou o do arquivo. */
   private async resolveChoice(column: string, theirs: string, mine: CellValue, writeMine: () => Promise<WriteResult>): Promise<void> {
-    const pick = await chooseSide(this.app, t("merge.title", { column }), [
+    const choice = await chooseSide(this.app, t("merge.title", { column }), [
       { label: t("merge.mine"), value: valueText(mine) },
       { label: t("merge.theirs"), value: theirs },
     ]);
-    if (pick === 0) await this.afterWrite(await writeMine(), valueText(mine));
-    else if (pick === 1) {
+    if (choice === 0) await this.afterWrite(await writeMine(), valueText(mine));
+    else if (choice === 1) {
       this.hideBanner();
       await this.reload();
     } else this.showBanner(t("merge.kept", { typed: valueText(mine) }));
@@ -433,6 +836,21 @@ export class GridView extends FileView {
     );
     if (ok && this.session) await this.afterWrite(await this.session.revert(op), valueText(op.before));
     this.gridEl.focus();
+  }
+
+  private warnIfFiltered(r: WriteResult): void {
+    if (r.kind !== "committed" || !r.ref) return;
+    const table = this.table();
+    const row = table ? table.refs.indexOf(r.ref) : -1;
+    if (row >= 0 && this.proj && !this.proj.rows.includes(row)) new Notice(t("view.row_filtered"));
+  }
+
+  private focusKey(key: string): void {
+    const table = this.table();
+    const row = table ? table.keys.indexOf(key) : -1;
+    const at = row >= 0 && this.proj ? this.proj.rows.indexOf(row) : -1;
+    if (at >= 0) this.setActive({ row: at, col: this.active.col });
+    else if (row >= 0) new Notice(t("view.row_filtered"));
   }
 
   private writable(): boolean {
@@ -457,26 +875,50 @@ export class GridView extends FileView {
     this.schedulePaint();
   }
 
+  // ----- posições da tela e do arquivo -----
+
   private table(): Table | null {
     return this.session?.table ?? null;
   }
 
+  private shownRows(): number {
+    return this.proj?.rows.length ?? 0;
+  }
+
   private totalRows(): number {
-    const table = this.table();
-    return table ? rowCount(table) + (this.draft ? 1 : 0) : 0;
+    return this.proj ? this.shownRows() + (this.draft ? 1 : 0) : 0;
   }
 
   private isDraftRow(row: number): boolean {
+    return this.draft && this.proj !== null && row === this.shownRows();
+  }
+
+  /** A linha da tabela na posição da tela; undefined no rascunho ou fora. */
+  private tableRow(row: number): number | undefined {
+    return this.proj?.rows[row];
+  }
+
+  private activeColumn(): DisplayColumn | undefined {
+    return this.proj?.columns[this.active.col];
+  }
+
+  private cellSourceAt(row: number, column: DisplayColumn | undefined): string {
     const table = this.table();
-    return this.draft && table !== null && row === rowCount(table);
+    if (!table || !column || column.file < 0) return "";
+    return cellSource(table, row, column.file);
+  }
+
+  private rowLabel(table: Table, row: number): string {
+    if (table.named) return table.keys[row]!;
+    const preview = table.values.slice(0, LIST_PREVIEW).map((col) => col[row]).filter((v) => v).join(" · ");
+    return `${table.keys[row]} — ${preview}`;
   }
 
   private clampActive(): void {
-    const table = this.table();
-    if (!table) return;
+    const cols = this.proj?.columns.length ?? 0;
     this.active = {
       row: Math.min(this.active.row, Math.max(0, this.totalRows() - 1)),
-      col: Math.min(this.active.col, Math.max(0, table.columns.length - 1)),
+      col: Math.min(this.active.col, Math.max(0, cols - 1)),
     };
   }
 
@@ -505,6 +947,8 @@ export class GridView extends FileView {
     this.bannerEl.setText("");
   }
 
+  // ----- desenho -----
+
   private schedulePaint(): void {
     if (this.frame) return;
     this.frame = window.requestAnimationFrame(() => {
@@ -515,42 +959,64 @@ export class GridView extends FileView {
 
   private paintNow(): void {
     const table = this.table();
+    const proj = this.proj;
     // Nunca tirar o editor do DOM: tirar o campo com foco dispara o blur, que
     // fecha a edição e grava o que foi digitado até ali (L-05).
     for (const child of Array.from(this.spacerEl.children)) if (child !== this.editorEl) child.remove();
     this.gridEl.toggleClass("is-locked", this.locked);
-    if (!table) {
+    if (!table || !proj) {
       this.flushPaint();
       return;
     }
     const rows = this.totalRows();
-    const cols = table.columns.length;
+    const cols = proj.columns.length;
+    const width = proj.prefix[cols]!;
+    const view = this.readView();
     this.gridEl.setAttr("aria-rowcount", String(rows + 1));
     this.gridEl.setAttr("aria-colcount", String(cols + 1));
     this.gridEl.setAttr("aria-readonly", String(this.locked));
     this.spacerEl.style.height = `${HEADER_H + rows * ROW_H}px`;
-    this.spacerEl.style.width = `${KEY_W + cols * COL_W}px`;
+    this.spacerEl.style.width = `${KEY_W + width}px`;
     const top = this.gridEl.scrollTop;
     const left = this.gridEl.scrollLeft;
     const rRange = visibleRange(top, Math.max(0, this.gridEl.clientHeight - HEADER_H), ROW_H, rows, OVERSCAN);
-    const cRange = visibleRange(left, Math.max(0, this.gridEl.clientWidth - KEY_W), COL_W, cols, 1);
+    const cRange = visibleRangeBy(left, Math.max(0, this.gridEl.clientWidth - KEY_W), proj.prefix, 1);
 
     const header = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-header", attr: { role: "row", "aria-rowindex": "1" } });
     header.style.top = `${top}px`;
+    header.style.width = `${KEY_W + width}px`;
     const corner = header.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "columnheader", "aria-colindex": "1" } });
     corner.style.left = `${left}px`;
     corner.setText(table.named ? t("grid.key_named") : t("grid.key_line"));
     for (let c = cRange.first; c <= cRange.last; c++) {
-      const h = header.createDiv({ cls: "tabulae-cell", attr: { role: "columnheader", "aria-colindex": String(c + 2) } });
-      h.style.left = `${KEY_W + c * COL_W}px`;
-      h.setText(table.columns[c]!);
+      const column = proj.columns[c]!;
+      const sort = view.sort.find((k) => k.column === column.name);
+      const h = header.createDiv({
+        cls: "tabulae-cell",
+        attr: { role: "columnheader", "aria-colindex": String(c + 2), "data-header": String(c), ...(sort && !sort.values ? { "aria-sort": sort.desc ? "descending" : "ascending" } : {}) },
+      });
+      h.style.left = `${KEY_W + proj.prefix[c]!}px`;
+      h.style.width = `${column.width}px`;
+      h.setText(column.name + (sort ? (sort.values ? " ≡" : sort.desc ? " ↓" : " ↑") : ""));
+      if (column.file < 0) {
+        h.addClass("is-intent");
+        h.setAttr("title", t("column.intent_hint"));
+        h.createSpan({ cls: "tabulae-sr", text: t("column.intent_hint") });
+      }
+      if (this.newColumns.has(column.name)) {
+        h.addClass("is-new");
+        h.createSpan({ cls: "tabulae-sr", text: t("column.new_sr") });
+      }
+      h.createDiv({ cls: "tabulae-resize", attr: { "data-resize": String(c), "aria-hidden": "true" } });
     }
 
     for (let r = rRange.first; r <= rRange.last; r++) {
       const draft = this.isDraftRow(r);
-      const key = draft ? "" : table.keys[r]!;
+      const row = draft ? -1 : proj.rows[r]!;
+      const key = draft ? "" : table.keys[row]!;
       const rowEl = this.spacerEl.createDiv({ cls: "tabulae-row", attr: { role: "row", "aria-rowindex": String(r + 2) } });
       rowEl.style.top = `${HEADER_H + r * ROW_H}px`;
+      rowEl.style.width = `${KEY_W + width}px`;
       const changed = !draft && this.changed.has(key);
       if (changed) rowEl.addClass("is-changed");
       if (draft) rowEl.addClass("is-draft");
@@ -559,15 +1025,17 @@ export class GridView extends FileView {
       keyEl.setText(draft ? t("grid.draft_key") : key);
       if (changed) keyEl.createSpan({ cls: "tabulae-sr", text: t("cell.changed_outside") });
       for (let c = cRange.first; c <= cRange.last; c++) {
-        const column = table.columns[c]!;
-        const typed = draft ? undefined : this.inflight.get(cellId(key, column));
-        const pending = typed !== undefined || (!draft && this.session?.isPending(key, column) === true);
+        const column = proj.columns[c]!;
+        const typed = draft ? undefined : this.inflight.get(cellId(key, column.name));
+        const pending = typed !== undefined || (!draft && this.session?.isPending(key, column.name) === true);
         const cell = rowEl.createDiv({
           cls: "tabulae-cell",
           attr: { role: "gridcell", "aria-colindex": String(c + 2), id: this.domId(r, c), "data-row": String(r), "data-col": String(c) },
         });
-        cell.style.left = `${KEY_W + c * COL_W}px`;
-        cell.setText(draft ? "" : (typed ?? table.values[c]![r]!));
+        cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
+        cell.style.width = `${column.width}px`;
+        cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));
+        if (column.file < 0) cell.addClass("is-intent");
         if (r === this.active.row && c === this.active.col) {
           cell.addClass("is-active");
           cell.setAttr("aria-selected", "true");
@@ -576,7 +1044,7 @@ export class GridView extends FileView {
           cell.addClass("is-pending");
           cell.createSpan({ cls: "tabulae-sr", text: t("cell.pending") });
         }
-        if (!draft && isList(table, r, c)) {
+        if (!draft && column.file >= 0 && isList(table, row, column.file)) {
           cell.addClass("is-list");
           cell.createSpan({ cls: "tabulae-sr", text: t("cell.list") });
         }
@@ -600,10 +1068,13 @@ export class GridView extends FileView {
 
   private setActive(cell: Cell): void {
     this.active = cell;
+    const prefix = this.proj?.prefix ?? [0];
     this.gridEl.scrollTop = scrollToShow(cell.row, this.gridEl.scrollTop, Math.max(ROW_H, this.gridEl.clientHeight - HEADER_H), ROW_H);
-    this.gridEl.scrollLeft = scrollToShow(cell.col, this.gridEl.scrollLeft, Math.max(COL_W, this.gridEl.clientWidth - KEY_W), COL_W);
+    this.gridEl.scrollLeft = scrollToShowBy(cell.col, this.gridEl.scrollLeft, Math.max(DEFAULT_WIDTH, this.gridEl.clientWidth - KEY_W), prefix);
     this.paintNow();
   }
+
+  // ----- mouse e teclado -----
 
   private onClick(e: MouseEvent): void {
     const cell = cellAt(e);
@@ -615,9 +1086,19 @@ export class GridView extends FileView {
   /**
    * O duplo clique pela posição lógica: o primeiro clique redesenha a grade, e
    * o dblclick do navegador não junta cliques em elementos diferentes (L-06).
+   * No cabeçalho, a alça da borda direita começa o arraste da largura.
    */
   private onMouseDown(e: MouseEvent): void {
     if (e.button !== 0 || this.editorEl) return;
+    const handle = (e.target as HTMLElement).closest("[data-resize]");
+    if (handle instanceof HTMLElement) {
+      const column = this.proj?.columns[Number(handle.dataset.resize)];
+      if (column) {
+        e.preventDefault();
+        this.resize = { column: column.name, startX: e.clientX, startWidth: column.width };
+      }
+      return;
+    }
     const cell = cellAt(e);
     if (!cell) return;
     const now = performance.now();
@@ -631,15 +1112,47 @@ export class GridView extends FileView {
     }
   }
 
+  private onResizeMove(e: MouseEvent): void {
+    const r = this.resize;
+    if (!r || !this.proj) return;
+    const column = this.proj.columns.find((c) => c.name === r.column);
+    if (!column) return;
+    // Durante o arraste, só a projeção muda; a configuração é gravada no fim.
+    column.width = Math.max(RESIZE_HANDLE * 4, r.startWidth + e.clientX - r.startX);
+    this.proj.prefix = [0];
+    for (const c of this.proj.columns) this.proj.prefix.push(this.proj.prefix[this.proj.prefix.length - 1]! + c.width);
+    this.schedulePaint();
+  }
+
+  private onResizeEnd(): void {
+    const r = this.resize;
+    if (!r) return;
+    this.resize = null;
+    const width = this.proj?.columns.find((c) => c.name === r.column)?.width;
+    if (width !== undefined && width !== r.startWidth) this.editView((view) => setWidth(view, r.column, width));
+  }
+
+  private onSearchKey(e: KeyboardEvent): void {
+    if (e.key === "Enter") {
+      this.searchText = this.searchInput.value;
+      this.findAgain(e.shiftKey);
+    } else if (e.key === "Escape") {
+      this.searchEl.hide();
+      this.gridEl.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   private onKey(e: KeyboardEvent): void {
     const table = this.table();
-    if (this.editorEl || !table) return;
+    if (this.editorEl || !table || !this.proj) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const nav = navKey(e);
     const lower = e.key.toLowerCase();
     if (nav) {
       const pageRows = Math.max(1, Math.floor((this.gridEl.clientHeight - HEADER_H) / ROW_H) - 1);
-      this.setActive(move(this.active, nav, { rows: this.totalRows(), cols: table.columns.length, pageRows }));
+      this.setActive(move(this.active, nav, { rows: this.totalRows(), cols: this.proj.columns.length, pageRows }));
     } else if (ctrl && (e.key === "+" || e.key === "=")) void this.addRow();
     else if (ctrl && e.key === "-") void this.deleteRow();
     else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) this.openMenu(null);
@@ -647,6 +1160,9 @@ export class GridView extends FileView {
     else if (ctrl && (lower === "y" || (lower === "z" && e.shiftKey))) void this.redo();
     else if (ctrl && lower === "d") void this.copyAbove();
     else if (ctrl && lower === "c") void this.copyCell();
+    else if (ctrl && lower === "g") void this.gotoRow();
+    else if (ctrl && lower === "f") this.openSearch();
+    else if (e.key === "F3") this.findAgain(e.shiftKey);
     else if (e.key === "Delete") void this.emptyCell();
     else if (e.key === "Enter" || e.key === "F2") this.startEdit(null);
     else if (e.key.length === 1 && !ctrl && !e.altKey) this.startEdit(e.key);
@@ -655,30 +1171,7 @@ export class GridView extends FileView {
     e.stopPropagation();
   }
 
-  /** O menu da grade (botão direito, tecla de menu ou Shift+F10): as mesmas ações dos comandos. */
-  private openMenu(e: MouseEvent | null): void {
-    if (!this.session?.table) return;
-    const menu = new Menu();
-    // Grupos: a linha; a célula; apagar (linha e coluna juntas, mesmo ícone); desfazer.
-    const groups: [string, string, () => Promise<void>][][] = [
-      [
-        ["command.add_row", "plus", () => this.addRow()],
-        ["command.rename_row", "pencil", () => this.renameRow()],
-      ],
-      [
-        ["command.empty_cell", "eraser", () => this.emptyCell()],
-        ["command.copy_cell", "copy", () => this.copyCell()],
-        ["command.copy_above", "arrow-down", () => this.copyAbove()],
-      ],
-      [
-        ["command.delete_row", "trash-2", () => this.deleteRow()],
-        ["command.delete_column", "trash-2", () => this.deleteColumn()],
-      ],
-      [
-        ["command.undo", "undo-2", () => this.undo()],
-        ["command.redo", "redo-2", () => this.redo()],
-      ],
-    ];
+  private showMenu(menu: Menu, e: MouseEvent | null, groups: [string, string, () => unknown][][]): void {
     groups.forEach((group, i) => {
       if (i > 0) menu.addSeparator();
       for (const [key, icon, action] of group) menu.addItem((item) => item.setTitle(t(key)).setIcon(icon).onClick(() => void action()));
@@ -690,20 +1183,85 @@ export class GridView extends FileView {
     }
   }
 
+  /** O menu da grade (botão direito, tecla de menu ou Shift+F10): as mesmas ações dos comandos. */
+  private openMenu(e: MouseEvent | null): void {
+    if (!this.session?.table) return;
+    // Grupos: a linha; a célula; a coluna e a visualização (L-09); apagar (linha e
+    // coluna juntas, mesmo ícone); desfazer.
+    this.showMenu(new Menu(), e, [
+      [
+        ["command.add_row", "plus", () => this.addRow()],
+        ["command.rename_row", "pencil", () => this.renameRow()],
+      ],
+      [
+        ["command.empty_cell", "eraser", () => this.emptyCell()],
+        ["command.copy_cell", "copy", () => this.copyCell()],
+        ["command.copy_above", "arrow-down", () => this.copyAbove()],
+        ["command.filter_by_cell", "filter", () => this.filterColumn(true)],
+      ],
+      [
+        ["command.column_menu", "columns-3", () => this.openColumnMenu(null)],
+        ["command.insert_column", "between-vertical-start", () => this.insertColumn()],
+      ],
+      [
+        ["command.delete_row", "trash-2", () => this.deleteRow()],
+        ["command.delete_column", "trash-2", () => this.deleteColumn()],
+      ],
+      [
+        ["command.undo", "undo-2", () => this.undo()],
+        ["command.redo", "redo-2", () => this.redo()],
+      ],
+    ]);
+  }
+
+  /** O menu do cabeçalho (botão direito no cabeçalho, ou pelo menu da célula). */
+  private openColumnMenu(e: MouseEvent | null): void {
+    if (!this.activeColumn()) return;
+    this.showMenu(new Menu(), e, [
+      [
+        ["command.sort_asc", "arrow-up-narrow-wide", () => this.sortBy(false, false)],
+        ["command.sort_desc", "arrow-down-wide-narrow", () => this.sortBy(true, false)],
+        ["command.sort_add_asc", "list-plus", () => this.sortBy(false, true)],
+        ["command.sort_values", "list-ordered", () => this.sortByValues()],
+        ["command.clear_sort", "x", () => this.clearSort()],
+      ],
+      [
+        ["command.filter_column", "filter", () => this.filterColumn(false)],
+        ["command.edit_filter", "braces", () => this.editFilter()],
+        ["command.clear_filter", "filter-x", () => this.clearFilter()],
+      ],
+      [
+        ["command.move_column_left", "arrow-left", () => this.moveColumnBy(-1)],
+        ["command.move_column_right", "arrow-right", () => this.moveColumnBy(1)],
+        ["command.widen_column", "unfold-horizontal", () => this.resizeColumnBy(WIDTH_STEP)],
+        ["command.narrow_column", "fold-horizontal", () => this.resizeColumnBy(-WIDTH_STEP)],
+        ["command.hide_column", "eye-off", () => this.hideColumn()],
+        ["command.show_all_columns", "eye", () => this.showAllColumns()],
+      ],
+      [
+        ["command.insert_column", "between-vertical-start", () => this.insertColumn()],
+        ["command.delete_column", "trash-2", () => this.deleteColumn()],
+      ],
+    ]);
+  }
+
   /** Abre o editor na célula ativa; initial substitui o conteúdo (digitar começa a editar). */
   private startEdit(initial: string | null): void {
     const table = this.table();
-    if (!table || this.totalRows() === 0 || table.columns.length === 0 || !this.writable()) return;
+    const proj = this.proj;
+    if (!table || !proj || this.totalRows() === 0 || proj.columns.length === 0 || !this.writable()) return;
     const { row, col } = this.active;
     const draft = this.isDraftRow(row);
-    const list = !draft && isList(table, row, col);
-    const column = table.columns[col]!;
-    const key = draft ? t("grid.draft_key") : table.keys[row]!;
-    const current = draft ? "" : (this.inflight.get(cellId(key, column)) ?? cellSource(table, row, col));
-    const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column, key }) } });
+    const tableRow = draft ? -1 : proj.rows[row]!;
+    const column = proj.columns[col]!;
+    const list = !draft && column.file >= 0 && isList(table, tableRow, column.file);
+    const key = draft ? t("grid.draft_key") : table.keys[tableRow]!;
+    const current = draft ? "" : (this.inflight.get(cellId(key, column.name)) ?? this.cellSourceAt(tableRow, column));
+    const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column: column.name, key }) } });
     input.value = initial ?? current;
     input.style.top = `${HEADER_H + row * ROW_H}px`;
-    input.style.left = `${KEY_W + col * COL_W}px`;
+    input.style.left = `${KEY_W + proj.prefix[col]!}px`;
+    input.style.width = `${column.width}px`;
     this.editorEl = input;
     this.spacerEl.appendChild(input);
     input.focus();
@@ -714,8 +1272,8 @@ export class GridView extends FileView {
       this.editorEl = null;
       input.remove();
       this.gridEl.focus();
-      if (commit && input.value !== current) this.commitText(row, col, input.value, list);
-      if (after) this.setActive(move(this.active, after, { rows: this.totalRows(), cols: table.columns.length, pageRows: 1 }));
+      if (commit && input.value !== current) this.commitText(tableRow, column.name, input.value, list);
+      if (after) this.setActive(move(this.active, after, { rows: this.totalRows(), cols: proj.columns.length, pageRows: 1 }));
       else this.paintNow();
     };
     input.addEventListener("keydown", (e) => {
@@ -729,9 +1287,9 @@ export class GridView extends FileView {
     input.addEventListener("blur", () => finish(true, null));
   }
 
-  private commitText(row: number, col: number, text: string, list: boolean): void {
+  private commitText(row: number, column: string, text: string, list: boolean): void {
     if (!list) {
-      void this.editCell(row, col, text === "" ? null : text);
+      void this.editCell(row, column, text === "" ? null : text);
       return;
     }
     const parsed = text.trim() === "" ? null : parseListText(text);
@@ -739,14 +1297,27 @@ export class GridView extends FileView {
       this.showBanner(t("banner.list_invalid", { typed: text }));
       return;
     }
-    void this.editCell(row, col, parsed);
+    void this.editCell(row, column, parsed);
   }
+}
+
+function filterSummary(filter: Filter): string {
+  if ("all" in filter) return filter.all.map(filterSummary).join(" ∧ ");
+  if ("any" in filter) return `(${filter.any.map(filterSummary).join(" ∨ ")})`;
+  if ("not" in filter) return `¬${filterSummary(filter.not)}`;
+  if (isComparison(filter)) return `${filter.field} ${t(`filter.op.${filter.op}`)} ${filter.op === "exists" ? "" : String(filter.value)}`.trim();
+  return "";
 }
 
 function cellAt(e: MouseEvent): Cell | null {
   const target = (e.target as HTMLElement).closest("[data-row]");
   if (!(target instanceof HTMLElement)) return null;
   return { row: Number(target.dataset.row), col: Number(target.dataset.col) };
+}
+
+function headerAt(e: MouseEvent): number | null {
+  const target = (e.target as HTMLElement).closest("[data-header]");
+  return target instanceof HTMLElement ? Number(target.dataset.header) : null;
 }
 
 function cellId(key: string, column: string): string {

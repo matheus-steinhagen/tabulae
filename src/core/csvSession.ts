@@ -7,7 +7,7 @@
  * desfazer e do refazer e acompanha as gravações sem resposta.
  *
  * POR QUE EXISTE
- * É a ponte entre a grade e o incisa, sem o Obsidian (D-003): a vista só
+ * É a ponte entre a grade e o incisa, sem o Obsidian (D-003): a visualização só
  * desenha e repassa as teclas; o que lê, grava, descarta resposta velha,
  * marca o que mudou por fora, mescla na divergence, desfaz e resolve o "em
  * confirmação" mora aqui, onde o incisa falso e o real testam.
@@ -53,7 +53,7 @@
  * uma releitura no meio não deixa a gravação com um hash velho.
  * Os códigos de erro próprios ("spawn_failed", "bad_output", "cancelled",
  * "unexpected_status", "row_gone", "nothing_to_undo", "nothing_to_redo")
- * viram chaves de locale na vista (ARQ-12).
+ * viram chaves de locale na visualização (ARQ-12).
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): o hash devolvido por uma gravação própria fica em
@@ -420,7 +420,7 @@ function fromResponse(response: IncisaResponse, totalMs: number, typed: string):
   return { kind: "error", code: "unexpected_status", message: response.status, typed };
 }
 
-/** Tira os detalhes internos da divergence antes de devolver à vista. */
+/** Tira os detalhes internos da divergence antes de devolver à grade. */
 function strip(r: RawResult): WriteResult {
   if (r.kind !== "refused" || !r.details) return r;
   const { details: _details, ...rest } = r;

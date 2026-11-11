@@ -81,7 +81,7 @@ if (existing) {
       "Dados inventados. Links para a sondagem (passar o mouse e clicar):",
       "",
       "- [[Livros.csv]]",
-      "- [[Livros.csv#vista-teste]]",
+      "- [[Livros.csv#visualizacao-teste]]",
       "- [[Gastos-50.csv]]",
       "",
     ].join("\n"),

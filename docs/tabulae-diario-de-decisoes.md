@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.5 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.8 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -21,7 +21,7 @@
 | `rejeitado` | Descartado, com o motivo |
 | `adiado` | Fica para uma versão posterior, com o ID mantido |
 
-Prefixos: **R** regras invioláveis (4) · **DEC** decisões do autor (5) · **FRO** fronteiras (7) · **ARQ** arquitetura (8) · **GRD** a grade e o uso (9) · **VAL** valores (10) · **FOR** fórmulas (11) · **VIS** vistas (12) · **EMB** bloco embutido (13) · **SIN** sincronização e undo (14) · **PF** pontos fracos (15) · **PC** pontos cegos (16) · **Q** perguntas (17) · **GRA** o que vem de graça (18).
+Prefixos: **R** regras invioláveis (4) · **DEC** decisões do autor (5) · **FRO** fronteiras (7) · **ARQ** arquitetura (8) · **GRD** a grade e o uso (9) · **VAL** valores (10) · **FOR** fórmulas (11) · **VIS** visualizações (12) · **EMB** bloco embutido (13) · **SIN** sincronização e undo (14) · **PF** pontos fracos (15) · **PC** pontos cegos (16) · **Q** perguntas (17) · **GRA** o que vem de graça (18).
 
 ### 0.2 Revisões recebidas, sondagens e fontes
 
@@ -68,8 +68,9 @@ As respostas cruas nunca são editadas. **O nome do modelo vem do Stein**, ao sa
 | S-23 | **A medição da fase 1** (`npm run bench`, especificação 1.9; 30 repetições; CSVs gerados de 5 colunas; resultados em `bench/results/intel-celeron-n4020-2026-11-11-*-r1.json`). Abrir (`record.query`) e editar uma célula (`record.edit`), direto e dentro do Flatpak (estimativa: descontado o `flatpak run` vazio, 161 ms, D-007) | ver a tabela da S-23, abaixo; o Flatpak **não acrescenta custo**; o `JSON.parse` de 30 mil linhas leva ~0,1 s dos ~5,5 s: o tempo é do incisa |
 | S-24 | **O estado do incisa dentro do Flatpak** (fase 2): `flatpak run --command=sh md.obsidian.Obsidian -c 'echo $XDG_STATE_HOME'` | `/home/steinfer/.var/app/md.obsidian.Obsidian/.local/state`: sem correção, o incisa chamado pelo plugin guardaria o histórico, o desfazer e os pedidos longe do incisa do Alfred (`~/.local/state`). Decidido (juiz): o plugin passa o `XDG_STATE_HOME` da pasta pessoal (D-016) |
 | S-25 | **A forma das respostas que a grade usa** (fase 2, incisa 1.99.0): `collection.fields` e `record.query` num CSV com nome; `record.edit` confirmado e recusado | o `@document-title` não vem nos `fields`: o nome da linha vem só na `ref` (`…/Livros.csv/Duna`), e a grade o tira de lá; uma lista vem como lista JSON; o `record.edit` confirmado traz `operation_id` no topo e a `ref` e o `hash` novos em `data`; a recusa por hash velho é `divergence`, com o hash e os campos atuais em `details` |
-| S-26 | **A medição no Obsidian** (comando "Medir este CSV", especificação 2.9; 10 repetições; Obsidian 1.14.5 no Flatpak, vault de teste; `.tabulae-medicao.jsonl`). 30 mil linhas medido na terceira tentativa, sozinho (as duas primeiras pararam na troca de aba ou correram junto com outra medição; agora a medição para na troca de aba e só roda uma por vez). Uma das 10 aberturas de 30 mil linhas levou ~61 s no desenho, contra 10 ms de mediana: o Chromium pausa o quadro de desenho com a janela fora da vista; o p95 dessa linha não é custo do tabulae | ver a tabela da S-26, abaixo |
+| S-26 | **A medição no Obsidian** (comando "Medir este CSV", especificação 2.9; 10 repetições; Obsidian 1.14.5 no Flatpak, vault de teste; `.tabulae-medicao.jsonl`). 30 mil linhas medido na terceira tentativa, sozinho (as duas primeiras pararam na troca de aba ou correram junto com outra medição; agora a medição para na troca de aba e só roda uma por vez). Uma das 10 aberturas de 30 mil linhas levou ~61 s no desenho, contra 10 ms de mediana: o Chromium pausa o quadro de desenho com a janela fora da visualização; o p95 dessa linha não é custo do tabulae | ver a tabela da S-26, abaixo |
 | S-27 | **As gravações da fase 3** (incisa 1.99.0, sondagem de 2026-11-11 numa pasta temporária) | `record.add` com `name` e sem `fields` grava a linha com nome; **sem nome, `fields` vazio é recusado** (`fields must be a non-empty map`, D-017); `record.rename` devolve a `ref` nova; `record.edit` com `where` `exists`, `all` e `unset` esvazia a coluna e **a tira do cabeçalho** (L-3); `record.delete` e `record.edit` sem mudança (`data.unchanged`) **não trazem `hash`**; `op.undo` e `op.redo` recebem **só o `operation_id`** (`target` é `unknown key`); a `divergence` de uma linha com nome traz a `ref` **pelo número da linha** (`…:2`) e o nome em `fields["@document-title"]` (G-171) |
+| S-28 | **O que a fase 4 usa do incisa** (incisa 1.99.0, sondagem e testes cruzados de 2026-11-11 numa pasta temporária) | `record.edit` com `set` numa coluna que o CSV não tem acrescenta a coluna no fim do cabeçalho; `record.add` com um campo novo também (é como a coluna de intenção se materializa, DEC-19). O `where` do protocolo **só aceita número ou data** em `gt`, `lt`, `gte` e `lte` (`the value of the lt filter of nota is not valid: 'z'`): a ordem por texto existe na linha de comando, não no protocolo, e a visualização segue o protocolo. Um campo que não existe no `where` é `schema_mismatch`. Os testes cruzados (20 filtros, 5 ordens) dão as mesmas linhas, na mesma ordem, na visualização e no `record.query` (D-023) |
 | S-18 | `where` em OU | `where must be a list of filters`: **o `where` é só E** (FRO-04) |
 
 **A tabela da S-23** (mediana e p95, Celeron N4020; metas da DEC-42: abrir 1/2/5 s e editar 0,5/1/2 s com 1 mil/5 mil/30 mil linhas; 50 linhas com as metas de 1 mil):
@@ -97,18 +98,18 @@ As respostas cruas nunca são editadas. **O nome do modelo vem do Stein**, ao sa
 
 | ID | Fonte | O que diz |
 |---|---|---|
-| F-01 | `obsidian.d.ts` | `loadLocalStorage`/`saveLocalStorage` por vault (1.8.7); o `TextFileView` grava ao fechar, o `FileView` não; `onExternalSettingsChange` (1.5.7); `registerBasesView` aceita vistas, **não fonte de dados** |
+| F-01 | `obsidian.d.ts` | `loadLocalStorage`/`saveLocalStorage` por vault (1.8.7); o `TextFileView` grava ao fechar, o `FileView` não; `onExternalSettingsChange` (1.5.7); `registerBasesView` aceita visualizações, **não fonte de dados** |
 | F-02 | HyperFormula 3.5.0 | `Number` com `precisionRounding` e `precisionEpsilon`; GPLv3 ou comercial; nomes localizados sem `ptBR` (pacote próprio possível); **sem referências estruturadas** |
 | F-03 | SheetJS CE 0.20.3 | Apache 2.0; `.xlsx`/`.ods` com fórmulas como texto, **não calcula**; só no CDN da SheetJS |
-| F-04 | ajuda do Obsidian | no Bases, `this` são as propriedades da nota que embute; `![[X.base#Vista]]`; `^id` só letras latinas, números e hífens; **não existe `{{propriedade}}`** |
-| F-05 | `obsidian.d.ts`, 2ª leitura | o subcaminho de `[[x.csv#algo]]` até a vista não é documentado (`medir`); **sem API para a busca global**; há `registerHoverLinkSource` |
-| F-06 | A sondagem da fase 2 (`.tabulae-sondagem.jsonl` da vault de teste, Obsidian 1.14.5 no Flatpak, 2026-11-11; especificação 2.8) | **o `modify` chega** em 4 a 21 ms para as quatro gravações de fora: o incisa, a regravação no lugar, a troca de arquivo como o Syncthing e a troca com trava como o LibreOffice (esta dá também `create` e `delete` do temporário). Nenhum evento duplicado. **O `onExternalSettingsChange` chega** em ~55 ms, tanto na troca do `data.json` quanto na regravação no lugar. **O subcaminho chega:** abrir `[[Livros.csv#vista-teste]]` entrega à vista `setEphemeralState({subpath: "#vista-teste"})` logo depois do `setState({file})`; o link sem subcaminho entrega `{}`. **O `hover-link` dispara** sobre links de `.csv`, no editor (com o subcaminho no `linktext`) e no explorador de arquivos. **Mas a prévia não aparece:** o Stein passou o mouse e clicou; o clique abre a grade e nenhuma janela de prévia surge. A prévia de página do Obsidian não desenha `.csv`; para haver prévia, o plugin teria de ouvir o `hover-link` e desenhar a própria janela (GRA-13) |
+| F-04 | ajuda do Obsidian | no Bases, `this` são as propriedades da nota que embute; `![[X.base#Visualização]]`; `^id` só letras latinas, números e hífens; **não existe `{{propriedade}}`** |
+| F-05 | `obsidian.d.ts`, 2ª leitura | o subcaminho de `[[x.csv#algo]]` até a visualização não é documentado (`medir`); **sem API para a busca global**; há `registerHoverLinkSource` |
+| F-06 | A sondagem da fase 2 (`.tabulae-sondagem.jsonl` da vault de teste, Obsidian 1.14.5 no Flatpak, 2026-11-11; especificação 2.8) | **o `modify` chega** em 4 a 21 ms para as quatro gravações de fora: o incisa, a regravação no lugar, a troca de arquivo como o Syncthing e a troca com trava como o LibreOffice (esta dá também `create` e `delete` do temporário). Nenhum evento duplicado. **O `onExternalSettingsChange` chega** em ~55 ms, tanto na troca do `data.json` quanto na regravação no lugar. **O subcaminho chega:** abrir `[[Livros.csv#visualizacao-teste]]` entrega à grade `setEphemeralState({subpath: "#visualizacao-teste"})` logo depois do `setState({file})`; o link sem subcaminho entrega `{}`. **O `hover-link` dispara** sobre links de `.csv`, no editor (com o subcaminho no `linktext`) e no explorador de arquivos. **Mas a prévia não aparece:** o Stein passou o mouse e clicou; o clique abre a grade e nenhuma janela de prévia surge. A prévia de página do Obsidian não desenha `.csv`; para haver prévia, o plugin teria de ouvir o `hover-link` e desenhar a própria janela (GRA-13) |
 
 ---
 
 ## 1. VISÃO
 
-O tabulae abre os arquivos `.csv` da vault **dentro do Obsidian**, numa grade que se edita e se consulta como uma planilha, e faz com os CSVs o que o Bases faz com as notas: vistas, filtros, ordenação, fórmulas e resumos.
+O tabulae abre os arquivos `.csv` da vault **dentro do Obsidian**, numa grade que se edita e se consulta como uma planilha, e faz com os CSVs o que o Bases faz com as notas: visualizações, filtros, ordenação, fórmulas e resumos.
 
 **Por que existe.** No ecossistema do Alfred, um CSV é uma **coleção de itens sem corpo**: notas sem a burocracia de um `.md` cada, só com os campos. O Alfred grava nesses CSVs pelo incisa. O Obsidian não abre CSV, e a pessoa precisa sair para o LibreOffice. As dores, na ordem do autor (DEC-03): (1) ter de sair do Obsidian; (2) o LibreOffice estragando os dados (`001` vira `1`; `1.500` vira mil e quinhentos).
 
@@ -171,7 +172,7 @@ O incisa lê e grava, de forma exata, um `.md` ou `.csv` da vault por invocaçã
 
 ### 3.3 O Obsidian
 
-- **O Obsidian é soberano nas regras dele.** O link é `[[Compras.csv]]`; **não existe link para uma linha**, e o tabulae não inventa um (DEC-36).
+- **O Obsidian é soberano nas regras dele.** O link é `[[Compras.csv]]`; o link para uma linha (DEC-47) usa o subcaminho, sem contradizer o Obsidian; a sintaxe está em aberto (P-11).
 - **O Obsidian não abre CSV.** Um plugin que registra a extensão `csv` faz o Obsidian listá-lo e vigiá-lo (dois plugins com a mesma extensão: PC-05).
 - **O Bases** é o modelo (DEC-05). Se um dia ler CSV, o tabulae perde o sentido, com festa (DEC-24). **O Bases não aceita fonte de dados de um plugin** (F-01): o tabulae espelha o Bases, não o estende.
 
@@ -182,7 +183,7 @@ O incisa lê e grava, de forma exata, um `.md` ou `.csv` da vault por invocaçã
 **Status de todas: `aceito`** pelo Stein na DEC-39 (Q-17), depois de convergirem em cinco rodadas, de quatro famílias. Contestáveis só com argumento novo.
 
 ### R-01 — O arquivo é a verdade
-O tabulae não guarda cópia dos dados que valha mais que o arquivo. Três coisas separadas: o **dado** (o CSV, do incisa); a **configuração** (vistas, fórmulas, tipos corrigidos, colunas de intenção, no `data.json`, com versão de esquema, cópia antes de migrar, validação por entrada com quarentena e "restaurar da cópia anterior"); o **estado de passagem** (rascunho, leitura em memória, seleção). O rascunho guarda o hash e os campos de quando nasceu, e fica **só na máquina** onde foi feito (a tela diz isso). A grade distingue à vista o valor do arquivo do calculado.
+O tabulae não guarda cópia dos dados que valha mais que o arquivo. Três coisas separadas: o **dado** (o CSV, do incisa); a **configuração** (visualizações, fórmulas, tipos corrigidos, colunas de intenção, no `data.json`, com versão de esquema, cópia antes de migrar, validação por entrada com quarentena e "restaurar da cópia anterior"); o **estado de passagem** (rascunho, leitura em memória, seleção). O rascunho guarda o hash e os campos de quando nasceu, e fica **só na máquina** onde foi feito (a tela diz isso). A grade distingue à primeira olhada o valor do arquivo do calculado.
 **Origem:** rodadas 1 a 5.
 
 ### R-02 — Toda leitura e toda gravação passam pelo incisa
@@ -226,8 +227,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-07 | Tipos de coluna por **inferência**, com a correção da pessoa (VAL-01) |
 | DEC-08 | O arquivo guarda o que o incisa guarda; **a tela segue o locale** de exibição |
 | DEC-09 | Listas na célula aparecem como **etiquetas** clicáveis |
-| DEC-10 | **Ordenar é vista**; o tabulae lembra a ordem sem reescrever o arquivo (a de linhas é uma regra, DEC-30) |
-| DEC-11 | O que é da vault (vistas, ordem, tipos, intenções, fórmulas) fica no `data.json`, que viaja; o que é da máquina (o caminho do `incisa`), no armazenamento local |
+| DEC-10 | **Ordenar é visualização**; o tabulae lembra a ordem sem reescrever o arquivo (a de linhas é uma regra, DEC-30) |
+| DEC-11 | O que é da vault (visualizações, ordem, tipos, intenções, fórmulas) fica no `data.json`, que viaja; o que é da máquina (o caminho do `incisa`), no armazenamento local |
 | DEC-12 | **Criar um CSV novo, zerado**, sem modelo |
 | DEC-13 | **Preencher para baixo** (números e datas em sequência) e **colar** do LibreOffice e do Excel |
 | DEC-14 | O MEGA é o backup; o Syncthing sincroniza, com o `.obsidian` junto |
@@ -251,8 +252,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-32 | O **arquivo derivado** (`.xlsx`, `.ods` exportado) é gravado pelo tabulae; o CSV continua do incisa (Q-08) |
 | DEC-33 | O **fechamento verificável** fica para depois da v1 (P-03, Q-12) |
 | DEC-34 | Na v1, a referência a outro CSV é só a uma **coluna inteira**; a uma célula, depois (P-04, Q-11) |
-| DEC-35 | A **vista de cartões** fica para depois da v1 (P-05, Q-13) |
-| DEC-36 | A DEC-23 continua: **não há link para uma linha** (Q-14) |
+| DEC-35 | A **visualização de cartões** fica para depois da v1 (P-05, Q-13) |
+| DEC-36 | A DEC-23 continua: **não há link para uma linha** (Q-14). **Substituída pela DEC-47** |
 | DEC-37 | O **modo "seguir"** fica para depois da v1 (P-06, Q-15) |
 | DEC-38 | **A ordem dos pedidos ao incisa:** G-167 e G-163; depois G-158; por último G-162 (Q-16) |
 | DEC-39 | As **regras invioláveis R-01 a R-07** são aceitas como estão na v0.7 (Q-17) |
@@ -262,6 +263,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-43 | **O plugin é simples, de uso doméstico, sem pagamento.** Uma licença GPL serve, se é ela que deixa simples: o HyperFormula (GPLv3) pode ser o motor, e o plugin na loja (v2) seria GPLv3. Nada pago, nenhuma licença comercial (Q-21) |
 | DEC-44 | **Outro programa grava com a grade aberta:** a linha aparece na hora (DEC-21), destacada, e um contador discreto na barra de status ("1 linha mudou por fora") leva até ela com um clique. Nenhum aviso que aparece e some (Q-22) |
 | DEC-45 | **O nome é tabulae**, as tábuas dos registros que o Tabularium de Roma guardava. O `id` `tabularium` já existe na loja do Obsidian (conferido em 2026-11-11 na lista de plugins da comunidade, 10.249 plugins; `tabulae` está livre), e o "Tabula" também. Muda o `id` do plugin, o `caller` no protocolo do incisa e a pasta do projeto (`~/dev/tabulae`); as respostas cruas e as versões antigas guardam o nome antigo. Decisão do Stein, entre tabulae, abacus, matricula e rationes; ponto fraco aceito: parecido com o "Tabula" |
+| DEC-46 | **"Visualização", e não "vista"**, na tela e nos documentos: o termo do Notion, do Airtable e do Google Planilhas ("visualizações de filtro") para o mesmo conceito. "Filtros personalizados" foi descartado: a visualização guarda também a ordem, as colunas escondidas e as larguras. A visualização que abre ao clicar no arquivo é a **visualização padrão**. Os identificadores do código seguem em inglês (`view`); as respostas cruas e as versões antigas guardam "vista". Decisão do Stein, 2026-11-11 |
+| DEC-47 | **Há link para uma linha:** o link abre o CSV, vai até a linha pelo `@document-title` e a destaca por um instante, para a pessoa achá-la logo. Substitui a DEC-36. A sintaxe (o que vem depois do `#`, e como fica o link de uma visualização) está em aberto (P-11). Decisão do Stein, 2026-11-11 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -276,7 +279,7 @@ Todas de 2026-11-11, `aceito`.
 | coleção | um CSV, para o incisa; também uma pasta de notas |
 | item, linha | uma linha de dados do CSV, com `ref` e `hash` |
 | nome do item | o valor da coluna `@document-title` |
-| vista | a forma de mostrar um CSV: colunas, ordem, filtros, fórmulas, tipos corrigidos |
+| visualização | a forma de mostrar um CSV: colunas, ordem, filtros, fórmulas, tipos corrigidos |
 | coluna de intenção | coluna criada na grade, ainda vazia, só do tabulae (DEC-19) |
 | coluna de fórmula, rodapé | a coluna e a linha no fim, só do tabulae (DEC-22) |
 | leitura em memória | o resultado do último `record.query`, derivado e descartável (R-02) |
@@ -289,7 +292,7 @@ Todas de 2026-11-11, `aceito`.
 ## 7. FRONTEIRAS (FRO)
 
 ### FRO-01 — Gravação é do incisa; apresentação é do tabulae
-É a DEC-18. **Incisa:** o lote, a conversão de codificação. **Tabulae:** inferência de tipo, fórmulas, coluna de intenção, vistas, ordem, locale de exibição, o arquivo derivado (DEC-32).
+É a DEC-18. **Incisa:** o lote, a conversão de codificação. **Tabulae:** inferência de tipo, fórmulas, coluna de intenção, visualizações, ordem, locale de exibição, o arquivo derivado (DEC-32).
 **Status:** aceito.
 
 ### FRO-02 — Interpretar a entrada pelo locale é do tabulae
@@ -301,9 +304,9 @@ O incisa recusa a **codificação** (S-02), não o `;` nem o CRLF. Pela DEC-27, 
 **Status:** aceito. **Origem:** S-02; rodada 1.
 
 ### FRO-04 — Filtrar e ordenar na tela
-O tabulae lê o CSV uma vez pelo incisa e filtra, ordena e calcula **na leitura em memória**; o incisa é chamado só ao abrir, quando a leitura fica velha e para gravar, nunca por tecla. A busca casa o valor do arquivo e o mostrado, sem maiúsculas nem acentos, também dentro das listas. A vista sobrevive à releitura.
-Cada comparação do filtro (`eq`, `contains`, `gt`…) tem **a semântica do `where` do incisa**, e os testes cruzados (ARQ-08) comparam com o `record.query` real. A vista vai além do `where` com **OU** e **NÃO** (S-18); a equivalência vale por comparação.
-**Rodada 7 (decidido, juiz):** são **dois casadores**: o **filtro** da vista usa a semântica exata do `where`; a **busca** (Ctrl+F, PC-15) ignora maiúsculas e acentos. Os casos-limite são um arquivo de exemplos do repositório, com o resultado do `record.query` ao lado e o casador nomeado.
+O tabulae lê o CSV uma vez pelo incisa e filtra, ordena e calcula **na leitura em memória**; o incisa é chamado só ao abrir, quando a leitura fica velha e para gravar, nunca por tecla. A busca casa o valor do arquivo e o mostrado, sem maiúsculas nem acentos, também dentro das listas. A visualização sobrevive à releitura.
+Cada comparação do filtro (`eq`, `contains`, `gt`…) tem **a semântica do `where` do incisa**, e os testes cruzados (ARQ-08) comparam com o `record.query` real. A visualização vai além do `where` com **OU** e **NÃO** (S-18); a equivalência vale por comparação.
+**Rodada 7 (decidido, juiz):** são **dois casadores**: o **filtro** da visualização usa a semântica exata do `where`; a **busca** (Ctrl+F, PC-15) ignora maiúsculas e acentos. Os casos-limite são um arquivo de exemplos do repositório, com o resultado do `record.query` ao lado e o casador nomeado.
 **Status:** decidido (juiz). **Origem:** PF-07, S-12, S-18; rodadas 1 a 6.
 
 ---
@@ -312,7 +315,7 @@ Cada comparação do filtro (`eq`, `contains`, `gt`…) tem **a semântica do `w
 
 ### ARQ-01 — O transporte
 `child_process.spawn` do `incisa --protocol`, caminho absoluto, sem shell; envelope pela entrada padrão; resposta lida em fluxo; `caller` `tabulae`; `request_id` pelo `crypto.randomUUID()`, repetido só numa nova tentativa; resposta perdida conferida pelo `request.status`. Um **número de geração** por coleção descarta uma leitura velha que chega depois de uma nova. **Tempo limite por tipo de pedido**, folgado sobre o medido (`medir`), com progresso e cancelar; cancelar uma gravação consulta o `request.status`, e o arquivo nunca fica pela metade (o incisa troca o arquivo de uma vez).
-**Decidido (juiz) na v0.7:** as **gravações** do tabulae num mesmo CSV vão numa **fila**, uma de cada vez; a seguinte usa o hash que a anterior devolveu. A S-17 mostrou que o incisa já serializa (nenhuma gravação se perde); a fila evita a recusa injusta quando duas vistas gravam na mesma linha em sequência. As leituras nunca esperam a fila. A próxima gravação só sai depois de a resposta da anterior atualizar a leitura compartilhada; uma resposta mais velha que a leitura atual não a sobrescreve (a geração vale também para isso).
+**Decidido (juiz) na v0.7:** as **gravações** do tabulae num mesmo CSV vão numa **fila**, uma de cada vez; a seguinte usa o hash que a anterior devolveu. A S-17 mostrou que o incisa já serializa (nenhuma gravação se perde); a fila evita a recusa injusta quando duas visualizações gravam na mesma linha em sequência. As leituras nunca esperam a fila. A próxima gravação só sai depois de a resposta da anterior atualizar a leitura compartilhada; uma resposta mais velha que a leitura atual não a sobrescreve (a geração vale também para isso).
 **Rodada 7 (decidido, juiz):** são **duas coisas com nomes diferentes**: a **fila de gravação**, por CSV (esta), e o **limitador de processos**, global, que vale para todo pedido ao incisa (EMB-02). As leituras não esperam a fila, mas disputam o limitador.
 **Status:** decidido (juiz). **Origem:** S-17; rodadas 1, 3, 5, 6, 7.
 
@@ -320,8 +323,8 @@ Cada comparação do filtro (`eq`, `contains`, `gt`…) tem **a semântica do `w
 O caminho absoluto fica por máquina (DEC-11); um lançador fixo (`~/.local/bin/incisa`, como no speculum) dá um caminho estável. O `--manifest` roda ao **primeiro uso** (ARQ-10) e depois de uma falha de transporte, e confere a versão do contrato e **as capacidades de que o tabulae precisa**: uma capacidade ausente desliga só a função que depende dela, com o motivo (o lote, quando vier o G-158, por exemplo); um contrato de outra versão bloqueia a edição. A tela de diagnóstico separa: o executável não existe; o Python não sobe (a mensagem dele); o contrato é outro. **Decidido (juiz) na v0.7:** o diagnóstico também é um comando, com a saída copiável. Não há modo degradado que leia o CSV sem o incisa (R-02).
 **Status:** decidido (juiz). **Origem:** rodadas 1 e 5; o ajuste das capacidades é do juiz na v0.7.
 
-### ARQ-03 — A vista do arquivo
-A vista estende o **`FileView`**, não o `TextFileView`, que grava o arquivo ao fechar (F-01). O modelo de dados fica separado da interface, para testar sem o Obsidian. Teste de regressão: abrir, editar, fechar, reabrir; o `op.history` só tem a gravação do incisa. Fechar com uma gravação pendente guarda o rascunho e confere o `request.status` (ARQ-11).
+### ARQ-03 — A visualização do arquivo
+A visualização estende o **`FileView`**, não o `TextFileView`, que grava o arquivo ao fechar (F-01). O modelo de dados fica separado da interface, para testar sem o Obsidian. Teste de regressão: abrir, editar, fechar, reabrir; o `op.history` só tem a gravação do incisa. Fechar com uma gravação pendente guarda o rascunho e confere o `request.status` (ARQ-11).
 **Status:** decidido (juiz). **Origem:** F-01; rodadas 1, 6.
 
 ### ARQ-04 — A atualização ao vivo
@@ -347,10 +350,10 @@ O `node:test`, em três camadas: (1) puros (`ValueCodec`, tipos, fórmulas, orde
 **Status:** decidido (juiz). **Origem:** rodadas 1 e 5.
 
 ### ARQ-09 — O motor de fórmulas
-A escolha é por **prova eliminatória**: uma bateria gerada por script, calculada pelo LibreOffice sem interface e por cada candidato; ganha quem der o mesmo resultado em todas, com tempo e memória medidos no Celeron com 30 mil linhas. A bateria tem as contas da S-07, somas longas, divisão, arredondamento, média, datas, vazios, `SOMASE`, `CONT.SE`, `PROCV` (exata e aproximada), `SUBTOTAL` com linhas escondidas, séries, o exportado (FOR-05) e o mesmo resultado na mesma linha depois de ordenar, inserir ou materializar uma coluna. O motor recebe uma representação derivada e um **mapa explícito** entre a linha (nome ou hash), a posição no arquivo e a no motor, refeito a cada releitura; nunca a ordem da vista.
+A escolha é por **prova eliminatória**: uma bateria gerada por script, calculada pelo LibreOffice sem interface e por cada candidato; ganha quem der o mesmo resultado em todas, com tempo e memória medidos no Celeron com 30 mil linhas. A bateria tem as contas da S-07, somas longas, divisão, arredondamento, média, datas, vazios, `SOMASE`, `CONT.SE`, `PROCV` (exata e aproximada), `SUBTOTAL` com linhas escondidas, séries, o exportado (FOR-05) e o mesmo resultado na mesma linha depois de ordenar, inserir ou materializar uma coluna. O motor recebe uma representação derivada e um **mapa explícito** entre a linha (nome ou hash), a posição no arquivo e a no motor, refeito a cada releitura; nunca a ordem da visualização.
 - **HyperFormula:** `Number` com `precisionEpsilon` (o teste dirá se basta); GPLv3, aceita pela DEC-43 (na loja, o plugin seria GPLv3); sem `ptBR`, mas com pacote de idioma próprio (os nomes viriam do locale do tabulae) e o separador de argumentos configurável (verificar `functionArgSeparator`); sem referências estruturadas (o tabulae traduz `[@preço]` antes de calcular).
 - **formula.js:** só funções, sem analisador nem recálculo.
-- **`SUBTOTAL`:** o motor não sabe quais linhas a vista esconde. O resumo do rodapé não depende disso (o tabulae passa as visíveis); a `SUBTOTAL` escrita pela pessoa precisa saber: verificar se o HyperFormula tem linhas escondidas; senão, o tabulae calcula a `SUBTOTAL` sobre as visíveis.
+- **`SUBTOTAL`:** o motor não sabe quais linhas a visualização esconde. O resumo do rodapé não depende disso (o tabulae passa as visíveis); a `SUBTOTAL` escrita pela pessoa precisa saber: verificar se o HyperFormula tem linhas escondidas; senão, o tabulae calcula a `SUBTOTAL` sobre as visíveis.
 - **`PROCV` aproximada:** fica se o motor a calcula como o LibreOffice na bateria; senão, é recusada com o motivo (DEC-26).
 - Rejeitado o Python como "segundo oráculo" na tela: a autoridade é o LibreOffice (DEC-26).
 
@@ -359,14 +362,14 @@ A escolha é por **prova eliminatória**: uma bateria gerada por script, calcula
 **Status:** `medir`. **Origem:** F-02, S-07, S-08, S-13; rodadas 1 a 6.
 
 ### ARQ-10 — O plugin não pesa ao abrir o Obsidian
-Ao carregar, o plugin só registra a extensão, a vista e os comandos: não chama o incisa nem lê CSV. Carrega por **capacidade**, uma instância por vault, compartilhada pelas vistas: o adaptador do incisa e o `--manifest` na primeira grade ou bloco; o motor na primeira vista **com fórmula** (uma vista sem fórmula não o paga); a SheetJS na primeira exportação. Uma carga que falhou se tenta de novo sem reiniciar o Obsidian, sem travar a tela.
+Ao carregar, o plugin só registra a extensão, o painel e os comandos: não chama o incisa nem lê CSV. Carrega por **capacidade**, uma instância por vault, compartilhada pelas visualizações: o adaptador do incisa e o `--manifest` na primeira grade ou bloco; o motor na primeira visualização **com fórmula** (uma visualização sem fórmula não o paga); a SheetJS na primeira exportação. Uma carga que falhou se tenta de novo sem reiniciar o Obsidian, sem travar a tela.
 **Rodada 7 (decidido, juiz):** o carregador mantém um **registro das capacidades** (carregada, falhou, não tentada; versão; tempo; motivo), mostrado no diagnóstico. Uma capacidade que falha desliga só a sua parte: o motor falhou, as colunas de fórmula dizem "indisponível" com o motivo (ARQ-12), e a grade segue. Teste com uma carga que falha.
 **Status:** decidido (juiz); `medir` o tempo e a memória com registro mínimo, com o adaptador e com tudo, no Celeron, com os outros plugins. **Origem:** rodada 6.
 
 ### ARQ-11 — A leitura com identidade; a operação de resultado desconhecido
-**A leitura.** Toda leitura compartilhada tem uma **identidade**: o arquivo, o cabeçalho lido, a geração (ARQ-01), a hora e os hashes. Fórmulas, resumos, prévias, rascunhos e vistas dizem de qual leitura vieram; o que veio de uma velha aparece desatualizado. Não é cópia nem histórico: some com a leitura (R-01).
-**A operação.** Uma gravação está preparada, enviada, confirmada, recusada ou **de resultado desconhecido** (a resposta não chegou). A desconhecida não aparece como sucesso nem como falha: o tabulae consulta o `request.status` com o mesmo `request_id` (S-20) e guarda só esse id, no armazenamento local, até saber o resultado, mesmo que a vista feche. Nunca reenvia com um id novo.
-**Rodada 7 (decidido, juiz):** (1) os ids pendentes são conferidos **também ao carregar o plugin**, não só com a vista aberta; (2) a célula com gravação pendente tem o estado **"em confirmação"** (GRD-12); (3) o `not_found` só é ambíguo se alguém rodou o `state.clear` (S-21): mesmo assim, o tabulae **lê a linha** e mostra o estado do arquivo, e gravar de novo é decisão da pessoa, nunca automática; o id sai do armazenamento local com `committed` ou a recusa, e o `not_found` vira uma linha datada no diagnóstico.
+**A leitura.** Toda leitura compartilhada tem uma **identidade**: o arquivo, o cabeçalho lido, a geração (ARQ-01), a hora e os hashes. Fórmulas, resumos, prévias, rascunhos e visualizações dizem de qual leitura vieram; o que veio de uma velha aparece desatualizado. Não é cópia nem histórico: some com a leitura (R-01).
+**A operação.** Uma gravação está preparada, enviada, confirmada, recusada ou **de resultado desconhecido** (a resposta não chegou). A desconhecida não aparece como sucesso nem como falha: o tabulae consulta o `request.status` com o mesmo `request_id` (S-20) e guarda só esse id, no armazenamento local, até saber o resultado, mesmo que a visualização feche. Nunca reenvia com um id novo.
+**Rodada 7 (decidido, juiz):** (1) os ids pendentes são conferidos **também ao carregar o plugin**, não só com a visualização aberta; (2) a célula com gravação pendente tem o estado **"em confirmação"** (GRD-12); (3) o `not_found` só é ambíguo se alguém rodou o `state.clear` (S-21): mesmo assim, o tabulae **lê a linha** e mostra o estado do arquivo, e gravar de novo é decisão da pessoa, nunca automática; o id sai do armazenamento local com `committed` ou a recusa, e o `not_found` vira uma linha datada no diagnóstico.
 **Rodada 8 (decidido, juiz):** a S-22 mostrou que um pedido recusado não fica guardado no incisa: o `not_found` cobre "recusado" e "nunca chegou", e a resposta certa continua sendo **ler a linha**. Se o Alfred gravou a mesma linha antes, a leitura mostra o valor dele e o rascunho segue a mesclagem (SIN-02). A célula em confirmação mostra há quanto tempo espera; um pendente conferido ao carregar aparece no diagnóstico ("1 operação conferida em Compras.csv").
 **Status:** decidido (juiz). **Origem:** S-20; rodada 6 (NOVO-2, NOVO-3), 7, 8.
 
@@ -391,11 +394,11 @@ Um script do repositório, rodado a cada versão do plugin, junta o que hoje est
 ## 9. A GRADE E O USO (GRD)
 
 ### GRD-01 — O teclado
-Os atalhos do LibreOffice: setas; Enter e F2 editam (F2 sem apagar); Esc cancela; Tab e Enter como lá; Ctrl+setas, Home, End, Ctrl+Home, Ctrl+End; Shift+setas; Delete esvazia (prévia se grande); Ctrl+A, C, V, Z; Ctrl+D copia a de cima; Ctrl+; a data, Ctrl+Shift+; a data e a hora (só em coluna desse tipo). Navegação, edição e seleção são estados separados. **Toda ação que faz sentido sozinha é um comando** (`addCommand`, "Tabulae:", atalho configurável no Obsidian); operações internas não poluem a paleta. Nada só no mouse. O `scope` da vista chama os mesmos comandos; sem grade ativa, ficam desligados; Vim como comandos sem atalho padrão. Com o foco na grade, ela ganha o atalho; **no editor de uma célula, o campo de texto ganha tudo** (Ctrl+A, Ctrl+V, Ctrl+Z), e o Esc volta (verificar a precedência do `Scope`).
+Os atalhos do LibreOffice: setas; Enter e F2 editam (F2 sem apagar); Esc cancela; Tab e Enter como lá; Ctrl+setas, Home, End, Ctrl+Home, Ctrl+End; Shift+setas; Delete esvazia (prévia se grande); Ctrl+A, C, V, Z; Ctrl+D copia a de cima; Ctrl+; a data, Ctrl+Shift+; a data e a hora (só em coluna desse tipo). Navegação, edição e seleção são estados separados. **Toda ação que faz sentido sozinha é um comando** (`addCommand`, "Tabulae:", atalho configurável no Obsidian); operações internas não poluem a paleta. Nada só no mouse. O `scope` da visualização chama os mesmos comandos; sem grade ativa, ficam desligados; Vim como comandos sem atalho padrão. Com o foco na grade, ela ganha o atalho; **no editor de uma célula, o campo de texto ganha tudo** (Ctrl+A, Ctrl+V, Ctrl+Z), e o Esc volta (verificar a precedência do `Scope`).
 **Status:** decidido (juiz). **Origem:** DEC-16; rodadas 1, 4, 5, 6.
 
 ### GRD-02 — A coluna do nome
-Num CSV com `@document-title`, a coluna do nome fica congelada à esquerda, com um rótulo da vista ("Livro", "Item"). O nome é único (S-04) e é a identidade da linha; a renomeação pelo tabulae devolve o `ref` novo.
+Num CSV com `@document-title`, a coluna do nome fica congelada à esquerda, com um rótulo da visualização ("Livro", "Item"). O nome é único (S-04) e é a identidade da linha; a renomeação pelo tabulae devolve o `ref` novo.
 **Status:** decidido (juiz). **Origem:** S-04; rodadas 1, 2.
 
 ### GRD-03 — Criar um CSV zerado
@@ -419,7 +422,7 @@ A fonte é o **texto separado por tabulações**; cada valor pelo `ValueCodec`; 
 **Status:** aceito; detalhes do juiz na v0.8.
 
 ### GRD-08 — Apagar e renomear
-**Apagar uma coluna:** um pedido só (`record.edit` com `where` `exists`, `all`, `unset`; S-09), com prévia das linhas com valor e das fórmulas e vistas que a citam. **Renomear uma coluna:** pedido ao incisa (G-164); feita pelo tabulae, as vistas e fórmulas são remapeadas sozinhas, pela estrutura; feita por fora, `#REF!` e o aviso de esquema (GRD-11). Um programa que ainda grava pelo nome antigo recria a coluna velha (S-10): observação no G-164.
+**Apagar uma coluna:** um pedido só (`record.edit` com `where` `exists`, `all`, `unset`; S-09), com prévia das linhas com valor e das fórmulas e visualizações que a citam. **Renomear uma coluna:** pedido ao incisa (G-164); feita pelo tabulae, as visualizações e fórmulas são remapeadas sozinhas, pela estrutura; feita por fora, `#REF!` e o aviso de esquema (GRD-11). Um programa que ainda grava pelo nome antigo recria a coluna velha (S-10): observação no G-164.
 **Status:** decidido (juiz); depende do G-164. **Origem:** S-09, S-10; rodadas 1, 4.
 
 ### GRD-09 — O LibreOffice aberto
@@ -427,11 +430,11 @@ A fonte é o **texto separado por tabulações**; cada valor pelo `ValueCodec`; 
 **Status:** aceito.
 
 ### GRD-10 — Navegar
-O link `[[Compras.csv]]`; o seletor rápido; buscar no CSV aberto (FRO-04); "Buscar nos CSVs" (PC-15). **Uma vista com nome:** garantido pelo bloco com `view:` (EMB-01); `[[Livros.csv#Emprestados]]` se o subcaminho chegar (F-05, `medir`); o comando "Abrir vista…" (`FuzzySuggestModal`). **Ir para a linha** (Ctrl+G): o mesmo modal, com os nomes da leitura em memória; sem nome, o número com o conteúdo (`medir` 30 mil nomes no Celeron). A vista de cada painel fica no **estado da folha** (`getState`/`setState`). Precedência: o subcaminho, o estado da folha, a vista padrão.
+O link `[[Compras.csv]]`; o seletor rápido; buscar no CSV aberto (FRO-04); "Buscar nos CSVs" (PC-15). **Uma visualização com nome:** garantido pelo bloco com `view:` (EMB-01); `[[Livros.csv#Emprestados]]` se o subcaminho chegar (F-05, `medir`); o comando "Abrir visualização…" (`FuzzySuggestModal`). **Ir para a linha** (Ctrl+G): o mesmo modal, com os nomes da leitura em memória; sem nome, o número com o conteúdo (`medir` 30 mil nomes no Celeron). A visualização de cada painel fica no **estado da folha** (`getState`/`setState`). Precedência: o subcaminho, o estado da folha, a visualização padrão.
 **Status:** decidido (juiz); `medir` o subcaminho. **Origem:** F-04, F-05; rodadas 1 a 5.
 
 ### GRD-11 — A mudança de esquema
-Quando a estrutura muda por fora (coluna nova, sumida, renomeada, intenção materializada), um aviso próprio, separado do de conteúdo, numa mensagem só por releitura: o que mudou, quantas linhas têm valor na coluna nova e o tipo inferido, as vistas e fórmulas afetadas, e "apontar para outra coluna" (pelo modal difuso), que troca a coluna nelas. A coluna nova aparece no fim, destacada.
+Quando a estrutura muda por fora (coluna nova, sumida, renomeada, intenção materializada), um aviso próprio, separado do de conteúdo, numa mensagem só por releitura: o que mudou, quantas linhas têm valor na coluna nova e o tipo inferido, as visualizações e fórmulas afetadas, e "apontar para outra coluna" (pelo modal difuso), que troca a coluna nelas. A coluna nova aparece no fim, destacada.
 **Status:** decidido (juiz). **Origem:** rodadas 1 a 3, 5.
 
 ### GRD-12 — A acessibilidade e o tema
@@ -446,7 +449,7 @@ Uma sequência de diagnóstico, não um formulário: achar o incisa; `--manifest
 **Status:** decidido (juiz). **Origem:** rodada 6.
 
 ### GRD-14 — O CSV muito largo
-Um CSV com 100 ou 200 colunas. **Decidido (juiz):** a virtualização vale também para as **colunas** (desenha só as visíveis, com uma margem); a coluna do nome fica congelada e sempre desenhada (GRD-02). A seleção, o foco e os atalhos (Ctrl+setas, Home, End) andam pelas colunas lógicas, não pelos elementos da tela. **"Ir para a coluna"** é um comando com o mesmo modal do "ir para a linha" (GRD-10), com os nomes do cabeçalho. A leitura pede ao incisa só os `fields` de que a vista precisa (PC-16): as colunas visíveis **mais** as que um filtro, uma ordem ou uma fórmula citam; uma coluna escondida que nada cita não é transportada. Verificar se o TanStack Virtual virtualiza na horizontal.
+Um CSV com 100 ou 200 colunas. **Decidido (juiz):** a virtualização vale também para as **colunas** (desenha só as visíveis, com uma margem); a coluna do nome fica congelada e sempre desenhada (GRD-02). A seleção, o foco e os atalhos (Ctrl+setas, Home, End) andam pelas colunas lógicas, não pelos elementos da tela. **"Ir para a coluna"** é um comando com o mesmo modal do "ir para a linha" (GRD-10), com os nomes do cabeçalho. A leitura pede ao incisa só os `fields` de que a visualização precisa (PC-16): as colunas visíveis **mais** as que um filtro, uma ordem ou uma fórmula citam; uma coluna escondida que nada cita não é transportada. Verificar se o TanStack Virtual virtualiza na horizontal.
 **Status:** decidido (juiz); `medir` 200 colunas × 5 mil linhas no Celeron. **Origem:** juiz, no encerramento (v1.0).
 
 ---
@@ -494,18 +497,18 @@ A fórmula é guardada na **forma canônica do ODF** (inglesa, com `;` e ponto d
 **Status:** decidido (juiz). **Origem:** S-07; rodada 1.
 
 ### FOR-04 — Referência a outro CSV
-Na v1, só a uma **coluna inteira** (DEC-34). Caminho relativo à vault (DEC-28). A fórmula acompanha a renomeação do outro CSV pelo mesmo caminho das vistas (VIS-03); sem evidência, `#REF!`, e o aviso de esquema diz qual fórmula cita um arquivo ausente. **Aberto:** a forma escrita (a do LibreOffice, `'file:///…/Compras.csv'#$Compras.B2`, adaptada à coluna inteira, ou a estruturada, `Compras[categoria]`); depois da S-16, a recomendação do juiz é a estruturada dentro do tabulae, traduzida na exportação, como na FOR-05. Cada CSV citado tem a sua leitura (ARQ-11): se uma está velha, o resultado aparece desatualizado, nunca recalculado com leituras de momentos diferentes. Sem ciclos entre arquivos.
+Na v1, só a uma **coluna inteira** (DEC-34). Caminho relativo à vault (DEC-28). A fórmula acompanha a renomeação do outro CSV pelo mesmo caminho das visualizações (VIS-03); sem evidência, `#REF!`, e o aviso de esquema diz qual fórmula cita um arquivo ausente. **Aberto:** a forma escrita (a do LibreOffice, `'file:///…/Compras.csv'#$Compras.B2`, adaptada à coluna inteira, ou a estruturada, `Compras[categoria]`); depois da S-16, a recomendação do juiz é a estruturada dentro do tabulae, traduzida na exportação, como na FOR-05. Cada CSV citado tem a sua leitura (ARQ-11): se uma está velha, o resultado aparece desatualizado, nunca recalculado com leituras de momentos diferentes. Sem ciclos entre arquivos.
 **Rodada 7 (decidido, juiz):** a forma escrita é a **estruturada**, `Compras[categoria]` (como a FOR-05). Renomear o CSV, pelo incisa ou pelo Obsidian, **reescreve o texto das fórmulas** que o citam, no evento `rename` da vault, e a troca fica no registro de migração da configuração. A coluna renomeada (G-164) segue o mesmo caminho.
 **Status:** aceito (DEC-34); a forma e a renomeação, decidido (juiz). **Origem:** DEC-34; rodadas 1, 4, 5, 6.
 
 ### FOR-05 — Como uma fórmula aponta uma célula
-**Decidido (juiz):** dentro do tabulae, só as **referências estruturadas** do Excel (`[@preço]*[@quantidade]`, `SOMA([preço])`; nome com espaço ou acento: `[@[preço unitário]]`), a única forma que não quebra quando o Alfred grava uma linha; o `A1` não existe dentro do tabulae. A **S-16** mostrou que o LibreOffice 26.8 reconhece essa forma, mas não a calcula, e o `.ods` a estraga: por isso **a exportação traduz cada referência para o `A1` absoluto da linha**, na **ordem do arquivo** (não a da vista), e a GRA-09 confere o arquivo exportado no LibreOffice, ponta a ponta. A compatibilidade da DEC-26 fica no resultado e na exportação.
+**Decidido (juiz):** dentro do tabulae, só as **referências estruturadas** do Excel (`[@preço]*[@quantidade]`, `SOMA([preço])`; nome com espaço ou acento: `[@[preço unitário]]`), a única forma que não quebra quando o Alfred grava uma linha; o `A1` não existe dentro do tabulae. A **S-16** mostrou que o LibreOffice 26.8 reconhece essa forma, mas não a calcula, e o `.ods` a estraga: por isso **a exportação traduz cada referência para o `A1` absoluto da linha**, na **ordem do arquivo** (não a da visualização), e a GRA-09 confere o arquivo exportado no LibreOffice, ponta a ponta. A compatibilidade da DEC-26 fica no resultado e na exportação.
 **Aberto:** repetir a S-16 com o intervalo definido pela interface (Dados > Definir intervalo); conferir o exportado depois de inserir e apagar linhas no LibreOffice.
 **Rodada 7 (decidido, juiz):** o tradutor (estruturado → `A1`, na ordem do arquivo) é um **módulo puro**: entram a fórmula e o mapa das linhas, sai o texto; roda no roteiro de release (ARQ-14) contra o LibreOffice, sem Obsidian.
 **Status:** decidido (juiz). **Origem:** F-02, S-16; rodadas 1, 4, 5.
 
 ### FOR-06 — As fórmulas fora do arquivo
-É a DEC-22: o Alfred não vê os resultados; o `data.json` guarda as fórmulas (R-01). Um comando exporta e importa as configurações (vistas, fórmulas, tipos, intenções) num JSON com versão, com restauração por CSV.
+É a DEC-22: o Alfred não vê os resultados; o `data.json` guarda as fórmulas (R-01). Um comando exporta e importa as configurações (visualizações, fórmulas, tipos, intenções) num JSON com versão, com restauração por CSV.
 **Status:** decidido (juiz). **Origem:** rodada 1.
 
 ### FOR-07 — Converter para o LibreOffice e o Excel
@@ -514,14 +517,14 @@ O tabulae grava o arquivo derivado (DEC-32) com a SheetJS (F-03), que escreve e 
 
 ---
 
-## 12. VISTAS E CONFIGURAÇÕES (VIS)
+## 12. VISUALIZAÇÕES E CONFIGURAÇÕES (VIS)
 
 ### VIS-01 — Onde fica cada coisa
 É a DEC-11. O armazenamento local é público desde a 1.8.7, por vault, e não viaja (F-01). Um adaptador só para os dois, testável com um dublê.
 **Status:** aceito.
 
 ### VIS-02 — O que espelhar do Bases
-O Bases é a referência de comportamento e vocabulário, não uma dependência. Na v1: vistas com nome, filtros com E, OU e NÃO, ordem (com lista de valores, DEC-10), agrupamento por uma coluna do arquivo **ou por uma coluna de fórmula** (o mês de uma data-hora: `=ESQUERDA([@momento];7)`), colunas visíveis, fórmulas e resumos (também por grupo, que é a tabela dinâmica simples). Cartões (DEC-35) e "seguir" (DEC-37), depois da v1.
+O Bases é a referência de comportamento e vocabulário, não uma dependência. Na v1: visualizações com nome, filtros com E, OU e NÃO, ordem (com lista de valores, DEC-10), agrupamento por uma coluna do arquivo **ou por uma coluna de fórmula** (o mês de uma data-hora: `=ESQUERDA([@momento];7)`), colunas visíveis, fórmulas e resumos (também por grupo, que é a tabela dinâmica simples). Cartões (DEC-35) e "seguir" (DEC-37), depois da v1.
 **Status:** decidido (juiz). **Origem:** F-04, F-05; rodadas 1 a 3.
 
 ### VIS-03 — A configuração órfã
@@ -531,15 +534,15 @@ Renomeação dentro do Obsidian: o evento `rename` traz o caminho antigo (F-01).
 ### VIS-04 — Conflito do `data.json`
 Antes de gravar a configuração, procurar um `data.sync-conflict-*.json`; se houver, parar e mostrar a diferença: ficar com a principal, com a cópia, ou juntar à mão. Sem junção automática (sem a versão comum, "a mais nova vence" apaga mudança sem a pessoa ver). O `onExternalSettingsChange` relê a configuração quando o Syncthing a troca (GRA-10).
 Imediatamente antes de gravar, confere se o `data.json` mudou desde que foi carregado; se mudou, é conflito, nunca "o último vence".
-**Rodada 7 (decidido, juiz):** a cópia antes de migrar fica ao lado do `data.json`, com a versão no nome, e só é apagada depois de a migração passar na validação. A quarentena da R-01 é por **entrada**: a vista abre sem a entrada inválida, com aviso. A migração é provada pelos exemplos de cada versão (VIS-06).
+**Rodada 7 (decidido, juiz):** a cópia antes de migrar fica ao lado do `data.json`, com a versão no nome, e só é apagada depois de a migração passar na validação. A quarentena da R-01 é por **entrada**: a visualização abre sem a entrada inválida, com aviso. A migração é provada pelos exemplos de cada versão (VIS-06).
 **Status:** decidido (juiz); `medir` se o evento dispara com o Syncthing. **Origem:** F-01; rodadas 1 a 3, 6.
 
-### VIS-05 — Várias vistas do mesmo CSV ao mesmo tempo
-As vistas de um CSV compartilham a leitura em memória e a coluna de fórmula (calculada uma vez por CSV); o rodapé e o estado da vista são de cada painel. Uma edição confirmada numa vista aparece nas outras **sem pedido ao incisa**; um rascunho aberto na mesma linha noutra vista segue a SIN-02. As gravações passam pela fila da ARQ-01.
+### VIS-05 — Várias visualizações do mesmo CSV ao mesmo tempo
+As visualizações de um CSV compartilham a leitura em memória e a coluna de fórmula (calculada uma vez por CSV); o rodapé e o estado da visualização são de cada painel. Uma edição confirmada numa visualização aparece nas outras **sem pedido ao incisa**; um rascunho aberto na mesma linha noutra visualização segue a SIN-02. As gravações passam pela fila da ARQ-01.
 **Status:** decidido (juiz). **Origem:** rodadas 1, 3, 5.
 
 ### VIS-06 — Os exemplos do `data.json` de cada versão
-A cada versão, o próprio plugin gera um `data.json` de exemplo com tudo o que a versão sabe guardar (vistas, tipos, fórmulas, colunas de intenção, ordens), com as mesmas funções do código, nunca escrito à mão. O exemplo entra no repositório. O roteiro de release (ARQ-14) migra **todos os exemplos de versões anteriores** para a atual e os valida; "restaurar da cópia anterior" também é testado. Um defeito corrigido vira caso do exemplo seguinte.
+A cada versão, o próprio plugin gera um `data.json` de exemplo com tudo o que a versão sabe guardar (visualizações, tipos, fórmulas, colunas de intenção, ordens), com as mesmas funções do código, nunca escrito à mão. O exemplo entra no repositório. O roteiro de release (ARQ-14) migra **todos os exemplos de versões anteriores** para a atual e os valida; "restaurar da cópia anterior" também é testado. Um defeito corrigido vira caso do exemplo seguinte.
 **Rodada 8 (decidido, juiz):** os exemplos cobrem uma coluna criada por fora e adotada (DEC-41), uma coluna de intenção pendente, uma ordem lembrada e um filtro; e um exemplo **inválido**, que abre sem a entrada estragada e com aviso (R-01). Um exemplo por capacidade, para continuarem legíveis.
 **Status:** decidido (juiz). **Origem:** rodada 7 (NOVO-3), 8.
 
@@ -548,11 +551,11 @@ A cada versão, o próprio plugin gera um `data.json` de exemplo com tudo o que 
 ## 13. O BLOCO EMBUTIDO (EMB)
 
 ### EMB-01 — Uma tabela de CSV dentro de uma nota
-É a DEC-06: um bloco ` ```tabulae ` só para leitura, com a sintaxe do bloco ` ```base ` onde couber (`source:`, `view:`, `filter:`, `columns:`). Os filtros são os mesmos das vistas; o filtro aceita `this.<propriedade>`, como no Bases (F-04): `filter: autor == this.autor`; `{{propriedade}}` não existe no Obsidian e foi rejeitado. Os blocos do mesmo CSV compartilham a leitura (VIS-05); o bloco se atualiza quando o CSV muda; um CSV ausente mostra o motivo. Um comando abre o CSV do bloco sob o cursor, na vista citada.
+É a DEC-06: um bloco ` ```tabulae ` só para leitura, com a sintaxe do bloco ` ```base ` onde couber (`source:`, `view:`, `filter:`, `columns:`). Os filtros são os mesmos das visualizações; o filtro aceita `this.<propriedade>`, como no Bases (F-04): `filter: autor == this.autor`; `{{propriedade}}` não existe no Obsidian e foi rejeitado. Os blocos do mesmo CSV compartilham a leitura (VIS-05); o bloco se atualiza quando o CSV muda; um CSV ausente mostra o motivo. Um comando abre o CSV do bloco sob o cursor, na visualização citada.
 **Status:** decidido (juiz). **Origem:** F-04; rodadas 1, 2, 5.
 
 ### EMB-02 — Muitos blocos numa nota, muitas notas abertas
-A unidade é o **CSV**, não o bloco: cinco blocos de três CSVs fazem três leituras. Cada CSV tem uma leitura compartilhada (ARQ-11); cada bloco guarda só a sua vista (filtro, colunas, ordem) e é avisado quando a leitura muda. Um bloco lê quando fica visível; sair da tela cancela a sua espera, não a leitura que outros usam. Os pedidos ao incisa passam por uma fila global; quantos processos ao mesmo tempo (um ou dois) é `medir` no Celeron.
+A unidade é o **CSV**, não o bloco: cinco blocos de três CSVs fazem três leituras. Cada CSV tem uma leitura compartilhada (ARQ-11); cada bloco guarda só a sua visualização (filtro, colunas, ordem) e é avisado quando a leitura muda. Um bloco lê quando fica visível; sair da tela cancela a sua espera, não a leitura que outros usam. Os pedidos ao incisa passam por uma fila global; quantos processos ao mesmo tempo (um ou dois) é `medir` no Celeron.
 **Rodada 7 (decidido, juiz):** a "fila global" é o **limitador de processos** da ARQ-01, não outra fila. Um bloco numa nota sem foco não lê; "visível" é rolar até ele ou focar o painel (verificar se o Obsidian avisa a visibilidade do painel).
 **Status:** decidido (juiz); `medir` com cinco blocos de três CSVs de 5 mil linhas (processos, memória, tempo até a primeira tabela). **Origem:** rodada 6.
 
@@ -608,17 +611,17 @@ A SIN-05 (no relatório) oferece "reverter as minhas células", mostrando o valo
 |---|---|---|---|
 | PC-01, PC-09 | O LibreOffice aberto; o conflito do Syncthing | DEC-31; SIN-04 | resolvido |
 | PC-02, PC-06 | O undo de quem; a mudança no meio de uma edição | SIN-05; SIN-02 | resolvido |
-| PC-03 | Não há link para uma linha | Limite aceito (DEC-23, DEC-36) | aceito |
+| PC-03 | Não há link para uma linha | Revertido pela DEC-47; a sintaxe está na P-11 | revertido |
 | PC-04 | O Bases passar a ler CSV | DEC-24 | aceito |
 | PC-05 | Outro plugin registra `csv` | `medir` com dois plugins de teste; o comando "Abrir no tabulae" funciona mesmo quando o outro fica com o clique | `medir` |
 | PC-07 | **A linha sem nome não tem identidade:** `caminho:linha` muda com uma inserção acima | A ordem é uma regra (DEC-30); a mesclagem não roda quando o número de linhas mudou (SIN-02); só uma linha com nome pode ser citada (P-04); o CSV novo nasce com a coluna do nome (DEC-40). **A S-19** mostrou que o incisa reencontra pelo hash uma linha que mudou de lugar; duas linhas idênticas dão o mesmo arquivo, qualquer que seja a gravada. O tabulae nunca associa uma linha por parecer igual | resolvido |
 | PC-08, PC-12 | A entrada no locale; séries que dependem da língua | R-04, FRO-02; do locale (GRD-05) | resolvido |
-| PC-10, PC-18 | A coluna nova vai para o fim; a coluna criada por fora | A ordem é da vista; o aviso de esquema (GRD-11) | resolvido |
+| PC-10, PC-18 | A coluna nova vai para o fim; a coluna criada por fora | A ordem é da visualização; o aviso de esquema (GRD-11) | resolvido |
 | PC-11 | Fórmulas que buscam em outro CSV | FOR-04 | ver FOR-04 |
 | PC-13 | Duas contas para a mesma soma (o motor e o `record.aggregate`) | Tudo no motor (DEC-26); a bateria compara com o `record.aggregate`; "conferir com o incisa" sob pedido (GRA-02) | resolvido |
 | PC-14 | O ponto flutuante | VAL-06 | `medir` com o motor |
 | PC-15 | A busca e o grafo do Obsidian não veem o CSV | Sem API para a busca global (F-05). Comando "Buscar nos CSVs": sob pedido, com progresso, cancelável, resultados parciais, a pessoa escolhe a pasta; nada indexado ao abrir | resolvido |
-| PC-16 | O JSON de 7,4 MB de uma leitura grande | Pedir só os `fields` da vista; a leitura em memória guarda os valores **por coluna**, não um objeto por linha; medir à parte o custo do incisa e o do transporte | `medir` |
+| PC-16 | O JSON de 7,4 MB de uma leitura grande | Pedir só os `fields` da visualização; a leitura em memória guarda os valores **por coluna**, não um objeto por linha; medir à parte o custo do incisa e o do transporte | `medir` |
 | PC-17 | Atualização do runtime do Flatpak | PF-02 | `medir` |
 
 ---
@@ -649,18 +652,18 @@ As Q-01 a Q-22 foram respondidas pelo Stein: são as DEC-25 a DEC-44 (seção 5)
 | GRA-05 | Renomear um CSV corrige os links da vault | `record.rename` | aceito |
 | GRA-06 | Abrir uma tabela Markdown na grade, só para ler; copiar dela é uma colagem | `note.tables` | decidido (juiz) |
 | GRA-07 | Abrir `.xlsx`/`.ods` só para ler (nunca executa fórmula nem macro) e copiar valores para um CSV | SheetJS (F-03) | decidido (juiz) |
-| GRA-08 | "O que mudou desde a última abertura": hashes por máquina no armazenamento local; linhas novas e alteradas destacadas, com "próxima/anterior alterada"; quem mudou depende do G-163 **Rodada 8 (decidido, juiz):** ao abrir, um resumo discreto ("4 linhas mudaram desde a sua última abertura") que filtra a vista para elas; o que mudou vem dos hashes de linha, quem mudou do `op.history` ("de fora" quando não houver). Continua por máquina: o que conta é o que se viu nesta máquina, e o `data.json` daria conflito no Syncthing. | os hashes de toda leitura | decidido (juiz) |
+| GRA-08 | "O que mudou desde a última abertura": hashes por máquina no armazenamento local; linhas novas e alteradas destacadas, com "próxima/anterior alterada"; quem mudou depende do G-163 **Rodada 8 (decidido, juiz):** ao abrir, um resumo discreto ("4 linhas mudaram desde a sua última abertura") que filtra a visualização para elas; o que mudou vem dos hashes de linha, quem mudou do `op.history` ("de fora" quando não houver). Continua por máquina: o que conta é o que se viu nesta máquina, e o `data.json` daria conflito no Syncthing. | os hashes de toda leitura | decidido (juiz) |
 | GRA-09 | **O LibreOffice como oráculo:** sem interface, calcula a bateria (ARQ-09) e o exportado (FOR-05); a DEC-26 vira teste automático; por macro Python (S-16) | o LibreOffice 26.8 | decidido (juiz) |
 | GRA-10 | A configuração relida quando o Syncthing troca o `data.json` (VIS-04) | `onExternalSettingsChange` (F-01) | `medir` |
 | GRA-11 | O fechamento verificável de um período | os hashes de linha | adiado (DEC-33, P-03) |
-| GRA-12 | O número com procedência: "copiar com procedência" (`média = 0,4237 (n = 720; 720 de 720 linhas; filtro: status = pago; leitura 14:02; arquivo a1b2c3)`), com o filtro e o escopo da vista | o motor, a leitura, o incisa (o hash: G-163) | decidido (juiz) |
-| GRA-13 | A prévia de um CSV ao passar o mouse sobre `[[Compras.csv]]`: as primeiras linhas da vista padrão; pelo teclado, um comando sobre o link sob o cursor | `registerHoverLinkSource`, `HoverPopover` (verificar se a prévia de página chama o plugin para `.csv`); usa a leitura em memória quando houver, e diz se está desatualizada | decidido (juiz) |
-| GRA-14 | **Tudo pelo teclado sem código de atalho próprio** (v0.7): os comandos com atalho configurável (GRD-01), o modal difuso de "Abrir vista…" e "Ir para a linha" (GRD-10), a vista de cada painel lembrada pelo estado da folha | `addCommand`, `FuzzySuggestModal`, `getState`/`setState` | decidido (juiz) |
+| GRA-12 | O número com procedência: "copiar com procedência" (`média = 0,4237 (n = 720; 720 de 720 linhas; filtro: status = pago; leitura 14:02; arquivo a1b2c3)`), com o filtro e o escopo da visualização | o motor, a leitura, o incisa (o hash: G-163) | decidido (juiz) |
+| GRA-13 | A prévia de um CSV ao passar o mouse sobre `[[Compras.csv]]`: as primeiras linhas da visualização padrão; pelo teclado, um comando sobre o link sob o cursor | `registerHoverLinkSource`, `HoverPopover` (verificar se a prévia de página chama o plugin para `.csv`); usa a leitura em memória quando houver, e diz se está desatualizada | decidido (juiz) |
+| GRA-14 | **Tudo pelo teclado sem código de atalho próprio** (v0.7): os comandos com atalho configurável (GRD-01), o modal difuso de "Abrir visualização…" e "Ir para a linha" (GRD-10), a visualização de cada painel lembrada pelo estado da folha | `addCommand`, `FuzzySuggestModal`, `getState`/`setState` | decidido (juiz) |
 | GRA-15 | **O tema e a acessibilidade** (v0.7): as variáveis CSS do Obsidian dão o tema escuro e os da comunidade sem código (GRD-12) | o tema do Obsidian | decidido (juiz) |
 | GRA-16 | **O perfil da coluna** (rodada 6): a inferência já percorre todos os valores; no mesmo passo, sem outra leitura, conta preenchidos, vazios e incompatíveis com o tipo, e dá o menor e o maior. Só descreve, nunca chama um valor de erro; contar os distintos só se a memória aguentar (`medir`) **Rodada 7 (decidido, juiz):** o perfil tem a identidade da leitura (ARQ-11) e fica desatualizado com ela; é sempre do arquivo inteiro, com o escopo escrito; os distintos com teto fixo ("mais de 10 mil"); conta também os valores que discordam do tipo corrigido. Rejeitado (rodada 8) mostrar "última mudança no arquivo por" no perfil: o `op.history` é por arquivo, e a frase enganaria sobre a coluna; quem mudou fica no histórico. | VAL-01 | decidido (juiz) |
 | GRA-17 | **Copiar como tabela Markdown** (juiz, v1.0): além do Ctrl+C (TSV, para o LibreOffice), o comando "Copiar como tabela Markdown" põe a seleção como tabela de nota, com o cabeçalho das colunas escolhidas, os valores como a grade os mostra (locale), `|` escapado como `\|` e quebra de linha como `<br>`. É o caminho inverso da GRA-06 | a seleção e o `ValueCodec` que já existem | decidido (juiz) |
 
-Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem API, F-05); `{{propriedade}}` (não existe, F-04); `this.` dentro da coluna de fórmula (o resultado é compartilhado entre as vistas, VIS-05); o Python como segundo oráculo na tela (DEC-26).
+Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem API, F-05); `{{propriedade}}` (não existe, F-04); `this.` dentro da coluna de fórmula (o resultado é compartilhado entre as visualizações, VIS-05); o Python como segundo oráculo na tela (DEC-26).
 
 ---
 
@@ -697,3 +700,6 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.3 | 2026-11-11 | A sondagem da fase 2 vira a F-06 (o `modify`, o `onExternalSettingsChange`, o subcaminho e o `hover-link` chegam); S-26, a medição no Obsidian; PF-06 resolvido |
 | 1.4 | 2026-11-11 | Fase 3 da especificação. S-27: as gravações da fase 3 (linha nova, renomear, apagar coluna, desfazer, a forma da `divergence`) |
 | 1.5 | 2026-11-11 | DEC-45: o projeto passa a se chamar tabulae; o arquivo do diário passa a `tabulae-diario-de-decisoes.md` |
+| 1.6 | 2026-11-11 | Fase 4 da especificação (as visualizações). S-28: o que a fase 4 usa do incisa |
+| 1.7 | 2026-11-11 | DEC-46: "visualização" no lugar de "vista" |
+| 1.8 | 2026-11-11 | DEC-47: há link para uma linha (substitui a DEC-36); sintaxe em aberto (P-11) |
