@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { convertCsv, createCsv, listConflicts, readHistory, resolveConflict } from "../src/core/collection.js";
+import { convertCsv, createCsv, itemChanges, listConflicts, readHistory, resolveConflict } from "../src/core/collection.js";
 import { CsvSession } from "../src/core/csvSession.js";
 import { REAL_INCISA, realIncisaAvailable } from "./helpers.js";
 
@@ -74,6 +74,40 @@ test("as cópias de conflito: listar com o diff, ficar com a cópia, depois nenh
     const after = await listConflicts(call, csv);
     assert.ok(after.kind === "ok" && after.conflicts.length === 0);
     assert.equal((await resolveConflict(call, csv, "keep")).kind, "refused", "sem cópia, not_found");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("os campos que cada item da operação mudou; sem before/after, nada (D-042)", () => {
+  const entry = { id: "op", caller: "tabulae", operation: "update-row", at: "", undoable: false, items: [
+    { ref: "/v/L.csv/Alfa", before: { "@document-title": "Alfa", autor: "X", tags: ["a"] }, after: { "@document-title": "Alfa", autor: "X2", tags: ["a", "b"] } },
+    { ref: "/v/L.csv/Beta" },
+  ] };
+  assert.deepEqual(itemChanges(entry), [
+    { ref: "/v/L.csv/Alfa", field: "autor", before: "X", after: "X2" },
+    { ref: "/v/L.csv/Alfa", field: "tags", before: '["a"]', after: '["a","b"]' },
+  ]);
+});
+
+test("o histórico traz before e after das próprias operações; desfazer uma operação funda volta só as linhas dela (D-042)", { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tabulae-hist-"));
+  try {
+    const call = { executable: REAL_INCISA, env: { ...process.env, XDG_STATE_HOME: join(dir, "state") } };
+    const csv = join(dir, "N.csv");
+    writeFileSync(csv, "@document-title,autor\nAlfa,X\nBeta,Y\n");
+    const s = new CsvSession(csv, call);
+    await s.load();
+    assert.equal((await s.edit("Alfa", "autor", "X2")).kind, "committed");
+    await s.load();
+    assert.equal((await s.edit("Beta", "autor", "Y2")).kind, "committed");
+    const h = await readHistory(call, csv, 10);
+    assert.ok(h.kind === "ok");
+    const first = h.entries[1]!;
+    assert.deepEqual(itemChanges(first).map((c) => [c.field, c.before, c.after]), [["autor", "X", "X2"]]);
+    await s.load();
+    assert.equal((await s.undoOperation(first.id)).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "@document-title,autor\nAlfa,X\nBeta,Y2\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

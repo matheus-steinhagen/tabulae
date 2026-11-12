@@ -37,6 +37,7 @@
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
  *   renameColumn(de, para) pelo collection.field, com expected_fields (D-041);
+ *   undoOperation(id) desfaz uma operação do histórico pelo op.undo (D-042);
  *   edit e deleteRow levam as colunas lidas (expected_fields); o cabeçalho
  *   trocado por fora volta como refused "fields_changed", com as colunas
  *   atuais em message (D-034);
@@ -58,7 +59,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037, D-041.
+ * D-018, D-020, D-033, D-034, D-037, D-041, D-042.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -320,6 +321,24 @@ export class CsvSession {
         this.pushOwn(r, { action: "delete_column", key: "", column, before: null });
       }
       return strip(r);
+    });
+  }
+
+  /**
+   * Desfaz uma operação do histórico pelo operation_id (D-042), também de
+   * outra sessão ou de antes de fechar a grade; o incisa decide se ela ainda
+   * se desfaz (a última do arquivo, ou só as linhas dela, D-366 dele). Sai
+   * da pilha do desfazer desta sessão, se estava nela.
+   */
+  undoOperation(operationId: string): Promise<WriteResult> {
+    return queue.run(this.csvPath, async () => {
+      const r = strip(await this.write("op.undo", { operation_id: operationId }, { key: "", column: "", text: "" }));
+      if (r.kind === "committed") {
+        this.skipNextDiff = true;
+        this.undoStack = this.undoStack.filter((op) => op.operationId !== operationId);
+        this.redoStack = [];
+      }
+      return r;
     });
   }
 

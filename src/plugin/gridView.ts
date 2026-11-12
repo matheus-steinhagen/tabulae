@@ -67,7 +67,9 @@
  *   leitura pedida por um redesenha todos, com as linhas mudadas por fora
  *   em cada um (D-037).
  * - copyMarkdown() copia a visualização como tabela Markdown (D-027);
- *   showHistory() mostra o op.history do arquivo (D-025).
+ *   showHistory() mostra o op.history do arquivo (D-025): nas operações do
+ *   tabulae, os campos que mudaram (antes e depois) e "desfazer"; recusado
+ *   o desfazer, oferece reverter as células, uma edição comum (D-042).
  * - checkConflicts() pergunta ao incisa pelas cópias de conflito do
  *   Syncthing do CSV (ao abrir e quando um CSV da pasta aparece ou some);
  *   havendo, a barra mostra quantas, e o clique ou resolveConflicts() abre a
@@ -81,7 +83,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -92,7 +94,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038, D-040, D-041.
+ * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -145,17 +147,18 @@ import { basename, dirname, join } from "node:path";
 import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
 import { columnChoices } from "../core/merge.js";
-import { cellSource, isList, listOf, parseListText, rowCount, type Table } from "../grid/table.js";
+import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table } from "../grid/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askComparison, askLines, askText, chooseSide, confirm, pick, showTable } from "./modals.js";
+import { askComparison, askLines, askText, chooseSide, confirm, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
 import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
-import { listConflicts, readHistory, resolveConflict, type Conflict } from "../core/collection.js";
+import { CALLER_ID } from "../incisa/envelope.js";
+import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
@@ -177,6 +180,8 @@ const DOUBLE_CLICK_MS = 450;
 const WIDTH_STEP = 40;
 const RESIZE_HANDLE = 6;
 const HISTORY_LIMIT = 50;
+/** Quantos campos mudados cada linha do histórico mostra antes do "e mais N". */
+const HISTORY_DETAIL = 6;
 const LIST_PREVIEW = 3;
 
 export interface GridHost {
@@ -830,20 +835,72 @@ export class GridView extends FileView {
   async showHistory(): Promise<void> {
     if (!this.available("history")) return;
     if (!this.file || !this.session) return;
-    const r = await readHistory(this.host.callBase(), this.session.csvPath, HISTORY_LIMIT);
+    const session = this.session;
+    const r = await readHistory(this.host.callBase(), session.csvPath, HISTORY_LIMIT);
     if (r.kind !== "ok") {
       new Notice(t("history.failed", { reason: errorText(r.code, r.message) }));
       return;
     }
-    const own = this.session.ownOperationIds;
-    const rows = r.entries.map((e) => [
-      e.at.replace("T", " "),
-      e.caller,
-      e.operation,
-      [own.has(e.id) ? t("history.own") : "", e.undoable ? t("history.undoable") : ""].filter((x) => x).join(" · "),
-    ]);
-    showTable(this.app, t("history.title", { file: this.file.basename }), [t("history.when"), t("history.who"), t("history.what"), ""], rows, t("history.empty"));
+    const own = session.ownOperationIds;
+    const rows = r.entries.map((e) => {
+      const changes = itemChanges(e);
+      const detail = changes
+        .slice(0, HISTORY_DETAIL)
+        .map((c) => t("history.change", { key: rowKey(session.csvPath, c.ref).key, field: c.field, before: c.before, after: c.after }))
+        .join("\n");
+      const more = changes.length > HISTORY_DETAIL ? `\n${tn("history.more", changes.length - HISTORY_DETAIL)}` : "";
+      return {
+        cells: [e.at.replace("T", " "), e.caller, e.operation, [own.has(e.id) ? t("history.own") : "", e.undoable ? t("history.undoable") : ""].filter((x) => x).join(" · ")],
+        detail: detail + more,
+        // Só as operações do tabulae se desfazem daqui (a autoria do undo, D-018); o incisa decide se ainda dá.
+        action: e.caller === CALLER_ID ? t("history.undo") : null,
+      };
+    });
+    const header = [t("history.when"), t("history.who"), t("history.what"), "", t("history.changes")];
+    const chosen = await historyTable(this.app, t("history.title", { file: this.file.basename }), header, rows, t("history.empty"));
+    if (chosen === null || session !== this.session) return;
+    await this.undoFromHistory(r.entries[chosen]!);
   }
+
+  /**
+   * Desfaz uma operação do histórico (D-042). Recusado (outra gravação mexeu
+   * nas mesmas linhas), oferece reverter as células que ela mudou, uma a uma,
+   * pela edição comum, mostrando o valor de agora e o que volta (SIN-05).
+   */
+  private async undoFromHistory(entry: HistoryEntry): Promise<void> {
+    const session = this.session;
+    if (!session || !this.writable()) return;
+    const r = await session.undoOperation(entry.id);
+    if (r.kind !== "refused") {
+      await this.afterWrite(r, "");
+      return;
+    }
+    await this.reload();
+    const table = session.table;
+    const cells = itemChanges(entry)
+      .filter((c) => !c.field.startsWith("@"))
+      .map((c) => ({ ...c, key: rowKey(session.csvPath, c.ref).key }))
+      .filter((c) => table && table.keys.includes(c.key));
+    if (cells.length === 0 || !table) {
+      this.showBanner(t("banner.refused_plain", { reason: errorText(r.code, r.message) }));
+      return;
+    }
+    const current = (key: string, field: string) => {
+      const col = table.columns.indexOf(field);
+      return col < 0 ? "" : cellSource(table, table.keys.indexOf(key), col);
+    };
+    const lines = [errorText(r.code, r.message), ...cells.map((c) => t("undo.revert_line", { column: c.field, key: c.key, current: current(c.key, c.field), before: c.before }))];
+    if (!(await confirm(this.app, t("undo.refused_title"), lines, t("undo.revert_action")))) return;
+    for (const c of cells) {
+      const w = await session.edit(c.key, c.field, c.before === "" ? null : (parseListText(c.before) ?? c.before));
+      if (w.kind !== "committed" && w.kind !== "already") {
+        await this.afterWrite(w, c.before);
+        return;
+      }
+    }
+    await this.afterWrite({ kind: "already" }, "");
+  }
+
 
   private shownText(table: Table, row: number, column: DisplayColumn): string {
     if (column.formula >= 0) return this.formulaText(row, column.formula);

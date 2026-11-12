@@ -32,8 +32,10 @@
  *   do CSV novo e mostra a prévia a cada mudança (prévia(cod, nome) devolve
  *   o texto e a contagem, ou o motivo); devolve { encoding, name } ou null
  *   (D-035).
- * - showTable(app, título, cabeçalho, linhas, texto do vazio) mostra uma
- *   tabela só para ler (o histórico, GRA-01).
+ * - historyTable(app, título, cabeçalho, linhas, texto do vazio) mostra o
+ *   histórico: cada linha com as células, o detalhe (o que mudou) e, quando
+ *   há, o botão da ação; devolve o índice da linha cuja ação foi pedida, ou
+ *   null (D-042).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -45,7 +47,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035.
+ * e 4). D-025, D-035, D-042.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -338,19 +340,31 @@ export function askNewCsv(app: App, folder: string): Promise<{ name: string; nam
 }
 
 /** Uma tabela só para ler, num modal (o histórico, GRA-01). */
-export function showTable(app: App, title: string, header: string[], rows: string[][], empty: string): void {
-  const m = new Base<null>(app, () => undefined, null);
-  m.titleEl.setText(title);
-  if (rows.length === 0) m.contentEl.createEl("p", { text: empty });
-  else {
-    const table = m.contentEl.createEl("table", { cls: "tabulae-modal-table" });
-    const head = table.createEl("thead").createEl("tr");
-    for (const h of header) head.createEl("th", { text: h });
-    const body = table.createEl("tbody");
-    for (const row of rows) {
-      const tr = body.createEl("tr");
-      for (const cell of row) tr.createEl("td", { text: cell });
-    }
-  }
-  m.open();
+export interface HistoryRow {
+  cells: string[];
+  detail: string;
+  action: string | null;
 }
+
+export function historyTable(app: App, title: string, header: string[], rows: HistoryRow[], empty: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const m = new Base<number | null>(app, resolve, null);
+    m.titleEl.setText(title);
+    if (rows.length === 0) m.contentEl.createEl("p", { text: empty });
+    else {
+      const table = m.contentEl.createEl("table", { cls: "tabulae-modal-table" });
+      const head = table.createEl("thead").createEl("tr");
+      for (const h of [...header, ""]) head.createEl("th", { text: h });
+      const body = table.createEl("tbody");
+      rows.forEach((row, i) => {
+        const tr = body.createEl("tr");
+        for (const cell of row.cells) tr.createEl("td", { text: cell });
+        tr.createEl("td", { cls: "tabulae-history-detail", text: row.detail });
+        const cell = tr.createEl("td");
+        if (row.action) cell.createEl("button", { text: row.action }).addEventListener("click", () => m.finish(i));
+      });
+    }
+    m.open();
+  });
+}
+

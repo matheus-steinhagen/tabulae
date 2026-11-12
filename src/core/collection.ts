@@ -31,6 +31,9 @@
  * - readHistory(call, csv absoluto, limite) devolve as operações, da mais
  *   nova para a mais antiga: { id, caller, operation, at, undoable }, ou o
  *   erro.
+ * - readHistory traz também os itens tocados (items: ref e, nas operações
+ *   do próprio caller, before e after, G-168 do incisa); itemChanges(entrada)
+ *   lista os campos que cada item mudou (D-042).
  *
  * DEPENDÊNCIAS
  * Pode importar: incisa/transport
@@ -40,10 +43,11 @@
  * tests/collection.test.ts (contra o incisa real)
  *
  * REFERÊNCIAS
- * Especificação, seção 5.2 (itens 1 e 4). D-025, D-035, D-036.
+ * Especificação, seção 5.2 (itens 1 e 4). D-025, D-035, D-036, D-042.
  *
  * NOTAS PARA IA
- * O op.history não traz os valores (S-06): mostra quem, quando e a operação.
+ * O op.history traz os valores só das operações do próprio caller (G-168,
+ * D-367 do incisa); as dos outros vêm só com o ref.
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
@@ -55,12 +59,38 @@ type Call = Omit<CallOptions, "effect" | "requestId">;
 
 export type Failure = { kind: "refused" | "error"; code: string; message: string };
 
+export interface HistoryItem {
+  ref: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+
 export interface HistoryEntry {
   id: string;
   caller: string;
   operation: string;
   at: string;
   undoable: boolean;
+  items: HistoryItem[];
+}
+
+export interface FieldChange {
+  ref: string;
+  field: string;
+  before: string;
+  after: string;
+}
+
+/** Os campos que cada item da operação mudou, com o texto de antes e de depois (D-042); vazio sem before/after. */
+export function itemChanges(entry: HistoryEntry): FieldChange[] {
+  const text = (v: unknown) => (v === undefined || v === null ? "" : Array.isArray(v) ? JSON.stringify(v.map(String)) : String(v));
+  return entry.items.flatMap((item) => {
+    if (!item.before && !item.after) return [];
+    const before = item.before ?? {};
+    const after = item.after ?? {};
+    const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+    return fields.filter((f) => text(before[f]) !== text(after[f])).map((field) => ({ ref: item.ref, field, before: text(before[field]), after: text(after[field]) }));
+  });
 }
 
 export async function createCsv(call: Call, folder: string, name: string): Promise<{ kind: "created"; path: string } | Failure> {
@@ -128,6 +158,17 @@ export async function readHistory(call: Call, csvPath: string, limit: number): P
   const ops = (r.response.data?.operations ?? []) as Record<string, unknown>[];
   return {
     kind: "ok",
-    entries: ops.map((o) => ({ id: String(o.operation_id ?? ""), caller: String(o.caller ?? ""), operation: String(o.operation ?? ""), at: String(o.at ?? ""), undoable: o.undoable === true })),
+    entries: ops.map((o) => ({
+      id: String(o.operation_id ?? ""),
+      caller: String(o.caller ?? ""),
+      operation: String(o.operation ?? ""),
+      at: String(o.at ?? ""),
+      undoable: o.undoable === true,
+      items: (Array.isArray(o.items) ? (o.items as Record<string, unknown>[]) : []).map((i) => ({
+        ref: String(i.ref ?? ""),
+        ...(typeof i.before === "object" && i.before !== null ? { before: i.before as Record<string, unknown> } : {}),
+        ...(typeof i.after === "object" && i.after !== null ? { after: i.after as Record<string, unknown> } : {}),
+      })),
+    })),
   };
 }
