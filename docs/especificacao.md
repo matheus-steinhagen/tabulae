@@ -328,6 +328,7 @@ Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com
 | 3 | **A sintaxe do LibreOffice na língua do locale:** `=SOMA([valor])`, `=[@preço]*[@qtd]`, `=SE([@nota]>7,5;"sim";"não")`; guardada na forma canônica (`SUM`, `IF`, ponto decimal) no `data.json` | FOR-03, FOR-05, FOR-06; D-028 |
 | 4 | **Só referências estruturadas:** `[@coluna]` (a célula da mesma linha), `[coluna]` (a coluna inteira), `[@[nome com espaço]]`. A que não existe mostra `#REF!`; o ciclo, `Err:522`; uma função fora do subconjunto é recusada na hora, com o nome dela | FOR-01, FOR-05, DEC-26; D-028 |
 | 5 | **O motor**, HyperFormula 3.5.0, num módulo só, e **a bateria contra o LibreOffice** (seção 6.4) | ARQ-09, GRA-09, VAL-06; D-029 |
+| 6 | **O valor completo** de uma célula de fórmula ("Valor completo da fórmula", comando e menu): o número sem o arredondamento da tela | VAL-06; D-043 |
 
 ### 6.3 O subconjunto de funções
 
