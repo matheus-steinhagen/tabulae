@@ -69,11 +69,13 @@
  *   (D-036).
  * - A leitura recusada com unsupported_document aponta, na faixa, o comando
  *   de conversão para UTF-8 (D-035).
- * - O cabeçalho trocado por fora (fields_changed) relê a tabela e mostra a
- *   faixa com o que foi digitado (D-034).
+ * - O cabeçalho trocado por fora (fields_changed) relê a tabela; na edição
+ *   de uma célula, abre a escolha (D-038): gravar o valor numa coluna de
+ *   agora (a renomeada primeiro), numa coluna nova com o nome antigo, ou
+ *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -84,7 +86,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037.
+ * D-034, D-035, D-036, D-037, D-038.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -136,6 +138,7 @@ import { FileSystemAdapter, FileView, Menu, Notice, type TFile, type ViewStateRe
 import { basename, dirname, join } from "node:path";
 import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
+import { columnChoices } from "../core/merge.js";
 import { cellSource, isList, listOf, parseListText, rowCount, type Table } from "../grid/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
@@ -464,6 +467,7 @@ export class GridView extends FileView {
     const table = session?.table;
     if (!session || !table || !this.writable()) return null;
     const known = table.columns.includes(column);
+    const readColumns = [...table.columns];
     if (row < 0) {
       if (value === null || valueText(value) === "") return null;
       const r = await session.addRow(null, { [column]: valueText(value) });
@@ -481,6 +485,7 @@ export class GridView extends FileView {
     const result = await session.edit(key, column, value);
     if (result.kind !== "unknown") this.inflight.delete(id);
     if (result.kind === "choose") await this.resolveChoice(result.choice.column, result.choice.theirs, result.choice.mine, () => session.writeChosen(result.choice));
+    else if (result.kind === "refused" && result.code === "fields_changed") await this.pointToColumn(key, column, value, readColumns);
     else await this.afterWrite(result, valueText(value), !known);
     return result;
   }
@@ -1053,6 +1058,38 @@ export class GridView extends FileView {
       this.showBanner(t("banner.unknown_outcome"));
     }
     this.schedulePaint();
+  }
+
+  /**
+   * O cabeçalho mudou por fora e a gravação foi recusada (D-034): relê e
+   * oferece gravar o valor numa coluna de agora, numa coluna nova com o nome
+   * antigo, ou deixá-lo na faixa, como a escolha das cópias de conflito (D-038).
+   */
+  private async pointToColumn(key: string, column: string, value: CellValue, before: string[]): Promise<void> {
+    const typed = valueText(value);
+    await this.reload();
+    const session = this.session;
+    const table = session?.table;
+    const row = table ? table.keys.indexOf(key) : -1;
+    if (!session || !table || row < 0) {
+      this.showBanner(t("banner.refused", { reason: errorText("row_gone", key), typed }));
+      return;
+    }
+    const columns = columnChoices(before, table.columns, column);
+    const current = (c: string) => cellSource(table, row, table.columns.indexOf(c));
+    const choice = await chooseSide(this.app, t("fields_changed.title", { column }), [
+      ...columns.map((c) => ({ label: t("fields_changed.into", { column: c }), value: t("fields_changed.values", { now: current(c), typed }) })),
+      ...(table.columns.includes(column) ? [] : [{ label: t("fields_changed.recreate", { column }), value: typed }]),
+    ]);
+    if (choice === null || session !== this.session) {
+      this.showBanner(t("fields_changed.kept", { column, typed }));
+      return;
+    }
+    const target = choice < columns.length ? columns[choice]! : column;
+    const r = await session.edit(key, target, value);
+    if (r.kind === "choose") await this.resolveChoice(r.choice.column, r.choice.theirs, r.choice.mine, () => session.writeChosen(r.choice));
+    else await this.afterWrite(r, typed);
+    this.gridEl.focus();
   }
 
   /** A escolha da mesclagem (SIN-02): o valor da pessoa ou o do arquivo. */

@@ -19,6 +19,10 @@
  *   { kind: "choose", theirs, mine } — a mesma coluna mudou para outro valor;
  *   { kind: "no_merge", reason } — a linha não é mais a mesma ("row_moved").
  * - theirs undefined quer dizer ausente no arquivo, igual a vazio (VAL-05).
+ * - columnChoices(antes, agora, coluna) ordena as colunas de agora para
+ *   gravar o valor recusado pelo cabeçalho trocado (D-038): primeiro a nova
+ *   na mesma posição da coluna pedida (a provável renomeada), depois as
+ *   outras novas, depois as demais, na ordem do arquivo.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -28,7 +32,7 @@
  * tests/merge.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 3.5. D-020.
+ * Especificação, seção 3.5. D-020, D-038.
  *
  * NOTAS PARA IA
  * A gravação da fase 3 toca uma célula só; os "campos tocados" da SIN-02 são
@@ -60,4 +64,12 @@ export function mergeCell(input: MergeInput): MergeResult {
   if (theirs === input.mine) return { kind: "already" };
   if (theirs === input.base) return { kind: "retry" };
   return { kind: "choose", theirs, mine: input.mine };
+}
+
+/** As colunas de agora, na ordem em que a escolha as oferece (D-038). */
+export function columnChoices(before: readonly string[], now: readonly string[], column: string): string[] {
+  const fresh = now.filter((c) => !before.includes(c));
+  const same = now[before.indexOf(column)];
+  const first = same !== undefined && fresh.includes(same) ? [same] : [];
+  return [...first, ...fresh.filter((c) => !first.includes(c)), ...now.filter((c) => before.includes(c))];
 }

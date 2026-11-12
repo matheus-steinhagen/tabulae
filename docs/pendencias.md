@@ -1,7 +1,7 @@
 # tabulae — Livro de pendências
 
 > **Criado em:** 2026-11-11 · **Autor e decisor:** Stein
-> **Feitas em 2026-11-12 e retiradas:** P-25 (o vazio esvazia pelo `unset`), P-16 (capacidades por função, D-032), P-15 (medição do motor, S-30), P-17 (abrir com um `record.query` só, D-033), P-22 (as colunas lidas na gravação, D-034), P-24 (converter para UTF-8, D-035), P-23 (as cópias de conflito do Syncthing, D-036; a mescla linha a linha espera o incisa), P-08 (os painéis do mesmo CSV dividem a sessão, D-037).
+> **Feitas em 2026-11-12 e retiradas:** P-25 (o vazio esvazia pelo `unset`), P-16 (capacidades por função, D-032), P-15 (medição do motor, S-30), P-17 (abrir com um `record.query` só, D-033), P-22 (as colunas lidas na gravação, D-034), P-24 (converter para UTF-8, D-035), P-23 (as cópias de conflito do Syncthing, D-036; a mescla linha a linha espera o incisa), P-08 (os painéis do mesmo CSV dividem a sessão, D-037), P-26 (a escolha da coluna quando o cabeçalho mudou, DEC-50, D-038).
 > **Ordem (Stein, 2026-11-12):** por prioridade e, dentro de cada prioridade, do mais simples ao mais complexo. Os IDs não mudam (são citados no código e nos documentos).
 > **O que entra aqui:** as pendências do tabulae, inclusive as que o Stein deixou para versões posteriores. As de outra aplicação vão para o livro geral (`~/dev/pendencias-gerais.md`). As decisões estão no diário (`docs/tabulae-diario-de-decisoes.md`).
 
@@ -9,7 +9,6 @@
 
 | ID | O quê | Nasceu em |
 |---|---|---|
-| P-26 | **A edição recusada pelo cabeçalho trocado não se perde (ideia do Stein, 2026-11-12).** Hoje, a recusa `fields_changed` (D-034) relê a tabela e deixa o que foi digitado só na faixa. A ideia: funcionar como as cópias de conflito do Syncthing (`--conflicts`, `--conflict=take`): a recusa oferece a escolha, por exemplo gravar o valor digitado numa das colunas de agora (a renomeada, "apontar para outra coluna", R-03 e GRD-11) ou descartar, vendo o que muda. Assim a edição de um lado não some ao recarregar, e a recusa vira informação. | Stein, 2026-11-12 |
 | P-07 | **Pedir ao incisa só as colunas da visualização (GRD-14, PC-16).** A fase 4 lê todas as colunas e esconde na tela; o `fields` do `record.query` já existe. Fica para quando a medição de um CSV largo mostrar o ganho (cuidado: a releitura e a mesclagem precisam das colunas que a visualização não mostra, e o `expected_fields` da D-034 precisa do cabeçalho inteiro, que o `data.fields` do `record.query` dá mesmo com `fields`). | Juiz, fase 4, 2026-11-11 |
 | P-21 | **A releitura barata (G-163 (3) e G-162 do incisa, 1.114.0).** O `collection.state` dá `hash`, `fields_hash` e a última linha `{line, hash}`; o `record.query` com `after: {line, hash}` traz só as linhas depois dela (ou `divergence`, se ela mudou). Serve à atualização ao vivo de um CSV que só cresce (Alfred, scripts) e à leitura compartilhada (P-08). Medir no Celeron antes (PF-07). **Bloqueada em 2026-11-12:** o `after` não vê uma linha editada antes da última conhecida (G-179 do livro geral); a releitura barata espera o incisa. | incisa, 2026-11-12 (trazida do livro geral) |
 

@@ -106,7 +106,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 | 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
 | 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
 | 5 | O teclado da grade (navegar, editar, confirmar, cancelar) e a grade ARIA | GRD-01, GRD-12 |
-| 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação"; com as colunas lidas (`expected_fields`), o cabeçalho trocado por fora recusa a gravação e a tabela é relida (D-034) | R-03, ARQ-01, ARQ-11 |
+| 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação"; com as colunas lidas (`expected_fields`), o cabeçalho trocado por fora recusa a gravação e a tabela é relida (D-034); a janela oferece gravar o valor numa coluna de agora (a renomeada primeiro) ou numa coluna nova com o nome antigo, e Esc o deixa na faixa (D-038) | R-03, ARQ-01, ARQ-11 |
 | 7 | A atualização ao vivo, o destaque das linhas mudadas por fora e o contador na barra de status | ARQ-04, GRA-08, DEC-21, DEC-44 |
 | 8 | Os textos da tela num arquivo de locale | CLAUDE.md, regra 7; D-011 |
 | 9 | A medição no Obsidian e a vault de teste | PF-07, ARQ-14; D-014, D-015 |

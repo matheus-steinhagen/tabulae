@@ -269,6 +269,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-47 | **Há link para uma linha:** o link abre o CSV, vai até a linha pelo `@document-title` e a destaca por um instante, para a pessoa achá-la logo. Substitui a DEC-36. A sintaxe (o que vem depois do `#`, e como fica o link de uma visualização) está em aberto (P-11). Decisão do Stein, 2026-11-11 |
 | DEC-48 | **Por enquanto, `[[Livros.csv#Nome]]` segue abrindo a visualização "Nome"**; a sintaxe do link fica para depois, e o `#` seguirá para o link da linha (DEC-47, P-11). Decisão do Stein, 2026-11-11 |
 | DEC-49 | **O tabulae vai se tornar independente do incisa, no desktop e no celular, mas não agora.** Primeiro, o tabulae roda liso sobre o incisa, e essa parceria serve também para melhorar o próprio incisa; depois, o estritamente necessário é reimplementado no tabulae (a leitura e a gravação do CSV), para ele não depender do incisa. **O tabulae não fará parte do ecossistema do Alfred:** faz parte do ecossistema do Obsidian, e os dois ecossistemas trabalham juntos. Até a independência, valem a R-02 e a DEC-18 (toda leitura e gravação pelo incisa). Origem: a G-162 descartada no incisa (o processo residente). Decisão do Stein, 2026-11-12 (P-01) |
+| DEC-50 | **A edição recusada porque o cabeçalho mudou por fora não se perde: abre uma janela de escolha, como as cópias de conflito do Syncthing** (`--conflicts`, `--conflict=take`). A pessoa grava o valor digitado numa das colunas de agora (a renomeada primeiro, "apontar para outra coluna", R-03 e GRD-11), ou numa coluna nova com o nome antigo, ou o deixa na faixa. A janela foi preferida a um botão na faixa. Implementada na D-038. Decisão do Stein, 2026-11-12 (P-26) |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -709,3 +710,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.8 | 2026-11-11 | DEC-47: há link para uma linha (substitui a DEC-36); sintaxe em aberto (P-11) |
 | 1.9 | 2026-11-11 | Fase 4 aceita; DEC-48 (o `#` segue na visualização por enquanto); fases 5, 6 e 7 da especificação (itens pequenos, fórmulas, bloco embutido); S-29 |
 | 1.10 | 2026-11-12 | DEC-49: a independência do incisa, depois; o tabulae no ecossistema do Obsidian, não no do Alfred |
+| 1.11 | 2026-11-12 | DEC-50: a escolha da coluna quando o cabeçalho mudou por fora |
