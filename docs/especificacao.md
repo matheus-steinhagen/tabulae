@@ -299,10 +299,11 @@ Fechar o que falta no uso do dia a dia com pouco código: criar um CSV pelo Obsi
 | 4 | **Histórico do arquivo** (comando): as 50 operações mais novas do `op.history`, com quando, quem (`caller`), a operação, as desta sessão marcadas e as que se podem desfazer | GRA-01; D-025 |
 | 5 | **Converter o CSV para UTF-8…** (comando, com o CSV aberto): a codificação numa lista e o nome do CSV novo, com a prévia das primeiras linhas; o incisa grava o novo ao lado (`collection.convert`), o original fica, e o novo abre. A leitura recusada (`unsupported_document`) aponta o comando na faixa | R-04; D-035 |
 | 6 | **As cópias de conflito do Syncthing** do CSV aberto: a barra mostra quantas (`conflict.list`); o clique, ou "Resolver as cópias de conflito do CSV…", oferece ficar com este arquivo (apaga as cópias) ou com uma cópia, mostrando o que ela muda (`conflict.resolve`) | SIN-04; D-036 |
+| 7 | **A prévia pelo teclado** (comando "Mostrar a prévia do CSV do link sob o cursor"): a mesma prévia do item 3, numa janela, para o link de `.csv` sob o cursor | GRA-13; D-039 |
 
 ### 5.3 O que não entra
 
-O comando de teclado para a prévia (GRA-13 pede; o `hover-link` vem do mouse; P-13); os valores de antes e depois no histórico e "reverter" a partir dele (G-168, S-06); o locale de exibição dos números (VAL-02).
+Os valores de antes e depois no histórico e "reverter" a partir dele (G-168, S-06); o locale de exibição dos números (VAL-02).
 
 ### 5.4 Aceite da fase 5
 

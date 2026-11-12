@@ -1,7 +1,7 @@
 # tabulae — Livro de pendências
 
 > **Criado em:** 2026-11-11 · **Autor e decisor:** Stein
-> **Feitas em 2026-11-12 e retiradas:** P-25 (o vazio esvazia pelo `unset`), P-16 (capacidades por função, D-032), P-15 (medição do motor, S-30), P-17 (abrir com um `record.query` só, D-033), P-22 (as colunas lidas na gravação, D-034), P-24 (converter para UTF-8, D-035), P-23 (as cópias de conflito do Syncthing, D-036; a mescla linha a linha espera o incisa), P-08 (os painéis do mesmo CSV dividem a sessão, D-037), P-26 (a escolha da coluna quando o cabeçalho mudou, DEC-50, D-038).
+> **Feitas em 2026-11-12 e retiradas:** P-25 (o vazio esvazia pelo `unset`), P-16 (capacidades por função, D-032), P-15 (medição do motor, S-30), P-17 (abrir com um `record.query` só, D-033), P-22 (as colunas lidas na gravação, D-034), P-24 (converter para UTF-8, D-035), P-23 (as cópias de conflito do Syncthing, D-036; a mescla linha a linha espera o incisa), P-08 (os painéis do mesmo CSV dividem a sessão, D-037), P-26 (a escolha da coluna quando o cabeçalho mudou, DEC-50, D-038), P-13 (a prévia pelo teclado, D-039).
 > **Ordem (Stein, 2026-11-12):** por prioridade e, dentro de cada prioridade, do mais simples ao mais complexo. Os IDs não mudam (são citados no código e nos documentos).
 > **O que entra aqui:** as pendências do tabulae, inclusive as que o Stein deixou para versões posteriores. As de outra aplicação vão para o livro geral (`~/dev/pendencias-gerais.md`). As decisões estão no diário (`docs/tabulae-diario-de-decisoes.md`).
 
@@ -16,7 +16,6 @@
 
 | ID | O quê | Nasceu em |
 |---|---|---|
-| P-13 | **A prévia pelo teclado (GRA-13).** A fase 5 mostra a prévia no `hover-link`, que vem do mouse; falta um comando que mostre a prévia do link sob o cursor. | Juiz, fase 5, 2026-11-11 |
 | P-10 | **A migração dos exemplos do `data.json` entre versões (VIS-06, ARQ-14).** Os exemplos da versão 1 estão em `docs/exemplos/` e são conferidos pelos testes; a migração e o "restaurar da cópia anterior" entram com a versão 2 do esquema. | Juiz, fase 4, 2026-11-11 |
 | P-09 | **"Apontar para outra coluna" no aviso de coluna sumida (GRD-11).** A fase 4 avisa que a coluna saiu e se a visualização a cita; trocar a citação por outra coluna fica para depois. | Juiz, fase 4, 2026-11-11 |
 | P-11 | **A sintaxe do link para uma linha e para uma visualização (DEC-47).** Opções levadas ao Stein: A, `[[Livros.csv#@Duna]]` para a linha e `[[Livros.csv#Lendo]]` para a visualização (o `#` como no Bases, que usa `![[Arquivo.base#Visualização]]` no embed); B, `[[Livros.csv#Duna]]` para a linha e `[[Livros.csv#view:Lendo]]` para a visualização; C, `#Duna` para a linha e sem link de visualização. Falta conferir se o link comum `[[Arquivo.base#Visualização]]`, sem `!`, abre a visualização (a documentação do Bases só fala do embed). Pontos fracos de qualquer opção: renomear a linha quebra o link até o incisa corrigir links de linha; só vale em CSV com nome; nomes com `#`, `|`, `[` ou `]` não cabem no link; a linha escondida pelo filtro abre na visualização padrão. Hoje o código trata `#Nome` como visualização. **Indicação do Stein (2026-11-11, DEC-48):** por enquanto fica assim; o `#` seguirá para o link da linha. | Stein, 2026-11-11 |

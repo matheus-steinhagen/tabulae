@@ -57,7 +57,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -85,7 +85,7 @@ import { GridView, VIEW_TYPE, type GridHost } from "./gridView.js";
 import { SettingsTab, incisaEnv, incisaPath } from "./settings.js";
 import { errorText, t, tn } from "./locale.js";
 import { askConvert, askNewCsv, askText } from "./modals.js";
-import { blockUnderCursor, refreshEmbeds, registerEmbeds } from "./embed.js";
+import { blockUnderCursor, previewUnderCursor, refreshEmbeds, registerEmbeds, type EmbedHost } from "./embed.js";
 import { ReadCache } from "../core/readCache.js";
 import { convertCsv, createCsv } from "../core/collection.js";
 import { parseBlock } from "../view/embed.js";
@@ -144,11 +144,19 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         if (file instanceof TFile && file.extension === "csv" && this.store && renameCsv(this.store.config, oldPath, file.path)) this.store.changed();
       }),
     );
-    registerEmbeds(this, {
+    const embedHost: EmbedHost = {
       readCache: () => this.cache!,
       config: () => this.store!.config,
       absolutePath: (file) => this.absolutePath(file),
       openCsv: (file, view) => this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false),
+    };
+    registerEmbeds(this, embedHost);
+    this.addCommand({
+      id: "preview-link",
+      name: t("command.preview_link"),
+      editorCallback: (editor, ctx) => {
+        if (!ctx.file || !previewUnderCursor(this.app, embedHost, editor, ctx.file)) new Notice(t("hover.no_link"));
+      },
     });
     this.addCommand({
       id: "new-csv",

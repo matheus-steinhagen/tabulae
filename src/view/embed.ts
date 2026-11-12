@@ -29,6 +29,10 @@
  *   condições), com this.x trocado pelo texto da propriedade da nota (uma
  *   lista vira o primeiro item; ausente vira vazio), ou o erro
  *   embed.bad_filter quando a condição é uma que o incisa recusaria.
+ * - linkAt(links, linha, coluna) devolve o link do cache da nota (os links
+ *   e os embeds que o Obsidian já achou, com a posição) que contém o
+ *   cursor, separado em caminho e subcaminho (o que vem depois do #), ou
+ *   null (a prévia pelo teclado, GRA-13, D-039).
  *
  * DEPENDÊNCIAS
  * Pode importar: view/match
@@ -38,7 +42,7 @@
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. D-031.
+ * Especificação, seção 7. D-031, D-039.
  *
  * NOTAS PARA IA
  * Os operadores são os do filtro das visualizações (o where do incisa);
@@ -148,4 +152,23 @@ export function blockFilter(block: Block, property: (name: string) => unknown): 
     all.push(comparison);
   }
   return { kind: "ok", filter: all.length === 0 ? null : all.length === 1 ? all[0]! : { all } };
+}
+
+/** Um link como o cache de metadados do Obsidian o dá: o alvo e a posição na nota. */
+export interface CachedLink {
+  link: string;
+  position: { start: { line: number; col: number }; end: { line: number; col: number } };
+}
+
+/** O link sob o cursor, separado em caminho e subcaminho; null se o cursor não está num link (D-039). */
+export function linkAt(links: readonly CachedLink[], line: number, col: number): { path: string; subpath: string } | null {
+  const hit = links.find((l) => {
+    const { start, end } = l.position;
+    const after = line > start.line || (line === start.line && col >= start.col);
+    const before = line < end.line || (line === end.line && col <= end.col);
+    return after && before;
+  });
+  if (!hit) return null;
+  const hash = hit.link.indexOf("#");
+  return hash < 0 ? { path: hit.link, subpath: "" } : { path: hit.link.slice(0, hash), subpath: hit.link.slice(hash + 1) };
 }

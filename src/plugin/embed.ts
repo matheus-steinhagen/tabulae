@@ -27,6 +27,10 @@
  *   do bloco.
  * - A prévia mostra as primeiras PREVIEW_ROWS linhas da visualização
  *   padrão (ou da citada no subcaminho do link).
+ * - previewUnderCursor(app, host, editor, nota) mostra numa janela a mesma
+ *   prévia do link .csv sob o cursor (a prévia pelo teclado, GRA-13,
+ *   D-039); devolve false se o cursor não está num link de .csv. O link vem
+ *   do cache de links do Obsidian, nunca de regra própria de sintaxe.
  * - blockUnderCursor(editor) devolve o texto do bloco tabulae que contém o
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
@@ -39,7 +43,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (item 3) e 7. D-026, D-031.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -55,11 +59,11 @@
  *   Status: ativa.
  */
 
-import { MarkdownRenderChild, HoverPopover, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
+import { MarkdownRenderChild, HoverPopover, Modal, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { ReadCache } from "../core/readCache.js";
 import type { Table } from "../grid/table.js";
 import { emptyView, type PluginConfig, type ViewConfig } from "../view/config.js";
-import { blockFilter, parseBlock, type Block } from "../view/embed.js";
+import { blockFilter, linkAt, parseBlock, type Block } from "../view/embed.js";
 import type { Filter } from "../view/match.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
@@ -211,6 +215,34 @@ class EmbedChild extends MarkdownRenderChild {
   }
 }
 
+/** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */
+function drawPreview(el: HTMLElement, host: EmbedHost, file: TFile, viewName: string): void {
+  const abs = host.absolutePath(file);
+  el.createDiv({ cls: "tabulae-hover-title", text: file.basename });
+  const body = el.createDiv();
+  if (!abs) return;
+  const csv = host.config().csvs[file.path];
+  const view = csv?.views[viewName] ?? csv?.views[""] ?? emptyView();
+  const formulas = csv?.formulas ?? [];
+  void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null)]).then(
+    ([table, engine]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null),
+    (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
+  );
+}
+
+/** A prévia pelo teclado (D-039): o link .csv sob o cursor, numa janela. */
+export function previewUnderCursor(app: App, host: EmbedHost, editor: Editor, note: TFile): boolean {
+  const cache = app.metadataCache.getFileCache(note);
+  const cursor = editor.getCursor();
+  const link = linkAt([...(cache?.links ?? []), ...(cache?.embeds ?? [])], cursor.line, cursor.ch);
+  const file = link ? app.metadataCache.getFirstLinkpathDest(link.path, note.path) : null;
+  if (!link || !(file instanceof TFile) || file.extension !== "csv") return false;
+  const modal = new Modal(app);
+  drawPreview(modal.contentEl.createDiv({ cls: "tabulae-hover" }), host, file, link.subpath);
+  modal.open();
+  return true;
+}
+
 /** O texto do bloco tabulae que contém o cursor, ou null. */
 export function blockUnderCursor(editor: Editor): string | null {
   const at = editor.getCursor().line;
@@ -246,20 +278,9 @@ export function registerEmbeds(plugin: Plugin, host: EmbedHost): void {
       const path = hash < 0 ? info.linktext : info.linktext.slice(0, hash);
       const viewName = hash < 0 ? "" : info.linktext.slice(hash + 1);
       const file = app.metadataCache.getFirstLinkpathDest(path, info.sourcePath ?? "");
-      if (!(file instanceof TFile) || file.extension !== "csv") return;
-      const abs = host.absolutePath(file);
-      if (!abs) return;
+      if (!(file instanceof TFile) || file.extension !== "csv" || !host.absolutePath(file)) return;
       const popover = new HoverPopover(info.hoverParent, info.targetEl ?? null);
-      const el = popover.hoverEl.createDiv({ cls: "tabulae-hover" });
-      el.createDiv({ cls: "tabulae-hover-title", text: file.basename });
-      const body = el.createDiv();
-      const csv = host.config().csvs[file.path];
-      const view = csv?.views[viewName] ?? csv?.views[""] ?? emptyView();
-      const formulas = csv?.formulas ?? [];
-      void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null)]).then(
-        ([table, engine]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null),
-        (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
-      );
+      drawPreview(popover.hoverEl.createDiv({ cls: "tabulae-hover" }), host, file, viewName);
     }),
   );
 }

@@ -1,7 +1,7 @@
 // O texto do bloco ```tabulae (especificação 7; EMB-01; D-031).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockFilter, parseBlock, DEFAULT_LIMIT } from "../src/view/embed.js";
+import { blockFilter, linkAt, parseBlock, DEFAULT_LIMIT } from "../src/view/embed.js";
 
 test("lê as linhas e troca this.<propriedade>", () => {
   const r = parseBlock(`source: [[Pasta/Livros]]\nview: Emprestados\n# comentário\nfilter: autor == this.autor\nfilter: ano >= 1960\nfilter: !nota exists\nfilter: titulo contains "a b"\ncolumns: autor, ano\nlimit: 5`);
@@ -31,3 +31,17 @@ test("erros: sem source, linha estranha, filtro que o incisa recusa", () => {
   assert.equal(blockFilter(r.block, () => "Ana").kind, "error");
   assert.deepEqual(blockFilter(r.block, () => "3"), { kind: "ok", filter: { field: "autor", op: "gt", value: "3" } });
 });
+
+test("o link sob o cursor, com o subcaminho (D-039)", () => {
+  const at = (line: number, a: number, b: number) => ({ start: { line, col: a }, end: { line, col: b } });
+  const links = [
+    { link: "Notas/Ideia", position: at(0, 0, 15) },
+    { link: "Livros.csv#Lendo", position: at(2, 4, 26) },
+  ];
+  assert.deepEqual(linkAt(links, 2, 10), { path: "Livros.csv", subpath: "Lendo" });
+  assert.deepEqual(linkAt(links, 2, 26), { path: "Livros.csv", subpath: "Lendo" }, "o cursor logo depois do ]] ainda vale");
+  assert.deepEqual(linkAt(links, 0, 3), { path: "Notas/Ideia", subpath: "" });
+  assert.equal(linkAt(links, 2, 2), null);
+  assert.equal(linkAt(links, 1, 5), null);
+});
+
