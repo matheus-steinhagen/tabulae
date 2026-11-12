@@ -64,6 +64,7 @@ export const FEATURE_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   "op.redo": ["redo"],
   "op.history": ["history"],
   "collection.convert": ["convert-csv"],
+  "collection.field": ["rename-column"],
   "conflict.list": ["conflicts"],
   "conflict.resolve": ["conflicts"],
 };

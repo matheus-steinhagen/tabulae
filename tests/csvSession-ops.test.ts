@@ -136,3 +136,19 @@ test("cabeçalho trocado por fora: a edição e o apagar são recusados, sem rec
   });
 });
 
+test("renomear a coluna pelo collection.field; desfazer traz a operação; o nome de outra coluna é recusado (D-041)", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    const r = await s.renameColumn("autor", "escritor");
+    assert.equal(r.kind, "committed", JSON.stringify(r));
+    assert.equal(readFileSync(csv, "utf8"), '@document-title,escritor,tags\nAlfa,Um,"[""x""]"\nBeta,Dois,\n');
+    await s.load();
+    assert.equal((await s.renameColumn("escritor", "tags")).kind, "refused");
+    const u = await s.undo();
+    assert.ok(u.kind === "committed" && u.op?.action === "rename_column" && u.op.key === "autor" && u.op.column === "escritor", JSON.stringify(u));
+    assert.equal(readFileSync(csv, "utf8"), NAMED);
+    const again = await s.redo();
+    assert.ok(again.kind === "committed" && again.op?.action === "rename_column");
+    assert.match(readFileSync(csv, "utf8"), /^@document-title,escritor,tags/);
+  });
+});
+

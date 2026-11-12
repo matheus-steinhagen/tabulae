@@ -60,6 +60,9 @@
  * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
  *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
  * - Uma ação cuja capacidade o incisa não anuncia (P-16) avisa e não faz.
+ * - renameColumn() renomeia a coluna ativa: a do arquivo pelo incisa, as de
+ *   fórmula e de intenção só na configuração; a configuração segue o nome
+ *   novo antes da releitura, também no desfazer e no refazer (D-041).
  * - Os painéis do mesmo CSV dividem a sessão (host.acquireSession): uma
  *   leitura pedida por um redesenha todos, com as linhas mudadas por fora
  *   em cada um (D-037).
@@ -89,7 +92,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038, D-040.
+ * D-034, D-035, D-036, D-037, D-038, D-040, D-041.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -549,6 +552,38 @@ export class GridView extends FileView {
     if (r.kind === "committed") this.focusKey(name);
   }
 
+  /**
+   * Renomeia a coluna ativa (D-041): a do arquivo pelo incisa
+   * (collection.field); a de fórmula e a de intenção só na configuração. A
+   * configuração do CSV acompanha o nome novo antes da releitura.
+   */
+  async renameColumn(): Promise<void> {
+    const table = this.table();
+    const column = this.activeColumn();
+    if (!this.session || !table || !column || !this.writable()) return;
+    const name = (await askText(this.app, t("column.rename_title", { column: column.name }), column.name))?.trim();
+    if (!name || name === column.name) return;
+    const taken = [...table.columns, ...(this.csv()?.intents ?? []), ...this.formulas().map((f) => f.name)];
+    if (taken.includes(name)) {
+      this.showBanner(t("column.rename_taken", { column: name }));
+      return;
+    }
+    if (column.file < 0) {
+      this.editCsv((csv) => void renameColumnInCsv(csv, column.name, name));
+      return;
+    }
+    if (!this.available("rename-column")) return;
+    const r = await this.session.renameColumn(column.name, name);
+    if (r.kind === "committed") this.followRename(column.name, name);
+    await this.afterWrite(r, name);
+  }
+
+  /** A configuração e a lembrança das colunas deste painel seguem a coluna renomeada pelo tabulae (D-041). */
+  private followRename(from: string, to: string): void {
+    this.editCsv((csv) => void renameColumnInCsv(csv, from, to));
+    this.prevColumns = this.prevColumns?.map((c) => (c === from ? to : c)) ?? null;
+  }
+
   async deleteColumn(): Promise<void> {
     const table = this.table();
     const column = this.activeColumn();
@@ -599,13 +634,16 @@ export class GridView extends FileView {
       await this.offerRevert(r.op, r.code, r.message);
       return;
     }
+    if (r.kind === "committed" && r.op?.action === "rename_column") this.followRename(r.op.column, r.op.key);
     await this.afterWrite(r, "");
   }
 
   async redo(): Promise<void> {
     if (!this.available("redo")) return;
     if (!this.session || !this.writable()) return;
-    await this.afterWrite(await this.session.redo(), "");
+    const r = await this.session.redo();
+    if (r.kind === "committed" && r.op?.action === "rename_column") this.followRename(r.op.key, r.op.column);
+    await this.afterWrite(r, "");
   }
 
   // ----- a visualização (especificação 4.2) -----
@@ -1544,6 +1582,7 @@ export class GridView extends FileView {
       ],
       [
         ["command.delete_row", "trash-2", () => this.deleteRow()],
+        ["command.rename_column", "pencil", () => this.renameColumn()],
         ["command.delete_column", "trash-2", () => this.deleteColumn()],
       ],
       [
@@ -1582,6 +1621,7 @@ export class GridView extends FileView {
         ["command.new_formula_column", "sigma", () => this.newFormulaColumn()],
         ...(this.activeColumn()?.formula ?? -1) >= 0 ? [["command.edit_formula", "function-square", () => this.editFormula()] as [string, string, () => unknown]] : [],
         ["command.edit_footer", "panel-bottom", () => this.editFooter()],
+        ["command.rename_column", "pencil", () => this.renameColumn()],
         ["command.delete_column", "trash-2", () => this.deleteColumn()],
       ],
     ]);

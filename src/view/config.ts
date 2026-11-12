@@ -31,7 +31,7 @@
  * - renameColumnInCsv(csv, de, para) troca a coluna de pela para em toda a
  *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
  *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
- *   rodapé), nas fórmulas das colunas de fórmula e nas intenções; devolve
+ *   rodapé), nas colunas de fórmula (o nome e a fórmula) e nas intenções; devolve
  *   se algo mudou (D-040).
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
@@ -349,7 +349,7 @@ export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boo
     if (view.filter) view.filter = renameFilter(view.filter);
     if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [name(c), renameReference(f, from, to)]));
   }
-  if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ ...f, formula: renameReference(f.formula, from, to) }));
+  if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ name: name(f.name), formula: renameReference(f.formula, from, to) }));
   csv.intents = csv.intents.map(name);
   return JSON.stringify(csv) !== before;
 }

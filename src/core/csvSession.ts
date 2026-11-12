@@ -36,12 +36,14 @@
  *   addRow(name, fields) — linha nova (nome num CSV com nome; fields não
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
+ *   renameColumn(de, para) pelo collection.field, com expected_fields (D-041);
  *   edit e deleteRow levam as colunas lidas (expected_fields); o cabeçalho
  *   trocado por fora volta como refused "fields_changed", com as colunas
  *   atuais em message (D-034);
  *   undo(), redo() — só as operações do próprio tabulae nesta sessão
  *     (D-018); a recusa do undo traz a operação (op), e revert(op) grava de
- *     volta o valor de antes de uma célula.
+ *     volta o valor de antes de uma célula; o undo e o redo confirmados
+ *     também trazem a operação (op), para a tela acompanhar a configuração.
  * - canUndo(), canRedo() para os comandos; ownOperationIds, os operation_id
  *   gravados por esta sessão (o histórico os marca, GRA-01).
  * - resolvePendingWrites() pergunta ao incisa por cada gravação pendente
@@ -56,7 +58,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037.
+ * D-018, D-020, D-033, D-034, D-037, D-041.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -126,7 +128,8 @@ export type LoadResult =
 /** Uma operação do próprio tabulae, para desfazer (D-018). */
 export interface OwnOperation {
   operationId: string;
-  action: "edit" | "add" | "delete" | "rename" | "delete_column";
+  /** rename_column: key é o nome antigo, column o novo (D-041). */
+  action: "edit" | "add" | "delete" | "rename" | "delete_column" | "rename_column";
   key: string;
   column: string;
   before: CellValue;
@@ -142,7 +145,7 @@ export interface Choice {
 }
 
 export type WriteResult =
-  | { kind: "committed"; operationId: string | null; ref: string | null; hash: string | null; totalMs: number }
+  | { kind: "committed"; operationId: string | null; ref: string | null; hash: string | null; totalMs: number; op?: OwnOperation }
   | { kind: "already" }
   | { kind: "choose"; choice: Choice }
   | { kind: "refused"; code: string; message: string; typed: string; op?: OwnOperation }
@@ -320,6 +323,20 @@ export class CsvSession {
     });
   }
 
+  /** Renomeia uma coluna do arquivo pelo collection.field, com as colunas lidas (D-041). */
+  renameColumn(from: string, to: string): Promise<WriteResult> {
+    return queue.run(this.csvPath, async () => {
+      if (!this.table) return rowGone(from, to);
+      const params = { target: this.target(), from, to, expected_fields: this.table.columns };
+      const r = await this.write("collection.field", params, { key: "", column: from, text: to });
+      if (r.kind === "committed") {
+        this.skipNextDiff = true;
+        this.pushOwn(r, { action: "rename_column", key: from, column: to, before: null });
+      }
+      return strip(r);
+    });
+  }
+
   undo(): Promise<WriteResult> {
     return queue.run(this.csvPath, async () => {
       const op = this.undoStack.pop();
@@ -328,7 +345,7 @@ export class CsvSession {
       if (r.kind === "committed" && r.operationId) {
         this.skipNextDiff = true;
         this.redoStack.push({ undoOperationId: r.operationId, op });
-        return r;
+        return { ...r, op };
       }
       if (r.kind === "refused" || r.kind === "error") this.undoStack.push(op);
       return r.kind === "refused" ? { ...r, op } : r;
@@ -343,6 +360,7 @@ export class CsvSession {
       if (r.kind === "committed" && r.operationId) {
         this.skipNextDiff = true;
         this.undoStack.push({ ...entry.op, operationId: r.operationId });
+        return { ...r, op: entry.op };
       } else if (r.kind === "refused" || r.kind === "error") this.redoStack.push(entry);
       return r;
     });

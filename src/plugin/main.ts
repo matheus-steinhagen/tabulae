@@ -57,7 +57,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -231,6 +231,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["delete-row", (v) => v.deleteRow()],
       ["rename-row", (v) => v.renameRow()],
       ["delete-column", (v) => v.deleteColumn()],
+      ["rename-column", (v) => v.renameColumn()],
       ["empty-cell", (v) => v.emptyCell()],
       ["copy-above", (v) => v.copyAbove()],
       ["copy-cell", (v) => v.copyCell()],
