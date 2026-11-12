@@ -74,7 +74,7 @@ export const BATTERY: BatteryCase[] = [
       "LEFT([@t];2)", "RIGHT([@t];2)", "MID([@t];2;2)", "LEN([@t])", "UPPER([@t])", "LOWER([@t])", "TRIM([@t])",
       "YEAR([@d])", "MONTH([@d])", "DAY([@d])", "WEEKDAY([@d])", "WEEKDAY([@d];2)", "EDATE([@d];1)", "EOMONTH([@d];0)",
       "DATE(YEAR([@d]);MONTH([@d])+1;1)", "[@d]+1", "[@d]-DATE(2026;1;1)", "ISBLANK([@b])", "[@t]", "[@b]&\"!\"",
-      "[@n]+[@t]",
+      "[@n]+[@t]", "[@f0]*10", "ROUND([@f5];[@m])",
     ].map(f),
     footers: [
       "SUM([n])", "AVERAGE([n])", "MIN([n])", "MAX([n])", "COUNT([m])", "COUNTA([b])", "COUNTBLANK([b])",

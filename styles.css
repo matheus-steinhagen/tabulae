@@ -58,3 +58,4 @@
 .tabulae-embed-open { margin-top: var(--size-2-2); }
 .tabulae-hover { padding: var(--size-4-2); max-width: 640px; overflow: auto; }
 .tabulae-hover-title { font-weight: var(--font-semibold); margin-bottom: var(--size-2-2); }
+.tabulae-convert-preview { max-height: 14em; overflow: auto; font-size: var(--font-ui-small); background: var(--background-secondary); padding: var(--size-4-2); }

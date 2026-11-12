@@ -106,3 +106,33 @@ test("coluna de intenção: o primeiro valor cria a coluna, numa linha ou na lin
     assert.equal(readFileSync(csv, "utf8").split("\n")[0], "@document-title,autor,tags,status,nota");
   });
 });
+
+test("o texto vazio esvazia pelo unset, também na escolha da mesclagem (D-372 do incisa)", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    assert.equal((await s.edit("Alfa", "autor", "")).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), '@document-title,autor,tags\nAlfa,,"[""x""]"\nBeta,Dois,\n');
+    writeFileSync(csv, '@document-title,autor,tags\nAlfa,,"[""x""]"\nBeta,Outro,\n');
+    const r = await s.edit("Beta", "autor", "Meu");
+    assert.equal(r.kind, "choose");
+    if (r.kind !== "choose") return;
+    assert.equal((await s.writeChosen({ ...r.choice, mine: "" })).kind, "committed");
+    // A coluna que fica toda vazia sai do cabeçalho (S-27).
+    assert.equal(readFileSync(csv, "utf8"), '@document-title,tags\nAlfa,"[""x""]"\nBeta,\n');
+  });
+});
+
+test("cabeçalho trocado por fora: a edição e o apagar são recusados, sem recriar a coluna (D-034)", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    const renamed = '@document-title,escritor,tags\nAlfa,Um,"[""x""]"\nBeta,Dois,\n';
+    writeFileSync(csv, renamed);
+    const r = await s.edit("Alfa", "autor", "Outro");
+    assert.ok(r.kind === "refused" && r.code === "fields_changed" && r.message === "escritor, tags", JSON.stringify(r));
+    const d = await s.deleteRow("Beta");
+    assert.ok(d.kind === "refused" && d.code === "fields_changed", JSON.stringify(d));
+    assert.equal(readFileSync(csv, "utf8"), renamed);
+    await s.load();
+    assert.equal((await s.edit("Alfa", "escritor", "Outro")).kind, "committed");
+    assert.equal((await s.edit("Alfa", "nova", "v")).kind, "committed", "a coluna de intenção segue possível");
+  });
+});
+

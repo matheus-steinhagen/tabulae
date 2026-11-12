@@ -28,6 +28,10 @@
  *   os filtros do incisa (o rótulo de cada op vem do locale, filter.op.*).
  * - askNewCsv(app, pasta) devolve { name, named } (o nome sem .csv; "as
  *   linhas têm nome" vem marcado, DEC-40) ou null.
+ * - askConvert(app, nome, codificações, prévia) pede a codificação e o nome
+ *   do CSV novo e mostra a prévia a cada mudança (prévia(cod, nome) devolve
+ *   o texto e a contagem, ou o motivo); devolve { encoding, name } ou null
+ *   (D-035).
  * - showTable(app, título, cabeçalho, linhas, texto do vazio) mostra uma
  *   tabela só para ler (o histórico, GRA-01).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
@@ -41,7 +45,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025.
+ * e 4). D-025, D-035.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -254,6 +258,57 @@ export function askComparison(app: App, column: string, ops: readonly string[], 
 }
 
 /** A tela de novo CSV (GRD-03): o nome e "as linhas têm nome", marcado (DEC-40). */
+export type ConvertPreview = { kind: "ok"; text: string; records: number } | { kind: "failed"; reason: string };
+
+export function askConvert(
+  app: App,
+  name: string,
+  encodings: readonly string[],
+  preview: (encoding: string, name: string) => Promise<ConvertPreview>,
+): Promise<{ encoding: string; name: string } | null> {
+  return new Promise((resolve) => {
+    const m = new Base<{ encoding: string; name: string } | null>(app, resolve, null);
+    m.titleEl.setText(t("convert.title"));
+    m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("convert.hint") });
+    let encoding = encodings[0]!;
+    let target = t("convert.default_name", { name });
+    let asked = 0;
+    const status = m.contentEl.createDiv({ cls: "tabulae-hint" });
+    const sample = m.contentEl.createEl("pre", { cls: "tabulae-convert-preview" });
+    const refresh = async () => {
+      const mine = ++asked;
+      const p = await preview(encoding, target);
+      if (mine !== asked) return;
+      status.setText(p.kind === "ok" ? t("convert.preview_count", { count: p.records }) : t("convert.preview_failed", { reason: p.reason }));
+      sample.setText(p.kind === "ok" ? p.text.split("\n").slice(0, 12).join("\n") : "");
+    };
+    new Setting(m.contentEl).setName(t("convert.encoding")).addDropdown((d) => {
+      for (const e of encodings) d.addOption(e, e);
+      d.setValue(encoding).onChange((v) => {
+        encoding = v;
+        void refresh();
+      });
+    });
+    new Setting(m.contentEl).setName(t("convert.name")).addText((text) => {
+      text.setValue(target).onChange((v) => (target = v.trim()));
+    });
+    m.contentEl.appendChild(status);
+    m.contentEl.appendChild(sample);
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) =>
+        b
+          .setButtonText(t("convert.run"))
+          .setCta()
+          .onClick(() => {
+            if (target !== "") m.finish({ encoding, name: target });
+          }),
+      );
+    m.open();
+    void refresh();
+  });
+}
+
 export function askNewCsv(app: App, folder: string): Promise<{ name: string; named: boolean } | null> {
   return new Promise((resolve) => {
     const m = new Base<{ name: string; named: boolean } | null>(app, resolve, null);

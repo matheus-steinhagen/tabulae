@@ -51,7 +51,7 @@ A grade, o plugin do Obsidian, o motor de fórmulas, as visualizações, o `data
 
 - `readManifest(executável)` roda `incisa --manifest` e devolve a versão do incisa, o `contract_version` e a lista de capacidades (`id`, `effect`).
 - `checkManifest(manifesto, necessárias)` devolve `ok`, ou a lista do que falta: contrato de outra versão (bloqueia tudo) e capacidades ausentes (desligam só a função que depende delas, ARQ-02).
-- As capacidades necessárias na fase 1: `record.query`, `record.edit`, `request.status`, `collection.fields`.
+- As capacidades necessárias na fase 1: `record.query`, `record.edit`, `request.status`, `collection.fields`. Desde a D-032, o núcleo é `record.query`, `record.edit` e `request.status` (D-033), e as capacidades de cada função são conferidas à parte.
 - A **impressão do manifesto** (GRD-13): versão, contrato e capacidades, em ordem, numa cadeia comparável; mudou, o diagnóstico roda de novo (a tela é de fase seguinte; a função de comparar é desta).
 
 ### 1.7 A operação pendente (`src/incisa/pending.ts`)
@@ -106,7 +106,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 | 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
 | 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
 | 5 | O teclado da grade (navegar, editar, confirmar, cancelar) e a grade ARIA | GRD-01, GRD-12 |
-| 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação" | R-03, ARQ-01, ARQ-11 |
+| 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação"; com as colunas lidas (`expected_fields`), o cabeçalho trocado por fora recusa a gravação e a tabela é relida (D-034) | R-03, ARQ-01, ARQ-11 |
 | 7 | A atualização ao vivo, o destaque das linhas mudadas por fora e o contador na barra de status | ARQ-04, GRA-08, DEC-21, DEC-44 |
 | 8 | Os textos da tela num arquivo de locale | CLAUDE.md, regra 7; D-011 |
 | 9 | A medição no Obsidian e a vault de teste | PF-07, ARQ-14; D-014, D-015 |
@@ -117,7 +117,7 @@ Fórmulas, visualizações com nome, filtros e ordens, colar e preencher (lote),
 
 ### 2.4 A leitura
 
-- `collection.fields` (a ordem das colunas) e `record.query` (as linhas) correm juntos. A primeira coluna da grade é o **nome**, tirado da `ref` (`…/Compras.csv/Pão`), quando o CSV tem nome; senão, o **número da linha** do arquivo.
+- Um `record.query` só traz as linhas e a ordem das colunas (`data.fields`, desde o incisa 1.102.0; D-033). Até a D-033, o `collection.fields` corria junto. A primeira coluna da grade é o **nome**, tirado da `ref` (`…/Compras.csv/Pão`), quando o CSV tem nome; senão, o **número da linha** do arquivo.
 - A leitura guarda os valores **por coluna** e, por linha, a `ref` e o `hash`. Cada leitura tem uma **geração**; uma resposta mais velha que a atual é descartada (ARQ-01, ARQ-11).
 - Uma lista (S-12) aparece como os itens separados por vírgula.
 
@@ -237,7 +237,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 
 ### 4.3 O que não entra
 
-O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL); pedir ao incisa só as colunas da visualização (GRD-14, PC-16: fica para quando a medição mostrar o ganho; P-nn); várias visualizações do mesmo CSV compartilhando a leitura (VIS-05); "apontar para outra coluna" no aviso de esquema (GRD-11); os exemplos do `data.json` por versão no roteiro de release (VIS-06: entra o exemplo da versão 1, gerado pelo código, e o inválido; a migração, quando houver a versão 2).
+O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL); pedir ao incisa só as colunas da visualização (GRD-14, PC-16: fica para quando a medição mostrar o ganho; P-nn); várias visualizações do mesmo CSV compartilhando a leitura (VIS-05; feito na D-037: os painéis do mesmo CSV dividem a sessão); "apontar para outra coluna" no aviso de esquema (GRD-11); os exemplos do `data.json` por versão no roteiro de release (VIS-06: entra o exemplo da versão 1, gerado pelo código, e o inválido; a migração, quando houver a versão 2).
 
 ### 4.4 A forma da configuração (versão 1)
 
@@ -297,6 +297,8 @@ Fechar o que falta no uso do dia a dia com pouco código: criar um CSV pelo Obsi
 | 2 | **Copiar a visualização como tabela Markdown** (comando): a coluna do nome (ou do número), as colunas mostradas, as linhas filtradas e ordenadas, o valor mostrado | GRA-17; D-027 |
 | 3 | **A prévia ao passar o mouse** sobre um link de `.csv`: as primeiras 8 linhas da visualização padrão, ou da citada no subcaminho, numa janela do Obsidian; a leitura é a compartilhada | GRA-13, F-06; D-026, D-027 |
 | 4 | **Histórico do arquivo** (comando): as 50 operações mais novas do `op.history`, com quando, quem (`caller`), a operação, as desta sessão marcadas e as que se podem desfazer | GRA-01; D-025 |
+| 5 | **Converter o CSV para UTF-8…** (comando, com o CSV aberto): a codificação numa lista e o nome do CSV novo, com a prévia das primeiras linhas; o incisa grava o novo ao lado (`collection.convert`), o original fica, e o novo abre. A leitura recusada (`unsupported_document`) aponta o comando na faixa | R-04; D-035 |
+| 6 | **As cópias de conflito do Syncthing** do CSV aberto: a barra mostra quantas (`conflict.list`); o clique, ou "Resolver as cópias de conflito do CSV…", oferece ficar com este arquivo (apaga as cópias) ou com uma cópia, mostrando o que ela muda (`conflict.resolve`) | SIN-04; D-036 |
 
 ### 5.3 O que não entra
 
@@ -338,7 +340,7 @@ Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `
 
 ### 6.5 O que não entra
 
-A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); `PROCV`, `SUBTOTAL` e as séries (P-14); a exportação com as fórmulas em `A1` (FOR-05, DEC-32); o locale de exibição do número (VAL-02: o resultado sai com ponto decimal, até 15 algarismos); a versão do analisador guardada junto da fórmula (FOR-03); o valor completo "a um atalho" (VAL-06); o tempo e a memória do motor com 30 mil linhas no Celeron (ARQ-09; P-15).
+A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); `PROCV`, `SUBTOTAL` e as séries (P-14); a exportação com as fórmulas em `A1` (FOR-05, DEC-32); o locale de exibição do número (VAL-02: o resultado sai com ponto decimal, até 15 algarismos); a versão do analisador guardada junto da fórmula (FOR-03); o valor completo "a um atalho" (VAL-06); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
 
 ### 6.6 Aceite da fase 6
 

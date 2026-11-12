@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callIncisa } from "../src/incisa/transport.js";
-import { checkManifest, readManifest } from "../src/incisa/manifest.js";
+import { ALL_CAPABILITIES, checkManifest, readManifest } from "../src/incisa/manifest.js";
 import { resolvePending } from "../src/incisa/pending.js";
 import { REAL_INCISA, realIncisaAvailable } from "./helpers.js";
 
@@ -28,10 +28,10 @@ async function rows(csv: string, opts: { executable: string; env: NodeJS.Process
   return r.response.data?.records as { ref: string; hash: string; fields: Record<string, string> }[];
 }
 
-test("o manifesto atende a fase 1", { skip }, async () => {
+test("o manifesto anuncia tudo o que o tabulae usa", { skip }, async () => {
   const m = await readManifest(REAL_INCISA);
   assert.ok(m.ok);
-  if (m.ok) assert.deepEqual(checkManifest(m.manifest), { contractOk: true, missing: [] });
+  if (m.ok) assert.deepEqual(checkManifest(m.manifest, ALL_CAPABILITIES), { contractOk: true, missing: [] });
 });
 
 test("lê, edita com o hash e recusa o hash velho com os campos atuais (S-03)", { skip }, async () => {

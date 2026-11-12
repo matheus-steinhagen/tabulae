@@ -3,7 +3,7 @@
 // O roteiro vem da variável FAKE_INCISA_SCRIPT (JSON): { delayMs, cutAfter,
 // rawStdout, hang, exitCode, response, byCapability }. "response" é a resposta
 // guardada; "byCapability" escolhe a resposta pela capacidade do pedido (a
-// sessão pede collection.fields e record.query juntos). O request_id do
+// sessão pedia collection.fields e record.query juntos; hoje só o record.query). O request_id do
 // pedido é copiado para a resposta quando ela não traz um.
 import { readFileSync } from "node:fs";
 

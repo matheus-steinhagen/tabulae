@@ -16,19 +16,29 @@
  * - new CsvSession(csvPath, call, pending?) — call são as opções do
  *   transporte; pending guarda as gravações sem resposta entre as sessões
  *   do Obsidian (ARQ-11).
- * - load() pede collection.fields e record.query juntos; devolve
+ * - load() pede só o record.query, que traz as colunas na ordem do arquivo
+ *   em data.fields (G-170 do incisa, 1.102.0; D-033); devolve
  *   { kind: "ok", table, changed, timings } (changed: as chaves das linhas
- *   mudadas por outro programa desde a leitura anterior), { kind: "stale" }
- *   quando outra leitura começou depois desta, ou { kind: "error" }.
+ *   mudadas por outro programa desde a leitura anterior) ou { kind: "error" }.
+ *   Pedida durante outra leitura, espera por ela e lê uma vez mais; os
+ *   pedidos que chegam enquanto essa espera dividem a mesma (D-037).
+ * - onLoad(ouvinte) registra quem recebe cada resultado de leitura (os
+ *   painéis do mesmo CSV, que dividem a sessão, D-037); devolve a função que
+ *   desfaz o registro. load() só resolve depois que todos os ouvintes
+ *   terminaram.
  * - As gravações devolvem um WriteResult e nunca lançam por causa do incisa
  *   (D-004):
- *   edit(key, column, value) — value texto, lista ou null (esvazia, unset);
+ *   edit(key, column, value) — value texto, lista ou null; null e o texto
+ *     vazio esvaziam pelo unset (o set vazio é recusado, D-372 do incisa);
  *     na divergence, mescla (D-020): grava de novo, dá "already", ou devolve
  *     "choose" com o hash atual para writeChosen;
  *   writeChosen(choice) — grava o valor da pessoa com o hash da recusa;
  *   addRow(name, fields) — linha nova (nome num CSV com nome; fields não
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
+ *   edit e deleteRow levam as colunas lidas (expected_fields); o cabeçalho
+ *   trocado por fora volta como refused "fields_changed", com as colunas
+ *   atuais em message (D-034);
  *   undo(), redo() — só as operações do próprio tabulae nesta sessão
  *     (D-018); a recusa do undo traz a operação (op), e revert(op) grava de
  *     volta o valor de antes de uma célula.
@@ -46,7 +56,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020.
+ * D-018, D-020, D-033, D-034, D-037.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -72,6 +82,15 @@
  * L-04 (2026-11-11): a mesclagem grava de novo uma vez só; uma segunda
  *   divergence vira recusa com o que foi digitado. Por quê: nunca um laço
  *   contra outro programa que grava sem parar. Status: ativa.
+ * L-05 (2026-11-12): a edição e o apagar de linha mandam expected_fields
+ *   (G-166 do incisa, 1.110.0). Por quê: o hash da linha não protege do
+ *   cabeçalho trocado por fora; sem a condição, o set na coluna antiga a
+ *   recriava em silêncio (S-10). A coluna de intenção segue possível: a
+ *   condição é sobre as colunas de antes da gravação. Status: ativa.
+ * L-06 (2026-11-12): a leitura não é mais descartada quando outra começa
+ *   depois; a segunda espera a primeira. Por quê: com a sessão dividida
+ *   entre painéis (D-037), descartar deixaria um painel sem o resultado e
+ *   sem as linhas mudadas que ele trazia. Status: ativa.
  */
 
 import { callIncisa, type CallOptions, type Timings } from "../incisa/transport.js";
@@ -101,8 +120,7 @@ export interface PendingStore {
 }
 
 export type LoadResult =
-  | { kind: "ok"; table: Table; changed: string[]; timings: { fieldsMs: number; queryMs: number; buildMs: number; totalMs: number; incisa: Timings } }
-  | { kind: "stale" }
+  | { kind: "ok"; table: Table; changed: string[]; timings: { queryMs: number; buildMs: number; totalMs: number; incisa: Timings } }
   | { kind: "error"; code: string; message: string };
 
 /** Uma operação do próprio tabulae, para desfazer (D-018). */
@@ -146,7 +164,6 @@ interface DivergenceDetails {
 type RawResult = WriteResult & { details?: DivergenceDetails };
 
 const queue = new WriteQueue();
-const TITLE_FIELD = "@document-title";
 
 /** O texto de um valor como o arquivo o tem: a lista em JSON (VAL-04). */
 export function valueText(value: unknown): string {
@@ -156,7 +173,9 @@ export function valueText(value: unknown): string {
 
 export class CsvSession {
   table: Table | null = null;
-  private generation = 0;
+  private running: Promise<LoadResult> | null = null;
+  private queued: Promise<LoadResult> | null = null;
+  private readonly listeners = new Set<(r: LoadResult) => void | Promise<void>>();
   private ownHashes = new Set<string>();
   private skipNextDiff = false;
   /** As operações gravadas por esta sessão, para o histórico marcá-las (GRA-01). */
@@ -170,24 +189,47 @@ export class CsvSession {
     private readonly pending: PendingStore | null = null,
   ) {}
 
-  async load(): Promise<LoadResult> {
-    const generation = ++this.generation;
+  onLoad(listener: (r: LoadResult) => void | Promise<void>): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Uma leitura por vez; a pedida durante outra lê depois dela, e os pedidos seguintes a dividem (D-037). */
+  load(): Promise<LoadResult> {
+    if (!this.running) return this.start();
+    if (!this.queued) {
+      this.queued = this.running.then(() => {
+        this.queued = null;
+        return this.start();
+      });
+    }
+    return this.queued;
+  }
+
+  private start(): Promise<LoadResult> {
+    const p = this.read().then(async (r) => {
+      await Promise.all([...this.listeners].map((l) => l(r)));
+      return r;
+    });
+    const running = p.finally(() => {
+      if (this.running === running) this.running = null;
+    });
+    this.running = running;
+    return running;
+  }
+
+  private async read(): Promise<LoadResult> {
     const target = this.target();
     const start = performance.now();
-    const [fields, query] = await Promise.all([
-      callIncisa("collection.fields", { target }, { ...this.call, effect: "read" }),
-      callIncisa("record.query", { target }, { ...this.call, effect: "read" }),
-    ]);
-    if (generation !== this.generation) return { kind: "stale" };
-    for (const r of [fields, query]) {
-      if (r.kind === "transport_error") return { kind: "error", code: r.code, message: r.stderrTail };
-      if (r.kind === "unknown_outcome") return { kind: "error", code: r.reason, message: "" };
-      if (r.response.status !== "ok") {
-        return { kind: "error", code: r.response.error?.code ?? "unexpected_status", message: r.response.error?.message ?? r.response.status };
-      }
+    const query = await callIncisa("record.query", { target }, { ...this.call, effect: "read" });
+    if (query.kind === "transport_error") return { kind: "error", code: query.code, message: query.stderrTail };
+    if (query.kind === "unknown_outcome") return { kind: "error", code: query.reason, message: "" };
+    if (query.response.status !== "ok") {
+      return { kind: "error", code: query.response.error?.code ?? "unexpected_status", message: query.response.error?.message ?? query.response.status };
     }
-    if (fields.kind !== "response" || query.kind !== "response") return { kind: "error", code: "unexpected_status", message: "" };
-    const names = (fields.response.data?.fields ?? []) as string[];
+    const fieldList = query.response.data?.fields;
+    if (!Array.isArray(fieldList)) return { kind: "error", code: "bad_output", message: "record.query sem data.fields" };
+    const names = fieldList.map(String);
     const records = (query.response.data?.records ?? []) as IncisaRecord[];
     const buildStart = performance.now();
     const table = buildTable(this.csvPath, names, records);
@@ -200,7 +242,7 @@ export class CsvSession {
       kind: "ok",
       table,
       changed,
-      timings: { fieldsMs: fields.timings.totalMs, queryMs: query.timings.totalMs, buildMs, totalMs: performance.now() - start, incisa: query.timings },
+      timings: { queryMs: query.timings.totalMs, buildMs, totalMs: performance.now() - start, incisa: query.timings },
     };
   }
 
@@ -243,7 +285,7 @@ export class CsvSession {
       const row = this.rowOf(key);
       if (row < 0) return rowGone(key);
       const t = this.table!;
-      const r = await this.write("record.delete", { target: this.target(), ref: t.refs[row]!, expected_current_hash: t.hashes[row]! }, { key, column: "", text: key });
+      const r = await this.write("record.delete", { target: this.target(), ref: t.refs[row]!, expected_current_hash: t.hashes[row]!, expected_fields: t.columns }, { key, column: "", text: key });
       if (r.kind === "committed") {
         this.skipNextDiff = true;
         this.pushOwn(r, { action: "delete", key, column: "", before: null });
@@ -346,7 +388,10 @@ export class CsvSession {
    * escolha da mesclagem (o valor de antes, para desfazer, é o do arquivo, não
    * o da leitura antiga).
    */
-  private async editNow(key: string, column: string, value: CellValue, forced: { ref: string; hash: string; before: string } | null): Promise<WriteResult> {
+  private async editNow(key: string, column: string, given: CellValue, forced: { ref: string; hash: string; before: string } | null): Promise<WriteResult> {
+    // O texto vazio esvazia pelo unset: o incisa recusa set com valor vazio
+    // (D-372 dele, 1.119.0), venha de onde vier (edição, mesclagem, reverter).
+    const value: CellValue = given === "" ? null : given;
     const typed = valueText(value);
     const row = this.rowOf(key);
     if (!this.table || row < 0) return rowGone(key, typed);
@@ -355,14 +400,16 @@ export class CsvSession {
     const base = col >= 0 ? cellSource(table, row, col) : "";
     let before: CellValue = forced ? (forced.before === "" ? null : forced.before) : col >= 0 ? (listOf(table, row, col) ?? (base === "" ? null : base)) : null;
     const ref = forced?.ref ?? table.refs[row]!;
-    const change = value === null ? { unset: [column] } : { set: { [column]: value } };
+    // expected_fields: as colunas lidas, na ordem; o cabeçalho trocado por fora
+    // recusa a gravação em vez de recriar a coluna antiga (R-03, D-034).
+    const change = { expected_fields: table.columns, ...(value === null ? { unset: [column] } : { set: { [column]: value } }) };
     const what = { key, column, text: typed };
     let r = await this.write("record.edit", { target: this.target(), ref, expected_current_hash: forced?.hash ?? table.hashes[row]!, ...change }, what);
     if (r.kind === "refused" && r.code === "divergence" && !forced && r.details) {
       const d = r.details;
-      // A divergence dá a ref pela linha (caminho:linha) mesmo numa linha com
-      // nome; o nome vem nos fields, em @document-title (S-27).
-      const sameRow = table.named ? d.fields?.[TITLE_FIELD] === key : d.ref === ref;
+      // A ref da divergence é a da linha: CSV/NOME numa linha com nome
+      // (G-171 do incisa, 1.101.0; antes vinha pelo número da linha, S-27).
+      const sameRow = d.ref === ref;
       const merged = mergeCell({ base, theirs: d.fields === undefined ? undefined : valueText(d.fields[column]), mine: typed, sameRow });
       if (merged.kind === "already") return { kind: "already" };
       if (merged.kind === "choose") return { kind: "choose", choice: { key, column, theirs: merged.theirs, mine: value, ref, currentHash: d.currentHash } };
@@ -417,6 +464,10 @@ function fromResponse(response: IncisaResponse, totalMs: number, typed: string):
   }
   if (response.status === "refused") {
     const d = response.error?.details ?? {};
+    // A divergence só com a lista de campos é o cabeçalho trocado (expected_fields, D-034).
+    if (response.error?.code === "divergence" && Array.isArray(d.fields)) {
+      return { kind: "refused", code: "fields_changed", message: d.fields.map(String).join(", "), typed };
+    }
     const fields = typeof d.fields === "object" && d.fields !== null && !Array.isArray(d.fields) ? (d.fields as Record<string, unknown>) : undefined;
     const details = typeof d.ref === "string" && typeof d.current_hash === "string" ? { ref: d.ref, currentHash: d.current_hash, fields } : undefined;
     return { kind: "refused", code: response.error?.code ?? "unexpected_status", message: response.error?.message ?? "", typed, ...(details ? { details } : {}) };

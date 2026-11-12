@@ -14,11 +14,10 @@ function memoryStore(): PendingStore & { entries: PendingEntry[] } {
 }
 
 const P = "/v/Livros.csv";
-const fields = { status: "ok", data: { fields: ["autor"] } };
-const records = (autor: string, hash: string) => ({ status: "ok", data: { records: [{ ref: `${P}/Duna`, hash, fields: { autor } }] } });
+const records = (autor: string, hash: string) => ({ status: "ok", data: { fields: ["autor"], records: [{ ref: `${P}/Duna`, hash, fields: { autor } }] } });
 
 test("lê pelo incisa falso e monta a tabela", async () => {
-  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "collection.fields": fields, "record.query": records("Herbert", "h1") } }) });
+  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "record.query": records("Herbert", "h1") } }) });
   const r = await s.load();
   assert.equal(r.kind, "ok");
   if (r.kind === "ok") {
@@ -27,17 +26,28 @@ test("lê pelo incisa falso e monta a tabela", async () => {
   }
 });
 
-test("uma leitura mais nova descarta a velha", async () => {
-  const slow = new CsvSession(P, { executable: FAKE, env: fakeEnv({ delayMs: 150, byCapability: { "collection.fields": fields, "record.query": records("A", "h1") } }) });
+test("a leitura pedida durante outra lê depois dela; os pedidos seguintes a dividem; os ouvintes recebem cada uma (D-037)", async () => {
+  const slow = new CsvSession(P, { executable: FAKE, env: fakeEnv({ delayMs: 150, byCapability: { "record.query": records("A", "h1") } }) });
+  const heard: string[] = [];
+  const stop = slow.onLoad(async (r) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    heard.push(r.kind);
+  });
   const first = slow.load();
   const second = slow.load();
-  assert.equal((await first).kind, "stale");
+  const third = slow.load();
+  assert.equal(second, third, "o terceiro divide a leitura do segundo");
+  assert.equal((await first).kind, "ok");
   assert.equal((await second).kind, "ok");
+  assert.deepEqual(heard, ["ok", "ok"], "duas leituras, e load só resolve depois dos ouvintes");
+  stop();
+  await slow.load();
+  assert.equal(heard.length, 2, "o ouvinte saiu");
 });
 
 test("recusa devolve o código e o texto digitado; erro de transporte vira código", async () => {
   const store = memoryStore();
-  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "collection.fields": fields, "record.query": records("A", "h1"), "record.edit": { status: "refused", error: { code: "divergence", message: "m" } } } }) }, store);
+  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "record.query": records("A", "h1"), "record.edit": { status: "refused", error: { code: "divergence", message: "m" } } } }) }, store);
   await s.load();
   const r = await s.edit("Duna", "autor", "Lem");
   assert.deepEqual(r, { kind: "refused", code: "divergence", message: "m", typed: "Lem" });
@@ -47,7 +57,7 @@ test("recusa devolve o código e o texto digitado; erro de transporte vira códi
 
 test("sem resposta: a gravação fica pendente e o request.status a resolve", async () => {
   const store = memoryStore();
-  const hang = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "collection.fields": fields, "record.query": records("A", "h1") } }) }, store);
+  const hang = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "record.query": records("A", "h1") } }) }, store);
   await hang.load();
   const ctrl = new AbortController();
   const editing = new CsvSession(P, { executable: FAKE, signal: ctrl.signal, env: fakeEnv({ delayMs: 5000, response: { status: "committed" } }) }, store);
@@ -90,7 +100,7 @@ test("incisa real: edita, a releitura não marca a própria gravação, e marca 
 });
 
 test("gravação sem mudança (data.unchanged, sem hash) mantém o hash da linha", async () => {
-  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "collection.fields": fields, "record.query": records("A", "h1"), "record.edit": { status: "committed", data: { unchanged: true, warnings: [] } } } }) });
+  const s = new CsvSession(P, { executable: FAKE, env: fakeEnv({ byCapability: { "record.query": records("A", "h1"), "record.edit": { status: "committed", data: { unchanged: true, warnings: [] } } } }) });
   await s.load();
   const r = await s.edit("Duna", "autor", "A");
   assert.equal(r.kind, "committed");

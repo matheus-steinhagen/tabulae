@@ -56,10 +56,23 @@
  *   apóstrofo do HyperFormula (texto puro). Por quê: sem ele, "TRUE",
  *   "$5" e "=x" vindos do CSV virariam booleano, número e fórmula; o valor
  *   é o do arquivo, nunca adivinhado (R-04). Status: ativa.
+ * L-02 (2026-11-12): o motor recebe só as colunas do arquivo que as
+ *   fórmulas citam, e o rodapé só as que ele cita. Por quê: a medição da
+ *   P-15 (bench/formulas.ts) deu 3,9 s para calcular 30 mil linhas com as
+ *   cinco colunas do arquivo no Celeron; as colunas não citadas não mudam
+ *   nenhum resultado. Status: ativa.
+ * L-03 (2026-11-12): a coluna de fórmula que só cita [@x] e só usa funções
+ *   célula a célula (ELEMENTWISE) vira uma fórmula de matriz só
+ *   (ARRAYFORMULA na primeira linha, o resultado se espalha pelas outras);
+ *   as outras seguem uma fórmula por linha. Por quê: no Celeron, 30 mil
+ *   linhas com três colunas levaram 2,4 s com uma fórmula por linha e
+ *   0,5 s com três de matriz (sondagem de 2026-11-12); as funções que
+ *   juntam (SUM, AND…) mudariam de sentido na matriz e ficam de fora. A
+ *   bateria contra o LibreOffice confere os dois caminhos. Status: ativa.
  */
 
 import { DetailedCellError, HyperFormula } from "hyperformula";
-import { toA1 } from "./syntax.js";
+import { functionNames, references, scan, toA1, toColumnA1 } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellSource, rowCount, type Table } from "../grid/table.js";
 
@@ -125,17 +138,23 @@ export class FormulaSheet {
 
   static build(table: Table, formulas: readonly FormulaDef[]): FormulaSheet {
     const rows = rowCount(table);
-    if (formulas.length === 0 || rows === 0) return new FormulaSheet(null, table.columns.length, formulas.map(() => null));
-    const names = [...table.columns, ...formulas.map((f) => f.name)];
+    if (formulas.length === 0 || rows === 0) return new FormulaSheet(null, 0, formulas.map(() => null));
+    const used = usedColumns(table, formulas.map((f) => f.formula));
+    const names = [...used.map((c) => table.columns[c]!), ...formulas.map((f) => f.name)];
     const column = (name: string) => names.indexOf(name);
     const broken = formulas.map((f) => (unsupported(f.formula).length > 0 ? "#NAME?" : toA1(f.formula, column, 0, rows) === null ? "#REF!" : null));
+    const asArray = formulas.map((f, k) => !broken[k] && elementwise(f.formula));
     const data: (string | number | null)[][] = [];
     for (let r = 0; r < rows; r++) {
-      const line: (string | number | null)[] = table.columns.map((_, c) => cellInput(cellSource(table, r, c)));
-      formulas.forEach((f, k) => line.push(broken[k] ? null : `=${toA1(f.formula, column, r, rows)}`));
+      const line: (string | number | null)[] = used.map((c) => cellInput(cellSource(table, r, c)));
+      formulas.forEach((f, k) => {
+        if (broken[k]) line.push(null);
+        else if (asArray[k]) line.push(r === 0 ? `=ARRAYFORMULA(${toColumnA1(f.formula, column, rows)})` : null);
+        else line.push(`=${toA1(f.formula, column, r, rows)}`);
+      });
       data.push(line);
     }
-    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), table.columns.length, broken);
+    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length, broken);
   }
 
   value(row: number, index: number): FormulaValue {
@@ -148,6 +167,25 @@ export class FormulaSheet {
   destroy(): void {
     this.hf?.destroy();
   }
+}
+
+/** As funções que valem célula a célula numa fórmula de matriz (L-03). */
+const ELEMENTWISE: ReadonlySet<string> = new Set([
+  "IF", "IFERROR", "NOT", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "POWER", "SQRT", "LEFT", "RIGHT", "MID", "LEN",
+  "UPPER", "LOWER", "TRIM", "DATE", "YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE", "EOMONTH", "ISBLANK",
+]);
+
+/** A fórmula por linha que pode virar uma fórmula de matriz da coluna inteira: só [@x] e funções célula a célula. */
+function elementwise(formula: string): boolean {
+  // Só a referência ([@x]) não é conta: o HyperFormula dá #VALUE! numa matriz que só aponta um intervalo.
+  const bare = scan(formula, { ref: () => "" }).trim() === "";
+  return !bare && references(formula).every((r) => r.row) && functionNames(formula).every((n) => ELEMENTWISE.has(n));
+}
+
+/** Os índices das colunas do arquivo citadas pelas fórmulas, na ordem do arquivo (L-02). */
+function usedColumns(table: Table, formulas: readonly string[]): number[] {
+  const cited = new Set(formulas.flatMap((f) => references(f).map((r) => r.column)));
+  return table.columns.map((_, c) => c).filter((c) => cited.has(table.columns[c]!));
 }
 
 const sheets = new WeakMap<Table, Map<string, FormulaSheet>>();
@@ -170,13 +208,13 @@ export function sheetFor(table: Table, formulas: readonly FormulaDef[]): Formula
 /** O rodapé: a fórmula sobre as linhas dadas, com as colunas do arquivo e as extras (de fórmula). */
 export function footerValue(table: Table, rows: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string): FormulaValue {
   if (unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
-  const names = [...table.columns, ...extraColumns];
+  const used = usedColumns(table, [formula]);
+  const cited = new Set(references(formula).map((r) => r.column));
+  const extras = extraColumns.filter((n) => cited.has(n) && !table.columns.includes(n));
+  const names = [...used.map((c) => table.columns[c]!), ...extras];
   const translated = toA1(formula, (n) => names.indexOf(n), -1, rows.length);
   if (translated === null) return { kind: "error", code: "#REF!" };
-  const data: (string | number | null)[][] = rows.map((r) => [
-    ...table.columns.map((_, c) => cellInput(cellSource(table, r, c))),
-    ...extraColumns.map((n) => cellInput(extra(r, n))),
-  ]);
+  const data: (string | number | null)[][] = rows.map((r) => [...used.map((c) => cellInput(cellSource(table, r, c))), ...extras.map((n) => cellInput(extra(r, n)))]);
   const width = names.length;
   if (data.length === 0) data.push(new Array(width).fill(null));
   data[0] = [...data[0]!, `=${translated}`];

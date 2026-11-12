@@ -56,8 +56,21 @@
  *   da grade, sobre as linhas mostradas.
  * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
  *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
+ * - Uma ação cuja capacidade o incisa não anuncia (P-16) avisa e não faz.
+ * - Os painéis do mesmo CSV dividem a sessão (host.acquireSession): uma
+ *   leitura pedida por um redesenha todos, com as linhas mudadas por fora
+ *   em cada um (D-037).
  * - copyMarkdown() copia a visualização como tabela Markdown (D-027);
  *   showHistory() mostra o op.history do arquivo (D-025).
+ * - checkConflicts() pergunta ao incisa pelas cópias de conflito do
+ *   Syncthing do CSV (ao abrir e quando um CSV da pasta aparece ou some);
+ *   havendo, a barra mostra quantas, e o clique ou resolveConflicts() abre a
+ *   escolha: ficar com este arquivo ou com uma cópia, vendo o que ela muda
+ *   (D-036).
+ * - A leitura recusada com unsupported_document aponta, na faixa, o comando
+ *   de conversão para UTF-8 (D-035).
+ * - O cabeçalho trocado por fora (fields_changed) relê a tabela e mostra a
+ *   faixa com o que foi digitado (D-034).
  *
  * DEPENDÊNCIAS
  * Pode importar: core/csvSession, core/changes, core/collection, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
@@ -70,7 +83,8 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
- * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030.
+ * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
+ * D-034, D-035, D-036, D-037.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -132,7 +146,7 @@ import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
 import { toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
-import { readHistory } from "../core/collection.js";
+import { listConflicts, readHistory, resolveConflict, type Conflict } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameView,
@@ -164,6 +178,10 @@ export interface GridHost {
   probeLog(event: string, payload: Record<string, unknown>): void;
   configStore(): ConfigStore;
   viewConfigChanged(source: GridView): void;
+  featureAvailable(feature: string): boolean;
+  /** A sessão do CSV, dividida entre os painéis que o mostram (D-037); release a devolve. */
+  acquireSession(csvPath: string): CsvSession;
+  releaseSession(session: CsvSession): void;
 }
 
 interface Resize {
@@ -177,6 +195,8 @@ let viewCounter = 0;
 export class GridView extends FileView {
   session: CsvSession | null = null;
   changed = new Set<string>();
+  private conflicts: Conflict[] = [];
+  private stopListening: (() => void) | null = null;
   suspendAutoReload = false;
   locked = false;
   viewName = "";
@@ -282,7 +302,7 @@ export class GridView extends FileView {
   }
 
   async onLoadFile(file: TFile): Promise<void> {
-    this.session = null;
+    this.dropSession();
     this.proj = null;
     this.prevColumns = null;
     this.newColumns.clear();
@@ -301,16 +321,50 @@ export class GridView extends FileView {
       this.showBanner(t("banner.no_filesystem"));
       return;
     }
-    this.session = new CsvSession(join(adapter.getBasePath(), file.path), this.host.callBase(), this.host.pendingStore());
+    const session = this.host.acquireSession(join(adapter.getBasePath(), file.path));
+    this.session = session;
+    this.stopListening = session.onLoad((r) => this.applyLoad(session, r));
     const summary = await this.session.resolvePendingWrites();
     if (summary.unknown > 0) this.showBanner(t("banner.still_unknown"));
     await this.reload();
+    void this.checkConflicts();
+  }
+
+  /** As cópias de conflito do Syncthing deste CSV (conflict.list), mostradas na barra (D-036). */
+  async checkConflicts(): Promise<void> {
+    const session = this.session;
+    if (!session || !this.host.featureAvailable("conflicts")) return;
+    const r = await listConflicts(this.host.callBase(), session.csvPath);
+    if (session !== this.session) return;
+    this.conflicts = r.kind === "ok" ? r.conflicts : [];
+    this.updateBar();
+  }
+
+  /** Ficar com este arquivo (apaga as cópias) ou com uma cópia, vendo o que cada uma muda (D-036). */
+  async resolveConflicts(): Promise<void> {
+    if (!this.available("conflicts") || !this.session) return;
+    await this.checkConflicts();
+    if (this.conflicts.length === 0) {
+      new Notice(t("conflict.none"));
+      return;
+    }
+    const session = this.session;
+    const conflicts = this.conflicts;
+    const choice = await chooseSide(this.app, tn("conflict.title", conflicts.length), [
+      { label: tn("conflict.keep", conflicts.length), value: "" },
+      ...conflicts.map((c) => ({ label: t("conflict.take", { copy: basename(c.copy) }), value: c.diff.split("\n").slice(2).join("\n") })),
+    ]);
+    if (choice === null || session !== this.session) return;
+    const r = choice === 0 ? await resolveConflict(this.host.callBase(), session.csvPath, "keep") : await resolveConflict(this.host.callBase(), conflicts[choice - 1]!.copy, "take");
+    if (r.kind !== "resolved") this.showBanner(t("banner.refused_plain", { reason: errorText(r.code, r.message) }));
+    await this.reload();
+    await this.checkConflicts();
   }
 
   async onUnloadFile(_file: TFile): Promise<void> {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.reloadTimer = null;
-    this.session = null;
+    this.dropSession();
     this.proj = null;
     this.changed.clear();
     this.host.changedCountUpdated(this);
@@ -318,19 +372,32 @@ export class GridView extends FileView {
 
   async onClose(): Promise<void> {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
+    this.dropSession();
     this.changed.clear();
     this.host.changedCountUpdated(this);
   }
 
+  /** Devolve a sessão dividida e para de ouvir as leituras dela (D-037). */
+  private dropSession(): void {
+    this.stopListening?.();
+    this.stopListening = null;
+    if (this.session) this.host.releaseSession(this.session);
+    this.session = null;
+  }
+
   /** Lê de novo e redesenha; devolve o resultado da sessão (a medição usa os tempos). */
   async reload(): Promise<LoadResult | null> {
-    const session = this.session;
-    if (!session) return null;
-    const result = await session.load();
-    if (session !== this.session || result.kind === "stale") return result;
+    return this.session ? this.session.load() : null;
+  }
+
+  /** Cada leitura da sessão, pedida por este painel ou por outro do mesmo CSV, chega aqui (D-037). */
+  private async applyLoad(session: CsvSession, result: LoadResult): Promise<void> {
+    if (session !== this.session) return;
     if (result.kind === "error") {
-      this.showBanner(t("banner.read_failed", { reason: errorText(result.code, result.message) }));
-      return result;
+      // O CSV fora do UTF-8 é unsupported_document; a faixa aponta a conversão (D-035).
+      const key = result.code === "unsupported_document" ? "banner.read_failed_encoding" : "banner.read_failed";
+      this.showBanner(t(key, { reason: errorText(result.code, result.message) }));
+      return;
     }
     for (const key of result.changed) this.changed.add(key);
     const table = result.table;
@@ -339,7 +406,6 @@ export class GridView extends FileView {
     this.refresh();
     await this.checkLock();
     this.host.changedCountUpdated(this);
-    return result;
   }
 
   /** Refaz a projeção pela visualização aberta e redesenha (depois de ler ou de mudar a visualização). */
@@ -422,6 +488,7 @@ export class GridView extends FileView {
   // ----- ações dos comandos (GRD-01) -----
 
   async addRow(): Promise<void> {
+    if (!this.available("add-row")) return;
     const table = this.table();
     if (!this.session || !table || !this.writable()) return;
     if (!table.named && !this.isEmptyCsv(table)) {
@@ -438,6 +505,7 @@ export class GridView extends FileView {
   }
 
   async deleteRow(): Promise<void> {
+    if (!this.available("delete-row")) return;
     const table = this.table();
     if (!this.session || !table || !this.writable()) return;
     if (this.isDraftRow(this.active.row)) {
@@ -456,6 +524,7 @@ export class GridView extends FileView {
   }
 
   async renameRow(): Promise<void> {
+    if (!this.available("rename-row")) return;
     const table = this.table();
     if (!this.session || !table || !this.writable()) return;
     if (!table.named) {
@@ -515,6 +584,7 @@ export class GridView extends FileView {
   }
 
   async undo(): Promise<void> {
+    if (!this.available("undo")) return;
     if (!this.session || !this.writable()) return;
     const r = await this.session.undo();
     if (r.kind === "refused" && r.op?.action === "edit") {
@@ -525,6 +595,7 @@ export class GridView extends FileView {
   }
 
   async redo(): Promise<void> {
+    if (!this.available("redo")) return;
     if (!this.session || !this.writable()) return;
     await this.afterWrite(await this.session.redo(), "");
   }
@@ -711,6 +782,7 @@ export class GridView extends FileView {
 
   /** O histórico do arquivo pelo op.history (GRA-01): quem, quando, a operação. */
   async showHistory(): Promise<void> {
+    if (!this.available("history")) return;
     if (!this.file || !this.session) return;
     const r = await readHistory(this.host.callBase(), this.session.csvPath, HISTORY_LIMIT);
     if (r.kind !== "ok") {
@@ -869,6 +941,13 @@ export class GridView extends FileView {
   private sheet: FormulaSheet | null = null;
   private footerTexts = new Map<string, string>();
 
+  /** A função depende de uma capacidade que o incisa não anuncia: avisa e não faz (P-16). */
+  private available(feature: string): boolean {
+    if (this.host.featureAvailable(feature)) return true;
+    new Notice(t("incisa.feature_missing", { command: t(`command.${feature.replace(/-/g, "_")}`) }));
+    return false;
+  }
+
   private csv() {
     return this.file ? this.host.configStore().config.csvs[this.file.path] : undefined;
   }
@@ -931,6 +1010,10 @@ export class GridView extends FileView {
     if (!table || !this.proj) return;
     const name = bar.createEl("button", { cls: "tabulae-bar-view", text: this.viewName || t("view.unnamed"), attr: { "aria-label": t("view.pick") } });
     name.addEventListener("click", () => void this.chooseView());
+    if (this.conflicts.length > 0) {
+      const c = bar.createEl("button", { cls: "tabulae-bar-item tabulae-bar-conflict", text: tn("bar.conflicts", this.conflicts.length), attr: { "aria-label": t("command.conflicts") } });
+      c.addEventListener("click", () => void this.resolveConflicts());
+    }
     const total = rowCount(table);
     const shown = this.proj.rows.length;
     bar.createSpan({ cls: "tabulae-bar-count", text: shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total }) });
@@ -958,6 +1041,10 @@ export class GridView extends FileView {
     if (r.kind === "committed" || r.kind === "already") {
       this.hideBanner();
       if (reloadOnSuccess || r.kind === "already") await this.reload();
+    } else if (r.kind === "refused" && r.code === "fields_changed") {
+      // O cabeçalho mudou por fora: relê para a grade mostrar as colunas de agora (D-034).
+      await this.reload();
+      this.showBanner(t("banner.refused", { reason: errorText(r.code, r.message), typed: r.typed || typed }));
     } else if (r.kind === "refused") {
       this.showBanner(r.typed || typed ? t("banner.refused", { reason: errorText(r.code, r.message), typed: r.typed || typed }) : t("banner.refused_plain", { reason: errorText(r.code, r.message) }));
     } else if (r.kind === "error") {

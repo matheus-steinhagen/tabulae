@@ -69,7 +69,7 @@ export function stats(values: number[]): Stats {
 export async function measureView(view: GridView, reps: number): Promise<Record<string, unknown> | null> {
   const file = view.file;
   const moved = () => view.file !== file;
-  const open = { total: [] as number[], incisa: [] as number[], fields: [] as number[], build: [] as number[], paint: [] as number[] };
+  const open = { total: [] as number[], incisa: [] as number[], build: [] as number[], paint: [] as number[] };
   const edit = { write: [] as number[], untilShown: [] as number[] };
   let failures = 0;
   const failureCodes: string[] = [];
@@ -81,7 +81,7 @@ export async function measureView(view: GridView, reps: number): Promise<Record<
       const r = await view.reload();
       if (!r || r.kind !== "ok") {
         failures++;
-        failureCodes.push(r ? (r.kind === "error" ? r.code : r.kind) : "no_session");
+        failureCodes.push(r ? r.code : "no_session");
         continue;
       }
       const paintStart = performance.now();
@@ -89,7 +89,6 @@ export async function measureView(view: GridView, reps: number): Promise<Record<
       const end = performance.now();
       open.total.push(end - start);
       open.incisa.push(r.timings.queryMs);
-      open.fields.push(r.timings.fieldsMs);
       open.build.push(r.timings.buildMs);
       open.paint.push(end - paintStart);
     }

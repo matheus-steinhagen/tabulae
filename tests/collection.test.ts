@@ -2,10 +2,10 @@
 // contra o incisa real, numa pasta temporária.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCsv, readHistory } from "../src/core/collection.js";
+import { convertCsv, createCsv, listConflicts, readHistory, resolveConflict } from "../src/core/collection.js";
 import { CsvSession } from "../src/core/csvSession.js";
 import { REAL_INCISA, realIncisaAvailable } from "./helpers.js";
 
@@ -34,3 +34,48 @@ test("o CSV nasce vazio, abre, ganha a primeira linha com nome e aparece no hist
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("o CSV fora do UTF-8 não abre; a conversão mostra a prévia, grava o novo ao lado e o original fica (D-035)", { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tabulae-conv-"));
+  try {
+    const call = { executable: REAL_INCISA, env: { ...process.env, XDG_STATE_HOME: join(dir, "state") } };
+    const csv = join(dir, "Antigo.csv");
+    const original = Buffer.from("nome,cidade\nJos\xe9,S\xe3o Paulo\n", "latin1");
+    writeFileSync(csv, original);
+    const failed = await new CsvSession(csv, call).load();
+    assert.ok(failed.kind === "error" && failed.code === "unsupported_document", JSON.stringify(failed));
+    const p = await convertCsv(call, csv, "cp1252", "Antigo (UTF-8)", true);
+    assert.deepEqual(p, { kind: "preview", text: "nome,cidade\nJosé,São Paulo", records: 1 });
+    assert.equal(existsSync(join(dir, "Antigo (UTF-8).csv")), false, "a prévia não grava");
+    const r = await convertCsv(call, csv, "cp1252", "Antigo (UTF-8)", false);
+    assert.equal(r.kind, "converted", JSON.stringify(r));
+    assert.equal(readFileSync(join(dir, "Antigo (UTF-8).csv"), "utf8"), "nome,cidade\nJosé,São Paulo\n");
+    assert.deepEqual(readFileSync(csv), original);
+    assert.equal((await convertCsv(call, csv, "cp1252", "Antigo (UTF-8)", false)).kind, "refused", "nunca sobrescreve");
+    assert.equal((await convertCsv(call, csv, "nao-existe", "Outro", true)).kind, "refused");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("as cópias de conflito: listar com o diff, ficar com a cópia, depois nenhuma (D-036)", { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tabulae-conf-"));
+  try {
+    const call = { executable: REAL_INCISA, env: { ...process.env, XDG_STATE_HOME: join(dir, "state") } };
+    const csv = join(dir, "C.csv");
+    const copy = join(dir, "C.sync-conflict-20261112-101010-ABCDEFG.csv");
+    writeFileSync(csv, "a,b\n1,2\n");
+    writeFileSync(copy, "a,b\n1,3\n");
+    const l = await listConflicts(call, csv);
+    assert.ok(l.kind === "ok" && l.conflicts.length === 1 && l.conflicts[0]!.copy === copy && l.conflicts[0]!.diff.includes("+1,3"), JSON.stringify(l));
+    assert.equal((await resolveConflict(call, copy, "take")).kind, "resolved");
+    assert.equal(readFileSync(csv, "utf8"), "a,b\n1,3\n");
+    assert.equal(existsSync(copy), false);
+    const after = await listConflicts(call, csv);
+    assert.ok(after.kind === "ok" && after.conflicts.length === 0);
+    assert.equal((await resolveConflict(call, csv, "keep")).kind, "refused", "sem cópia, not_found");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+

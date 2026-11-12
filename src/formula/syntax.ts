@@ -27,6 +27,9 @@
  *   coluna(nome) dá o índice da coluna ou -1; a que não existe faz a
  *   tradução devolver null (#REF!, FOR-01). endereço(col, linha) escreve uma
  *   célula (o motor: "B3"; o ODF: "[.B3]"; ver a1 e odf).
+ * - toColumnA1(fórmula, coluna, linhas) é a mesma tradução para a fórmula
+ *   de matriz da coluna inteira: cada referência vira a coluna toda
+ *   (D-029, L-03 de formula/engine).
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -192,3 +195,20 @@ export function toA1(formula: string, column: (name: string) => number, row: num
   });
   return broken ? null : out;
 }
+
+/** A fórmula de matriz da coluna inteira: cada [@x] vira a coluna x da linha 1 à última; null se alguma coluna não existe. */
+export function toColumnA1(formula: string, column: (name: string) => number, rows: number): string | null {
+  let broken = false;
+  const out = scan(formula, {
+    ref: (r) => {
+      const col = column(r.column);
+      if (col < 0) {
+        broken = true;
+        return "";
+      }
+      return a1Range(col, 0, Math.max(0, rows - 1));
+    },
+  });
+  return broken ? null : out;
+}
+

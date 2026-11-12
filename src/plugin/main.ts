@@ -20,7 +20,10 @@
  *   no Obsidian; as teclas da grade chamam as mesmas ações (GRD-01).
  * - ensureIncisa() lê o manifesto uma vez por sessão do Obsidian (ou depois
  *   que o caminho muda) e confere o contrato e as capacidades da fase
- *   (PHASE1_CAPABILITIES); o diagnóstico mostra o resultado (GRD-13).
+ *   do núcleo (CORE_CAPABILITIES); o diagnóstico mostra o resultado
+ *   (GRD-13), também as capacidades de fora do núcleo que faltam.
+ * - featureAvailable(função) diz se o incisa anuncia a capacidade de que a
+ *   função depende (P-16, D-032); o comando sem ela some da paleta.
  * - O contador da barra de status mostra as linhas mudadas por fora na grade
  *   da área principal usada por último (getMostRecentLeaf); um clique vai à próxima; o comando "limpar os destaques" zera
  *   (DEC-44).
@@ -54,7 +57,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -81,13 +84,13 @@ import { join } from "node:path";
 import { GridView, VIEW_TYPE, type GridHost } from "./gridView.js";
 import { SettingsTab, incisaEnv, incisaPath } from "./settings.js";
 import { errorText, t, tn } from "./locale.js";
-import { askNewCsv, askText } from "./modals.js";
+import { askConvert, askNewCsv, askText } from "./modals.js";
 import { blockUnderCursor, refreshEmbeds, registerEmbeds } from "./embed.js";
 import { ReadCache } from "../core/readCache.js";
-import { createCsv } from "../core/collection.js";
+import { convertCsv, createCsv } from "../core/collection.js";
 import { parseBlock } from "../view/embed.js";
 import { measureView } from "./measure.js";
-import { PHASE1_CAPABILITIES, checkManifest, readManifest } from "../incisa/manifest.js";
+import { ALL_CAPABILITIES, CORE_CAPABILITIES, capabilityOf, checkManifest, readManifest } from "../incisa/manifest.js";
 import { CsvSession, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
 import { ConfigStore } from "./configStore.js";
 import { renameCsv } from "../view/config.js";
@@ -98,10 +101,12 @@ const MEASURE_FILE = ".tabulae-medicao.jsonl";
 const MEASURE_REPS = 10;
 const FILE_WAIT_TRIES = 40;
 const FILE_WAIT_MS = 50;
+/** As codificações oferecidas na conversão, as mais comuns de planilhas antigas; nomes do Python, que o incisa usa (D-370 dele). */
+const ENCODINGS = ["cp1252", "latin-1", "iso-8859-15", "cp850", "mac-roman", "utf-16"] as const;
 
 export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
-  private incisaChecked: { path: string; ok: boolean } | null = null;
+  private incisaChecked: { path: string; ok: boolean; present: Set<string> } | null = null;
   private measuring = false;
   private store: ConfigStore | null = null;
   private cache: ReadCache | null = null;
@@ -113,7 +118,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       const session = new CsvSession(path, this.callBase());
       const r = await session.load();
       if (r.kind === "ok") return r.table;
-      throw new Error(r.kind === "error" ? errorText(r.code, r.message) : r.kind);
+      throw new Error(errorText(r.code, r.message));
     });
     const invalidate = (file: unknown, oldPath?: string) => {
       if (!(file instanceof TFile) || file.extension !== "csv") return;
@@ -123,8 +128,16 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       if (oldPath && base) this.cache?.invalidate(join(base, oldPath));
     };
     this.registerEvent(this.app.vault.on("modify", (file) => invalidate(file)));
-    this.registerEvent(this.app.vault.on("delete", (file) => invalidate(file)));
-    this.registerEvent(this.app.vault.on("create", (file) => invalidate(file)));
+    // Uma cópia de conflito do Syncthing chega ou sai como outro arquivo da pasta: as grades conferem de novo (D-036).
+    const recheck = (file: unknown) => {
+      if (!(file instanceof TFile) || file.extension !== "csv") return;
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        const view = leaf.view;
+        if (view instanceof GridView && view.file && view.file !== file && view.file.parent === file.parent) void view.checkConflicts();
+      }
+    };
+    this.registerEvent(this.app.vault.on("delete", (file) => (invalidate(file), recheck(file))));
+    this.registerEvent(this.app.vault.on("create", (file) => (invalidate(file), recheck(file))));
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         invalidate(file, oldPath);
@@ -137,7 +150,25 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       absolutePath: (file) => this.absolutePath(file),
       openCsv: (file, view) => this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false),
     });
-    this.addCommand({ id: "new-csv", name: t("command.new_csv"), callback: () => void this.newCsv() });
+    this.addCommand({
+      id: "new-csv",
+      name: t("command.new_csv"),
+      checkCallback: (checking) => {
+        if (!this.featureAvailable("new-csv")) return false;
+        if (!checking) void this.newCsv();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "convert-csv",
+      name: t("command.convert_csv"),
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!(file instanceof TFile) || file.extension !== "csv" || !this.featureAvailable("convert-csv")) return false;
+        if (!checking) void this.convertCsv(file);
+        return true;
+      },
+    });
     this.addCommand({
       id: "open-embed-source",
       name: t("command.open_embed_source"),
@@ -227,6 +258,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["edit-footer", (v) => v.editFooter()],
       ["copy-markdown", (v) => v.copyMarkdown()],
       ["history", (v) => v.showHistory()],
+      ["conflicts", (v) => v.resolveConflicts()],
     ];
     for (const [id, action] of gridActions) {
       this.addCommand({
@@ -234,7 +266,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         name: t(`command.${id.replace(/-/g, "_")}`),
         checkCallback: (checking) => {
           const view = this.activeGrid();
-          if (!view?.session) return false;
+          if (!view?.session || !this.featureAvailable(id)) return false;
           if (!checking) void action(view);
           return true;
         },
@@ -326,6 +358,32 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     if (file) await this.app.workspace.getLeaf(false).openFile(file);
   }
 
+  /** Converte para UTF-8 (D-035): o incisa grava um CSV novo ao lado, na codificação que a pessoa escolhe, e o novo abre. */
+  private async convertCsv(file: TFile): Promise<void> {
+    const abs = this.absolutePath(file);
+    if (abs === null) {
+      new Notice(t("banner.no_filesystem"));
+      return;
+    }
+    if (!(await this.ensureIncisa())) {
+      new Notice(t("banner.incisa_unavailable"));
+      return;
+    }
+    const answer = await askConvert(this.app, file.basename, ENCODINGS, async (encoding, name) => {
+      const r = await convertCsv(this.callBase(), abs, encoding, name, true);
+      return r.kind === "preview" ? { kind: "ok", text: r.text, records: r.records } : { kind: "failed", reason: r.kind === "converted" ? "" : errorText(r.code, r.message) };
+    });
+    if (!answer) return;
+    const r = await convertCsv(this.callBase(), abs, answer.encoding, answer.name, false);
+    if (r.kind !== "converted") {
+      new Notice(t("convert.failed", { reason: r.kind === "preview" ? "" : errorText(r.code, r.message) }), 0);
+      return;
+    }
+    const folder = file.parent && !file.parent.isRoot() ? `${file.parent.path}/` : "";
+    const created = await this.waitForFile(`${folder}${answer.name}.csv`);
+    if (created) await this.app.workspace.getLeaf(false).openFile(created);
+  }
+
   /** O arquivo criado pelo incisa aparece na vault quando o Obsidian o vê no disco (poucos ms, F-06). */
   private async waitForFile(path: string): Promise<TFile | null> {
     for (let i = 0; i < FILE_WAIT_TRIES; i++) {
@@ -334,6 +392,26 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       await new Promise((resolve) => window.setTimeout(resolve, FILE_WAIT_MS));
     }
     return null;
+  }
+
+  /** Uma sessão por CSV, dividida entre os painéis que o mostram (D-037). */
+  private readonly sessions = new Map<string, { session: CsvSession; users: number }>();
+
+  acquireSession(csvPath: string): CsvSession {
+    const shared = this.sessions.get(csvPath);
+    if (shared) {
+      shared.users++;
+      return shared.session;
+    }
+    const session = new CsvSession(csvPath, this.callBase(), this.pendingStore());
+    this.sessions.set(csvPath, { session, users: 1 });
+    return session;
+  }
+
+  releaseSession(session: CsvSession): void {
+    const shared = this.sessions.get(session.csvPath);
+    if (!shared || shared.session !== session) return;
+    if (--shared.users <= 0) this.sessions.delete(session.csvPath);
   }
 
   pendingStore(): PendingStore {
@@ -350,9 +428,16 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     const path = incisaPath(this.app);
     if (this.incisaChecked?.path === path) return this.incisaChecked.ok;
     const result = await readManifest(path);
-    const ok = result.ok && checkManifest(result.manifest, PHASE1_CAPABILITIES).contractOk && checkManifest(result.manifest, PHASE1_CAPABILITIES).missing.length === 0;
-    this.incisaChecked = { path, ok };
-    return ok;
+    const check = result.ok ? checkManifest(result.manifest, CORE_CAPABILITIES) : null;
+    const present = new Set(result.ok ? result.manifest.capabilities.map((c) => c.id) : []);
+    this.incisaChecked = { path, ok: check !== null && check.contractOk && check.missing.length === 0, present };
+    return this.incisaChecked.ok;
+  }
+
+  /** Se o incisa anuncia a capacidade de que a função depende (P-16); antes da primeira conferência, sim. */
+  featureAvailable(feature: string): boolean {
+    const capability = capabilityOf(feature);
+    return capability === null || !this.incisaChecked || this.incisaChecked.present.has(capability);
   }
 
   async diagnose(): Promise<void> {
@@ -363,11 +448,13 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       new Notice(t("diagnose.unreachable", { path, reason: result.reason }), 0);
       return;
     }
-    const check = checkManifest(result.manifest, PHASE1_CAPABILITIES);
+    const check = checkManifest(result.manifest, CORE_CAPABILITIES);
+    const optional = checkManifest(result.manifest, ALL_CAPABILITIES).missing.filter((c) => !check.missing.includes(c));
     if (!check.contractOk) new Notice(t("diagnose.contract", { path, contract: String(result.manifest.contractVersion) }), 0);
     else if (check.missing.length > 0) new Notice(t("diagnose.missing", { path, missing: check.missing.join(", ") }), 0);
+    else if (optional.length > 0) new Notice(t("diagnose.partial", { path, version: result.manifest.version, missing: optional.join(", ") }), 0);
     else new Notice(t("diagnose.ok", { path, version: result.manifest.version }));
-    this.incisaChecked = { path, ok: check.contractOk && check.missing.length === 0 };
+    this.incisaChecked = { path, ok: check.contractOk && check.missing.length === 0, present: new Set(result.manifest.capabilities.map((c) => c.id)) };
   }
 
   changedCountUpdated(view: GridView): void {

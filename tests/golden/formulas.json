@@ -1,5 +1,5 @@
 {
- "generator": "app/org.libreoffice.LibreOffice/x86_64/stable ",
+ "generator": "LibreOffice 26.8.1.1 (org.libreoffice.LibreOffice)",
  "cases": {
   "geral": {
    "rows": [
@@ -45,7 +45,9 @@
      "TRUE",
      "Ana",
      "!",
-     "#VALUE!"
+     "#VALUE!",
+     "65",
+     "0.8333"
     ],
     [
      "10",
@@ -89,7 +91,9 @@
      "FALSE",
      "  beta  gama ",
      "x!",
-     "#VALUE!"
+     "#VALUE!",
+     "100",
+     "3"
     ],
     [
      "-3",
@@ -133,7 +137,9 @@
      "TRUE",
      "TRUE",
      "!",
-     "-2"
+     "-2",
+     "-30",
+     "-1"
     ],
     [
      "0.3",
@@ -177,7 +183,9 @@
      "FALSE",
      "ção",
      "7!",
-     "#VALUE!"
+     "#VALUE!",
+     "3",
+     "0"
     ]
    ],
    "footers": [

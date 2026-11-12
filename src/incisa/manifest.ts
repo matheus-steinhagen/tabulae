@@ -15,7 +15,12 @@
  * - readManifest(executável) devolve { ok: true, manifest } ou { ok: false,
  *   reason }; nunca lança por causa do incisa.
  * - checkManifest(manifest, necessárias) devolve contractOk e a lista das
- *   capacidades ausentes, na ordem pedida.
+ *   capacidades ausentes, na ordem pedida (por padrão, CORE_CAPABILITIES).
+ * - CORE_CAPABILITIES: sem elas, a grade não abre. FEATURE_CAPABILITIES: as
+ *   outras, cada uma com as funções (ids de comando) que desliga quando
+ *   falta; capabilityOf(função) dá a capacidade de uma função, ou null.
+ *   ALL_CAPABILITIES junta as duas; um teste confere que toda capacidade
+ *   chamada em src/ está nela.
  * - fingerprint(manifest) é uma cadeia estável: versão, contrato e as
  *   capacidades em ordem alfabética.
  *
@@ -27,7 +32,7 @@
  * tests/manifest.test.ts, tests/incisa-real.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 1.6. D-003.
+ * Especificação, seção 1.6. D-003, D-032, D-033.
  *
  * NOTAS PARA IA
  * O manifesto real traz "capabilities" como lista de objetos com "id" e
@@ -35,15 +40,41 @@
  * vêm no topo; confira com `incisa --manifest` antes de mudar a leitura.
  *
  * DIÁRIO DE DECISÕES
- * L-01 (2026-11-11): as capacidades necessárias da fase 1 ficam numa
- *   constante deste módulo. Por quê: uma lista só, citada pelo diagnóstico e
- *   pelos testes. Status: ativa.
+ * L-01 (2026-11-11): as capacidades necessárias ficam em constantes deste
+ *   módulo. Por quê: uma lista só, citada pelo diagnóstico e pelos testes.
+ *   Status: ativa.
+ * L-02 (2026-11-12): uma capacidade fora do núcleo que falta desliga só as
+ *   funções dela (o comando some da paleta; a tecla e o menu avisam). Por
+ *   quê: ARQ-02; um incisa antigo sem op.history ainda abre e edita
+ *   (P-16). Status: ativa.
  */
 
 import { execFile } from "node:child_process";
 import { CONTRACT_VERSION } from "./envelope.js";
 
-export const PHASE1_CAPABILITIES = ["record.query", "record.edit", "request.status", "collection.fields"] as const;
+/** Sem estas, a grade não abre nem edita (o incisa fica "indisponível"). */
+export const CORE_CAPABILITIES = ["record.query", "record.edit", "request.status"] as const;
+
+/** As outras capacidades que o tabulae usa, cada uma com as funções que desliga quando falta. */
+export const FEATURE_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
+  "record.add": ["add-row", "new-csv"],
+  "record.delete": ["delete-row"],
+  "record.rename": ["rename-row"],
+  "op.undo": ["undo"],
+  "op.redo": ["redo"],
+  "op.history": ["history"],
+  "collection.convert": ["convert-csv"],
+  "conflict.list": ["conflicts"],
+  "conflict.resolve": ["conflicts"],
+};
+
+export const ALL_CAPABILITIES: readonly string[] = [...CORE_CAPABILITIES, ...Object.keys(FEATURE_CAPABILITIES)];
+
+/** A capacidade de que uma função (o id do comando) depende, se não é do núcleo. */
+export function capabilityOf(feature: string): string | null {
+  for (const [capability, features] of Object.entries(FEATURE_CAPABILITIES)) if (features.includes(feature)) return capability;
+  return null;
+}
 
 export interface Capability {
   id: string;
@@ -98,7 +129,7 @@ export function readManifest(executable: string, env?: NodeJS.ProcessEnv): Promi
   });
 }
 
-export function checkManifest(manifest: Manifest, required: readonly string[] = PHASE1_CAPABILITIES): ManifestCheck {
+export function checkManifest(manifest: Manifest, required: readonly string[] = CORE_CAPABILITIES): ManifestCheck {
   const present = new Set(manifest.capabilities.map((c) => c.id));
   return {
     contractOk: manifest.contractVersion === CONTRACT_VERSION,
