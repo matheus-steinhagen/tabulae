@@ -276,3 +276,105 @@ O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL)
 
 1. `npm run check` e `npm test` passam; o filtro tem testes cruzados com o `record.query` real (os mesmos casos, o mesmo resultado); a ordem, a validação da configuração e a janela visível com larguras variáveis têm testes puros; o exemplo da configuração da versão 1 e o inválido são gerados pelo código e validados.
 2. Na vault de teste, no Obsidian: cada peça da 4.2 pelo teclado e pelo menu; uma visualização com nome aberta por um link com subcaminho; uma coluna de intenção criada, preenchida e materializada; uma coluna acrescentada por fora avisada.
+
+> **Fase 4 aceita pelo Stein em 2026-11-11** ("a fase 4 está aceita"). O problema relatado na troca de visualização ficou como provável engano de uso, nas palavras do Stein.
+
+---
+
+## 5. Fase 5 — os itens pequenos
+
+> **"Faz agora os itens pequenos, as fórmulas e o bloco embutido"**, do Stein, em 2026-11-11 (vale para as fases 5, 6 e 7).
+
+### 5.1 Para quê
+
+Fechar o que falta no uso do dia a dia com pouco código: criar um CSV pelo Obsidian, levar uma tabela para uma nota, espiar um CSV sem abri-lo e ver quem mexeu no arquivo.
+
+### 5.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | **Novo CSV…** (comando): o nome, na pasta da nota aberta (ou na raiz), e "as linhas têm nome", marcado. O incisa cria o arquivo vazio (`record.add` na pasta) e recusa o nome que não aceita. Marcado, a tela pede o nome da primeira linha. Desmarcado, abre a grade vazia: Tab cria uma coluna de intenção, e o primeiro valor cria a linha. A grade vazia diz o que fazer; Ctrl+= nela pede o nome da primeira linha | GRD-03, DEC-12, DEC-40; D-025 |
+| 2 | **Copiar a visualização como tabela Markdown** (comando): a coluna do nome (ou do número), as colunas mostradas, as linhas filtradas e ordenadas, o valor mostrado | GRA-17; D-027 |
+| 3 | **A prévia ao passar o mouse** sobre um link de `.csv`: as primeiras 8 linhas da visualização padrão, ou da citada no subcaminho, numa janela do Obsidian; a leitura é a compartilhada | GRA-13, F-06; D-026, D-027 |
+| 4 | **Histórico do arquivo** (comando): as 50 operações mais novas do `op.history`, com quando, quem (`caller`), a operação, as desta sessão marcadas e as que se podem desfazer | GRA-01; D-025 |
+
+### 5.3 O que não entra
+
+O comando de teclado para a prévia (GRA-13 pede; o `hover-link` vem do mouse; P-13); os valores de antes e depois no histórico e "reverter" a partir dele (G-168, S-06); o locale de exibição dos números (VAL-02).
+
+### 5.4 Aceite da fase 5
+
+1. `npm run check` e `npm test` passam; criar o CSV vazio, abri-lo, gravar a primeira linha com nome e lê-lo no histórico são testados contra o incisa real (`tests/collection.test.ts`); a tabela Markdown e a leitura compartilhada têm testes puros.
+2. Na vault de teste: um CSV criado com e sem nome nas linhas; uma visualização copiada e colada numa nota; a prévia de um link `[[Livros.csv]]`; o histórico depois de algumas edições.
+
+---
+
+## 6. Fase 6 — as fórmulas
+
+### 6.1 Para quê
+
+Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com o mesmo resultado do LibreOffice e nada gravado no arquivo (DEC-22, DEC-26).
+
+### 6.2 O que entra
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | **A coluna de fórmula**, por linha, no fim, só do tabulae: "Nova coluna de fórmula…" (comando e menu da coluna), ou `=` no começo do nome em "inserir coluna"; Enter numa célula dela edita a fórmula; apagar a coluna tira a fórmula da configuração. A célula mostra o valor; o cabeçalho, a fórmula. A fórmula entra no filtro e na ordem pelo valor mostrado | DEC-22, FOR-01; D-030 |
+| 2 | **O rodapé**, por coluna, na visualização aberta: "Rodapé da coluna…"; calcula sobre as linhas que a visualização mostra (o filtro vale), também sobre as colunas de fórmula; vazio o tira | DEC-22, FOR-02; D-030 |
+| 3 | **A sintaxe do LibreOffice na língua do locale:** `=SOMA([valor])`, `=[@preço]*[@qtd]`, `=SE([@nota]>7,5;"sim";"não")`; guardada na forma canônica (`SUM`, `IF`, ponto decimal) no `data.json` | FOR-03, FOR-05, FOR-06; D-028 |
+| 4 | **Só referências estruturadas:** `[@coluna]` (a célula da mesma linha), `[coluna]` (a coluna inteira), `[@[nome com espaço]]`. A que não existe mostra `#REF!`; o ciclo, `Err:522`; uma função fora do subconjunto é recusada na hora, com o nome dela | FOR-01, FOR-05, DEC-26; D-028 |
+| 5 | **O motor**, HyperFormula 3.5.0, num módulo só, e **a bateria contra o LibreOffice** (seção 6.4) | ARQ-09, GRA-09, VAL-06; D-029 |
+
+### 6.3 O subconjunto de funções
+
+Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTBLANK`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `MOD`, `POWER`, `SQRT`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `SUMIF`, `COUNTIF`, `AVERAGEIF`, `SUMPRODUCT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EDATE`, `EOMONTH`, `MEDIAN`, `ISBLANK`. Uma função entra só com caso na bateria que passa contra o LibreOffice (um teste confere).
+
+### 6.4 A bateria
+
+- `bench/formulaBattery.ts` tem os casos (dados inventados, fórmulas por linha e de rodapé); `npm run oracle` escreve um `.fods` com eles, pede ao LibreOffice 26.8 do Flatpak o CSV de cada folha, sem interface, e grava `tests/golden/formulas.json`; `tests/formulaOracle.test.ts` compara o motor com esse arquivo, que nunca é escrito à mão.
+- O valor do CSV entra no motor e no `.fods` pela mesma regra: vazio, número (`^-?\d+(\.\d+)?$`), data (`AAAA-MM-DD`) ou texto.
+- O LibreOffice escolhe sozinho mostrar um resultado como data; a comparação é pelo número.
+- **Divergências declaradas** (o teste exige que cada uma ainda exista, para que uma correção do motor apareça): o texto `TRUE` numa conta (o LibreOffice o converte em 1; o tabulae nunca interpreta o texto do CSV e dá `#VALUE!`); o ano antes de 1900 em `DATE` (o HyperFormula soma 1900, como o Excel).
+
+### 6.5 O que não entra
+
+A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); `PROCV`, `SUBTOTAL` e as séries (P-14); a exportação com as fórmulas em `A1` (FOR-05, DEC-32); o locale de exibição do número (VAL-02: o resultado sai com ponto decimal, até 15 algarismos); a versão do analisador guardada junto da fórmula (FOR-03); o valor completo "a um atalho" (VAL-06); o tempo e a memória do motor com 30 mil linhas no Celeron (ARQ-09; P-15).
+
+### 6.6 Aceite da fase 6
+
+1. `npm run check` e `npm test` passam; a bateria passa contra o arquivo gerado pelo LibreOffice; a tradução e o motor têm testes.
+2. Na vault de teste: uma coluna de fórmula por linha, um rodapé, uma fórmula com nome pt-BR (`SOMA`, `SE`) e vírgula decimal, uma referência a uma coluna que não existe (`#REF!`), um ciclo (`Err:522`), uma função fora do subconjunto recusada.
+
+---
+
+## 7. Fase 7 — o bloco embutido
+
+### 7.1 Para quê
+
+Uma tabela de CSV dentro de uma nota, só para leitura, que se atualiza sozinha (DEC-06, EMB-01).
+
+### 7.2 O que entra
+
+````markdown
+```tabulae
+source: [[Livros]]
+view: Emprestados
+filter: autor == this.autor
+filter: ano >= 1960
+columns: autor, ano, nota
+limit: 20
+```
+````
+
+| # | Peça | Origem no diário |
+|---|---|---|
+| 1 | **As chaves** `source:` (obrigatória; link, com ou sem `[[ ]]` e `.csv`), `view:`, `filter:` (uma condição por linha, com os operadores do `where` do incisa: `==`, `!=`, `>`, `<`, `>=`, `<=`, `contains`, `campo exists`, `!campo exists`), `columns:` e `limit:` (padrão 100). As condições valem juntas, e juntas com o filtro da visualização | EMB-01; D-031 |
+| 2 | **`this.<propriedade>`**: o valor da propriedade da nota que tem o bloco (numa lista, o primeiro item) | EMB-01, F-04 |
+| 3 | **Só leitura**, com a mesma projeção da grade (filtro, ordem, colunas de fórmula); "… e mais N linhas"; o botão "Abrir no tabulae" e o comando "Abrir o CSV do bloco sob o cursor", na visualização do bloco | DEC-06, EMB-01 |
+| 4 | **A leitura compartilhada por CSV**, feita só quando o bloco aparece na tela, refeita quando o CSV muda; o bloco se redesenha também quando a configuração muda | EMB-02, VIS-05; D-026 |
+| 5 | **O motivo no lugar da tabela:** sem `source:`, CSV ausente, visualização ou coluna que não existe, linha não entendida, filtro que o incisa recusaria | EMB-01 |
+
+### 7.3 Aceite da fase 7
+
+1. `npm run check` e `npm test` passam; o texto do bloco e o filtro com `this.` têm testes puros.
+2. Na vault de teste: dois blocos do mesmo CSV numa nota (uma leitura), um bloco com `this.autor`, um bloco que se atualiza quando a grade grava, um CSV ausente e o comando que abre o CSV do bloco.

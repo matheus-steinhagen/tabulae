@@ -32,7 +32,8 @@
  *   undo(), redo() — só as operações do próprio tabulae nesta sessão
  *     (D-018); a recusa do undo traz a operação (op), e revert(op) grava de
  *     volta o valor de antes de uma célula.
- * - canUndo(), canRedo() para os comandos.
+ * - canUndo(), canRedo() para os comandos; ownOperationIds, os operation_id
+ *   gravados por esta sessão (o histórico os marca, GRA-01).
  * - resolvePendingWrites() pergunta ao incisa por cada gravação pendente
  *   deste CSV; isPending(key, column) diz se a célula está "em confirmação".
  *
@@ -158,6 +159,8 @@ export class CsvSession {
   private generation = 0;
   private ownHashes = new Set<string>();
   private skipNextDiff = false;
+  /** As operações gravadas por esta sessão, para o histórico marcá-las (GRA-01). */
+  readonly ownOperationIds = new Set<string>();
   private undoStack: OwnOperation[] = [];
   private redoStack: { undoOperationId: string; op: OwnOperation }[] = [];
 
@@ -333,6 +336,7 @@ export class CsvSession {
 
   private pushOwn(r: WriteResult, op: Omit<OwnOperation, "operationId">): void {
     if (r.kind !== "committed" || !r.operationId) return;
+    this.ownOperationIds.add(r.operationId);
     this.undoStack.push({ ...op, operationId: r.operationId });
     this.redoStack = [];
   }

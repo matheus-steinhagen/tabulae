@@ -4,8 +4,8 @@
  * O QUE É
  * As janelas da grade: pedir um texto (o nome de uma linha), confirmar uma
  * operação, escolher um lado na mesclagem, escolher numa lista com busca
- * difusa (visualização, linha, coluna), pedir várias linhas de texto e montar uma
- * comparação do filtro.
+ * difusa (visualização, linha, coluna), pedir várias linhas de texto, montar uma
+ * comparação do filtro, a tela de novo CSV e uma tabela só para ler.
  *
  * POR QUE EXISTE
  * Linha nova e renomear pedem um nome; apagar pede confirmação mostrando o
@@ -26,6 +26,10 @@
  *   janela) ou null.
  * - askComparison(app, coluna, valor inicial) monta { op, value, not } com
  *   os filtros do incisa (o rótulo de cada op vem do locale, filter.op.*).
+ * - askNewCsv(app, pasta) devolve { name, named } (o nome sem .csv; "as
+ *   linhas têm nome" vem marcado, DEC-40) ou null.
+ * - showTable(app, título, cabeçalho, linhas, texto do vazio) mostra uma
+ *   tabela só para ler (o histórico, GRA-01).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -36,7 +40,8 @@
  * Sem teste automático (DOM do Obsidian); aceite da fase 3, item 2.
  *
  * REFERÊNCIAS
- * Especificação, seções 3.2, 3.5 e 4.2 (itens 3, 4, 5 e 8).
+ * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
+ * e 4). D-025.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -246,4 +251,51 @@ export function askComparison(app: App, column: string, ops: readonly string[], 
     m.open();
     window.setTimeout(() => input?.focus(), 0);
   });
+}
+
+/** A tela de novo CSV (GRD-03): o nome e "as linhas têm nome", marcado (DEC-40). */
+export function askNewCsv(app: App, folder: string): Promise<{ name: string; named: boolean } | null> {
+  return new Promise((resolve) => {
+    const m = new Base<{ name: string; named: boolean } | null>(app, resolve, null);
+    m.titleEl.setText(t("csv.new_title"));
+    m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("csv.new_folder", { folder: folder === "" ? "/" : folder }) });
+    let name = "";
+    let named = true;
+    const submit = () => {
+      if (name.trim() !== "") m.finish({ name: name.trim(), named });
+    };
+    new Setting(m.contentEl).setName(t("csv.new_name")).addText((text) => {
+      text.onChange((v) => (name = v));
+      text.inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit();
+        }
+      });
+      window.setTimeout(() => text.inputEl.focus(), 0);
+    });
+    new Setting(m.contentEl).setName(t("csv.named")).setDesc(t("csv.named_desc")).addToggle((toggle) => toggle.setValue(true).onChange((v) => (named = v)));
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) => b.setButtonText(t("csv.create")).setCta().onClick(submit));
+    m.open();
+  });
+}
+
+/** Uma tabela só para ler, num modal (o histórico, GRA-01). */
+export function showTable(app: App, title: string, header: string[], rows: string[][], empty: string): void {
+  const m = new Base<null>(app, () => undefined, null);
+  m.titleEl.setText(title);
+  if (rows.length === 0) m.contentEl.createEl("p", { text: empty });
+  else {
+    const table = m.contentEl.createEl("table", { cls: "tabulae-modal-table" });
+    const head = table.createEl("thead").createEl("tr");
+    for (const h of header) head.createEl("th", { text: h });
+    const body = table.createEl("tbody");
+    for (const row of rows) {
+      const tr = body.createEl("tr");
+      for (const cell of row) tr.createEl("td", { text: cell });
+    }
+  }
+  m.open();
 }

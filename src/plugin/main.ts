@@ -36,16 +36,25 @@
  *   e estragam os números das duas.
  * - probeLog grava no .tabulae-sondagem.jsonl só quando esse arquivo
  *   existe (a sondagem o cria na vault de teste, D-013).
+ * - "Novo CSV…" cria o arquivo pelo incisa na pasta da nota aberta, pede a
+ *   primeira linha quando as linhas têm nome e abre a grade quando o
+ *   Obsidian vê o arquivo (D-025).
+ * - A leitura compartilhada (ReadCache, D-026) é de quem só lê (o bloco e a
+ *   prévia); o modify, delete, create e rename de um .csv a descartam; uma
+ *   mudança da configuração redesenha também os blocos.
+ * - "Abrir o CSV do bloco sob o cursor" abre a grade na visualização do
+ *   bloco (D-031); as fórmulas, o rodapé, a cópia em Markdown e o histórico
+ *   são comandos da grade.
  *
  * DEPENDÊNCIAS
- * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, plugin/configStore, incisa/manifest, core/csvSession, view/config
+ * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, plugin/configStore, plugin/modals, plugin/embed, incisa/manifest, core/csvSession, core/readCache, core/collection, view/config, view/embed
  * Não pode importar: grid/table
  *
  * TESTES
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2 e 4.2. D-010, D-012, D-013, D-014, D-016, D-021.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -67,10 +76,16 @@
  *   getActiveViewOfType deixava de achar a grade. Status: ativa.
  */
 
-import { FileSystemAdapter, Notice, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { join } from "node:path";
 import { GridView, VIEW_TYPE, type GridHost } from "./gridView.js";
 import { SettingsTab, incisaEnv, incisaPath } from "./settings.js";
-import { t, tn } from "./locale.js";
+import { errorText, t, tn } from "./locale.js";
+import { askNewCsv, askText } from "./modals.js";
+import { blockUnderCursor, refreshEmbeds, registerEmbeds } from "./embed.js";
+import { ReadCache } from "../core/readCache.js";
+import { createCsv } from "../core/collection.js";
+import { parseBlock } from "../view/embed.js";
 import { measureView } from "./measure.js";
 import { PHASE1_CAPABILITIES, checkManifest, readManifest } from "../incisa/manifest.js";
 import { CsvSession, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
@@ -81,21 +96,68 @@ const PENDING_KEY = "tabulae-pending";
 const PROBE_FILE = ".tabulae-sondagem.jsonl";
 const MEASURE_FILE = ".tabulae-medicao.jsonl";
 const MEASURE_REPS = 10;
+const FILE_WAIT_TRIES = 40;
+const FILE_WAIT_MS = 50;
 
 export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
   private incisaChecked: { path: string; ok: boolean } | null = null;
   private measuring = false;
   private store: ConfigStore | null = null;
+  private cache: ReadCache | null = null;
 
   async onload(): Promise<void> {
     this.store = new ConfigStore(this.app, this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`, () => this.refreshGrids(null));
     await this.store.load();
+    this.cache = new ReadCache(async (path) => {
+      const session = new CsvSession(path, this.callBase());
+      const r = await session.load();
+      if (r.kind === "ok") return r.table;
+      throw new Error(r.kind === "error" ? errorText(r.code, r.message) : r.kind);
+    });
+    const invalidate = (file: unknown, oldPath?: string) => {
+      if (!(file instanceof TFile) || file.extension !== "csv") return;
+      const abs = this.absolutePath(file);
+      if (abs) this.cache?.invalidate(abs);
+      const base = this.basePath();
+      if (oldPath && base) this.cache?.invalidate(join(base, oldPath));
+    };
+    this.registerEvent(this.app.vault.on("modify", (file) => invalidate(file)));
+    this.registerEvent(this.app.vault.on("delete", (file) => invalidate(file)));
+    this.registerEvent(this.app.vault.on("create", (file) => invalidate(file)));
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
+        invalidate(file, oldPath);
         if (file instanceof TFile && file.extension === "csv" && this.store && renameCsv(this.store.config, oldPath, file.path)) this.store.changed();
       }),
     );
+    registerEmbeds(this, {
+      readCache: () => this.cache!,
+      config: () => this.store!.config,
+      absolutePath: (file) => this.absolutePath(file),
+      openCsv: (file, view) => this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false),
+    });
+    this.addCommand({ id: "new-csv", name: t("command.new_csv"), callback: () => void this.newCsv() });
+    this.addCommand({
+      id: "open-embed-source",
+      name: t("command.open_embed_source"),
+      editorCallback: (editor, ctx) => {
+        const text = blockUnderCursor(editor);
+        const parsed = text === null ? null : parseBlock(text);
+        if (!parsed) {
+          new Notice(t("embed.no_block"));
+          return;
+        }
+        if (parsed.kind === "error") {
+          new Notice(t(parsed.key, parsed.values));
+          return;
+        }
+        const from = ctx instanceof MarkdownView ? (ctx.file?.path ?? "") : "";
+        const file = this.app.metadataCache.getFirstLinkpathDest(parsed.block.source, from);
+        if (!file) new Notice(t("embed.missing", { source: parsed.block.source }));
+        else void this.app.workspace.openLinkText(parsed.block.view === "" ? file.path : `${file.path}#${parsed.block.view}`, from, false);
+      },
+    });
     this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new GridView(leaf, this));
     this.registerExtensions(["csv"], VIEW_TYPE);
     this.addSettingTab(new SettingsTab(this.app, this));
@@ -160,6 +222,11 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["search", async (v) => v.openSearch()],
       ["find-next", async (v) => v.findAgain(false)],
       ["find-previous", async (v) => v.findAgain(true)],
+      ["new-formula-column", (v) => v.newFormulaColumn()],
+      ["edit-formula", (v) => v.editFormula()],
+      ["edit-footer", (v) => v.editFooter()],
+      ["copy-markdown", (v) => v.copyMarkdown()],
+      ["history", (v) => v.showHistory()],
     ];
     for (const [id, action] of gridActions) {
       this.addCommand({
@@ -202,8 +269,9 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.refreshGrids(source);
   }
 
-  /** Redesenha as grades abertas (menos a que mudou, que já se redesenhou). */
+  /** Redesenha as grades abertas (menos a que mudou, que já se redesenhou) e os blocos embutidos. */
   private refreshGrids(source: GridView | null): void {
+    refreshEmbeds();
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
       const view = leaf.view;
       if (view instanceof GridView && view !== source && (!source || view.file === source.file)) view.refresh();
@@ -211,9 +279,61 @@ export default class TabulaePlugin extends Plugin implements GridHost {
   }
 
   callBase(): CallBase {
+    return { executable: incisaPath(this.app), env: incisaEnv(this.basePath()) };
+  }
+
+  private basePath(): string | null {
     const adapter = this.app.vault.adapter;
-    const base = adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
-    return { executable: incisaPath(this.app), env: incisaEnv(base) };
+    return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
+  }
+
+  private absolutePath(file: TFile): string | null {
+    const base = this.basePath();
+    return base === null ? null : join(base, file.path);
+  }
+
+  /** Novo CSV (GRD-03): o incisa cria o arquivo vazio na pasta da nota aberta; com nome nas linhas, pede a primeira (DEC-40). */
+  private async newCsv(): Promise<void> {
+    const base = this.basePath();
+    if (base === null) {
+      new Notice(t("banner.no_filesystem"));
+      return;
+    }
+    if (!(await this.ensureIncisa())) {
+      new Notice(t("banner.incisa_unavailable"));
+      return;
+    }
+    const parent = this.app.workspace.getActiveFile()?.parent;
+    const folder = parent instanceof TFolder && !parent.isRoot() ? parent.path : "";
+    const answer = await askNewCsv(this.app, folder);
+    if (!answer) return;
+    const created = await createCsv(this.callBase(), join(base, folder), answer.name);
+    if (created.kind !== "created") {
+      new Notice(t("csv.create_failed", { reason: errorText(created.code, created.message) }), 0);
+      return;
+    }
+    const path = folder === "" ? `${answer.name}.csv` : `${folder}/${answer.name}.csv`;
+    if (answer.named) {
+      const first = await askText(this.app, t("csv.first_row_title"), "");
+      if (first !== null) {
+        const session = new CsvSession(join(base, path), this.callBase());
+        const loaded = await session.load();
+        const r = loaded.kind === "ok" ? await session.addRow(first, {}) : null;
+        if (r && r.kind !== "committed") new Notice(t("csv.create_failed", { reason: r.kind === "refused" || r.kind === "error" ? errorText(r.code, r.message) : r.kind }), 0);
+      }
+    }
+    const file = await this.waitForFile(path);
+    if (file) await this.app.workspace.getLeaf(false).openFile(file);
+  }
+
+  /** O arquivo criado pelo incisa aparece na vault quando o Obsidian o vê no disco (poucos ms, F-06). */
+  private async waitForFile(path: string): Promise<TFile | null> {
+    for (let i = 0; i < FILE_WAIT_TRIES; i++) {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (file instanceof TFile) return file;
+      await new Promise((resolve) => window.setTimeout(resolve, FILE_WAIT_MS));
+    }
+    return null;
   }
 
   pendingStore(): PendingStore {

@@ -3,9 +3,10 @@
  *
  * O QUE É
  * A configuração da vault guardada no data.json do plugin (versão de
- * esquema 1): por CSV, as colunas de intenção e as visualizações (a sem nome e as
- * com nome), cada uma com a ordem, as larguras e as escondidas das colunas,
- * a ordem das linhas e o filtro. Valida a configuração lida, entrada por
+ * esquema 1): por CSV, as colunas de intenção, as colunas de fórmula e as
+ * visualizações (a sem nome e as com nome), cada uma com a ordem, as
+ * larguras e as escondidas das colunas, a ordem das linhas, o filtro e o
+ * rodapé. Valida a configuração lida, entrada por
  * entrada, e faz as mudanças como funções puras.
  *
  * POR QUE EXISTE
@@ -23,10 +24,15 @@
  * - config.quarantine guarda as entradas inválidas como vieram; serialize
  *   as devolve ao arquivo.
  * - A chave "" das visualizações é a visualização padrão; um nome de visualização não é vazio.
- * - displayColumns(view, fileColumns, intents) é a ordem da tela: as citadas
- *   na visualização que existem (no arquivo ou como intenção), depois as do arquivo
- *   não citadas, na ordem do arquivo, depois as intenções não citadas; sem
- *   as escondidas.
+ * - displayColumns(view, fileColumns, intents, formulas) é a ordem da tela:
+ *   as citadas na visualização que existem (no arquivo, como intenção ou
+ *   como fórmula), depois as do arquivo não citadas, na ordem do arquivo,
+ *   depois as intenções e as fórmulas não citadas; sem as escondidas.
+ * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
+ *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
+ *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
+ *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
+ *   setFooter(view, coluna, fórmula ou null).
  * - As funções de mudança (moveColumn, setWidth, hideColumn, showAll,
  *   setSort, setFilter, addIntent, adoptIntents, renameCsv, saveViewAs,
  *   renameView, deleteView) mudam o objeto recebido e não leem nada de fora.
@@ -43,7 +49,8 @@
  * tests/config.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seções 4.2 (itens 1, 2, 5 e 6) e 4.4. D-021, D-022.
+ * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
+ * D-030.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -59,6 +66,11 @@
  * L-02 (2026-11-11): schema maior trava a gravação. Por quê: o plugin velho
  *   noutra máquina, pelo Syncthing, apagaria o que a versão nova sabe
  *   guardar. Status: ativa.
+ * L-03 (2026-11-11): as fórmulas e o rodapé entram no esquema 1, como campos
+ *   opcionais. Por quê: o plugin viaja com o .obsidian pelo Syncthing
+ *   (DEC-14), então as máquinas têm a mesma versão; um plugin da fase 4 que
+ *   gravasse descartaria as fórmulas, e o risco foi aceito para não migrar
+ *   os exemplos (P-10). Status: ativa.
  */
 
 import { isValidFilter, type Filter } from "./match.js";
@@ -79,10 +91,17 @@ export interface ViewConfig {
   hidden: string[];
   sort: SortKey[];
   filter: Filter | null;
+  footer?: Record<string, string>;
+}
+
+export interface FormulaColumn {
+  name: string;
+  formula: string;
 }
 
 export interface CsvConfig {
   intents: string[];
+  formulas?: FormulaColumn[];
   views: Record<string, ViewConfig>;
 }
 
@@ -123,6 +142,8 @@ function parseView(raw: unknown): ViewConfig | null {
   if (!Array.isArray(columns) || !columns.every((c) => isObject(c) && typeof c.name === "string")) return null;
   if (!isStringList(hidden) || !Array.isArray(sort) || !sort.every(isValidSortKey)) return null;
   if (filter !== null && !isValidFilter(filter)) return null;
+  const footer = raw.footer;
+  if (footer !== undefined && !(isObject(footer) && Object.values(footer).every((v) => typeof v === "string"))) return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -131,8 +152,11 @@ function parseView(raw: unknown): ViewConfig | null {
     hidden: [...hidden],
     sort: sort.map((k: SortKey) => ({ column: k.column, ...(k.desc ? { desc: true } : {}), ...(k.values ? { values: [...k.values] } : {}) })),
     filter: filter as Filter | null,
+    ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
   };
 }
+
+const isFormulaColumn = (v: unknown): v is FormulaColumn => isObject(v) && typeof v.name === "string" && v.name.trim() !== "" && typeof v.formula === "string";
 
 export function parseConfig(raw: unknown): ParseResult {
   const config = emptyConfig();
@@ -159,6 +183,13 @@ export function parseConfig(raw: unknown): ParseResult {
       config.quarantine.push({ path: `csvs/${path}/intents`, value: entry.intents });
       problems.push(`${path} (intents)`);
     }
+    if (Array.isArray(entry.formulas) && entry.formulas.every(isFormulaColumn)) {
+      const formulas = entry.formulas.filter((f, i) => entry.formulas !== undefined && (entry.formulas as FormulaColumn[]).findIndex((g) => g.name === f.name) === i);
+      if (formulas.length > 0) csv.formulas = formulas.map((f) => ({ name: f.name, formula: f.formula }));
+    } else if (entry.formulas !== undefined) {
+      config.quarantine.push({ path: `csvs/${path}/formulas`, value: entry.formulas });
+      problems.push(`${path} (formulas)`);
+    }
     const views = isObject(entry.views) ? entry.views : {};
     for (const [name, rawView] of Object.entries(views)) {
       const view = parseView(rawView);
@@ -177,8 +208,9 @@ export function parseConfig(raw: unknown): ParseResult {
 export function serialize(config: PluginConfig): Record<string, unknown> {
   const csvs: Record<string, unknown> = {};
   for (const [path, csv] of Object.entries(config.csvs)) {
-    if (csv.intents.length === 0 && Object.keys(csv.views).length === 0) continue;
-    csvs[path] = { intents: csv.intents, views: csv.views };
+    const formulas = csv.formulas ?? [];
+    if (csv.intents.length === 0 && formulas.length === 0 && Object.keys(csv.views).length === 0) continue;
+    csvs[path] = { intents: csv.intents, ...(formulas.length > 0 ? { formulas } : {}), views: csv.views };
   }
   return { schema: SCHEMA, csvs, ...(config.quarantine.length > 0 ? { quarantine: config.quarantine } : {}) };
 }
@@ -191,8 +223,8 @@ export function viewConfig(config: PluginConfig, path: string, name: string): Vi
   return (csvConfig(config, path).views[name] ??= emptyView());
 }
 
-export function displayColumns(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[]): string[] {
-  const known = new Set([...fileColumns, ...intents]);
+export function displayColumns(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[], formulas: readonly string[] = []): string[] {
+  const known = new Set([...fileColumns, ...intents, ...formulas]);
   const seen = new Set<string>();
   const order: string[] = [];
   const push = (name: string) => {
@@ -204,6 +236,7 @@ export function displayColumns(view: ViewConfig, fileColumns: readonly string[],
   for (const c of view.columns) push(c.name);
   for (const c of fileColumns) push(c);
   for (const c of intents) push(c);
+  for (const c of formulas) push(c);
   const hidden = new Set(view.hidden);
   return order.filter((c) => !hidden.has(c));
 }
@@ -260,6 +293,33 @@ export function adoptIntents(csv: CsvConfig, fileColumns: readonly string[]): st
   const adopted = csv.intents.filter((c) => fileColumns.includes(c));
   csv.intents = csv.intents.filter((c) => !fileColumns.includes(c));
   return adopted;
+}
+
+/** A coluna de fórmula nova ou com a fórmula trocada; false se o nome é vazio ou de outra coluna. */
+export function setFormula(csv: CsvConfig, name: string, formula: string, taken: readonly string[]): boolean {
+  const formulas = (csv.formulas ??= []);
+  const existing = formulas.find((f) => f.name === name);
+  if (existing) {
+    existing.formula = formula;
+    return true;
+  }
+  if (name.trim() === "" || taken.includes(name) || csv.intents.includes(name)) return false;
+  formulas.push({ name, formula });
+  return true;
+}
+
+export function removeFormula(csv: CsvConfig, name: string): void {
+  csv.formulas = (csv.formulas ?? []).filter((f) => f.name !== name);
+  if (csv.formulas.length === 0) delete csv.formulas;
+}
+
+/** O rodapé de uma coluna; null o tira. */
+export function setFooter(view: ViewConfig, column: string, formula: string | null): void {
+  const footer = { ...(view.footer ?? {}) };
+  if (formula === null) delete footer[column];
+  else footer[column] = formula;
+  if (Object.keys(footer).length > 0) view.footer = footer;
+  else delete view.footer;
 }
 
 export function removeIntent(csv: CsvConfig, column: string): void {

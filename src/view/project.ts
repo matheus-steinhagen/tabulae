@@ -12,10 +12,13 @@
  * ordena por conta própria (FRO-04, D-023).
  *
  * CONTRATO
- * - project(table, view, intents) devolve { rows, columns, prefix }: rows são
- *   os índices de linha da tabela que passam no filtro, na ordem da visualização;
- *   columns são as colunas mostradas ({ name, file, width }, file -1 numa
- *   coluna de intenção); prefix são as posições acumuladas das larguras.
+ * - project(table, view, intents, fórmulas, textoDaFórmula) devolve
+ *   { rows, columns, prefix }: rows são os índices de linha da tabela que
+ *   passam no filtro, na ordem da visualização; columns são as colunas
+ *   mostradas ({ name, file, formula, width }: file -1 fora do arquivo;
+ *   formula, o índice da coluna de fórmula, ou -1); prefix são as posições
+ *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
+ *   uma coluna de fórmula, como o mostrado.
  * - fieldValue(table, row, campo) é o valor que o filtro vê: a lista como
  *   lista, o texto como texto, undefined numa coluna que não existe;
  *   "@document-title" é o nome da linha, num CSV com nome.
@@ -36,7 +39,8 @@
  * tests/project.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8). D-023, D-024.
+ * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
+ * D-030.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -61,6 +65,7 @@ export const NAME_FIELD = "@document-title";
 export interface DisplayColumn {
   name: string;
   file: number;
+  formula: number;
   width: number;
 }
 
@@ -88,11 +93,21 @@ export function sortText(table: Table, row: number, column: string): string {
   return col < 0 ? "" : cellSource(table, row, col);
 }
 
-export function project(table: Table, view: ViewConfig, intents: readonly string[]): Projection {
+/** O valor de uma coluna de fórmula (o texto calculado), para o filtro e a ordem. */
+export type FormulaText = (row: number, index: number) => string;
+
+export function project(table: Table, view: ViewConfig, intents: readonly string[], formulas: readonly string[] = [], formulaText: FormulaText = () => ""): Projection {
   const all = Array.from({ length: rowCount(table) }, (_, i) => i);
-  const filtered = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field)));
-  const rows = view.sort.length === 0 ? filtered : sortRows(filtered, view.sort, (row, column) => sortText(table, row, column));
-  const columns = displayColumns(view, table.columns, intents).map((name) => ({ name, file: table.columns.indexOf(name), width: widthOf(view, name) }));
+  const formulaOf = (row: number, field: string): string | undefined => {
+    const k = table.columns.includes(field) ? -1 : formulas.indexOf(field);
+    return k < 0 ? undefined : formulaText(row, k);
+  };
+  const filtered = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
+  const rows = view.sort.length === 0 ? filtered : sortRows(filtered, view.sort, (row, column) => formulaOf(row, column) ?? sortText(table, row, column));
+  const columns = displayColumns(view, table.columns, intents, formulas).map((name) => {
+    const file = table.columns.indexOf(name);
+    return { name, file, formula: file < 0 ? formulas.indexOf(name) : -1, width: widthOf(view, name) };
+  });
   const prefix = [0];
   for (const c of columns) prefix.push(prefix[prefix.length - 1]! + c.width);
   return { rows, columns, prefix };

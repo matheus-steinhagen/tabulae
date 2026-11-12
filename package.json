@@ -12,6 +12,7 @@
     "bench": "node scripts/transpile.mjs && node .build/bench/measure.js",
     "build": "node scripts/build.mjs",
     "vault": "node scripts/transpile.mjs && node scripts/build.mjs && node .build/bench/make-vault.js",
+    "oracle": "node scripts/transpile.mjs && node .build/bench/oracle.js",
     "examples": "node scripts/transpile.mjs && UPDATE_EXAMPLES=1 node --test .build/tests/config.test.js"
   },
   "devDependencies": {
@@ -19,5 +20,8 @@
     "esbuild": "0.28.2",
     "obsidian": "1.14.4",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "hyperformula": "3.5.0"
   }
 }

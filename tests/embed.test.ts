@@ -1,0 +1,33 @@
+// O texto do bloco ```tabulae (especificação 7; EMB-01; D-031).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blockFilter, parseBlock, DEFAULT_LIMIT } from "../src/view/embed.js";
+
+test("lê as linhas e troca this.<propriedade>", () => {
+  const r = parseBlock(`source: [[Pasta/Livros]]\nview: Emprestados\n# comentário\nfilter: autor == this.autor\nfilter: ano >= 1960\nfilter: !nota exists\nfilter: titulo contains "a b"\ncolumns: autor, ano\nlimit: 5`);
+  assert.ok(r.kind === "ok");
+  assert.equal(r.block.source, "Pasta/Livros.csv");
+  assert.equal(r.block.view, "Emprestados");
+  assert.deepEqual(r.block.columns, ["autor", "ano"]);
+  assert.equal(r.block.limit, 5);
+  const f = blockFilter(r.block, (p) => (p === "autor" ? ["Ana", "Bia"] : undefined));
+  assert.deepEqual(f, {
+    kind: "ok",
+    filter: { all: [
+      { field: "autor", op: "eq", value: "Ana" },
+      { field: "ano", op: "gte", value: "1960" },
+      { field: "nota", op: "exists", value: false },
+      { field: "titulo", op: "contains", value: "a b" },
+    ] },
+  });
+});
+
+test("erros: sem source, linha estranha, filtro que o incisa recusa", () => {
+  assert.deepEqual(parseBlock("view: x"), { kind: "error", key: "embed.no_source", values: {} });
+  assert.equal(parseBlock("source: A\nqualquer coisa").kind, "error");
+  const r = parseBlock("source: A.csv\nfilter: autor > this.autor");
+  assert.ok(r.kind === "ok");
+  assert.equal(r.block.limit, DEFAULT_LIMIT);
+  assert.equal(blockFilter(r.block, () => "Ana").kind, "error");
+  assert.deepEqual(blockFilter(r.block, () => "3"), { kind: "ok", filter: { field: "autor", op: "gt", value: "3" } });
+});

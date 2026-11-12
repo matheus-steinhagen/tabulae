@@ -14,6 +14,9 @@
  * - errorText(code, message) dá a frase do código de erro (ARQ-12): a chave
  *   "error.<code>" quando existe; senão "error.fallback", com o código e a
  *   mensagem do incisa.
+ * - FUNCTIONS: { toCanonical, toLocal }, os nomes das funções de fórmula
+ *   (chaves function.<nome canônico em minúsculas>), em maiúsculas, para a
+ *   tradução da fórmula (FOR-03).
  *
  * DEPENDÊNCIAS
  * Pode importar: i18n/i18n
@@ -23,11 +26,13 @@
  * tests/i18n.test.ts confere as chaves usadas aqui e no resto de src/.
  *
  * REFERÊNCIAS
- * Especificação, seção 2.2, item 8. D-011.
+ * Especificação, seção 2.2, item 8, e 6.3. D-011, D-028.
  *
  * NOTAS PARA IA
  * Um idioma novo é outro arquivo em locale/ e a escolha aqui; nunca uma
- * frase no código.
+ * frase no código. Os nomes pt-BR das funções vieram da tradução do
+ * próprio LibreOffice 26.8 (for.mo e sca.mo), para a pessoa digitar o que
+ * digita no Calc.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): só pt-BR na fase 2. Por quê: uso pessoal na v1
@@ -51,3 +56,19 @@ export function errorText(code: string, message: string): string {
   const key = `error.${code}`;
   return key in MESSAGES ? translate(MESSAGES, key, { code, message }) : translate(MESSAGES, "error.fallback", { code, message });
 }
+
+/** Os nomes das funções de fórmula no locale e na forma canônica (FOR-03; chaves function.<nome>). */
+function functionMaps(): { toCanonical: Map<string, string>; toLocal: Map<string, string> } {
+  const toCanonical = new Map<string, string>();
+  const toLocal = new Map<string, string>();
+  for (const [key, local] of Object.entries(MESSAGES)) {
+    if (!key.startsWith("function.")) continue;
+    const canonical = key.slice("function.".length).toUpperCase();
+    toCanonical.set(local.toUpperCase(), canonical);
+    toLocal.set(canonical, local);
+  }
+  return { toCanonical, toLocal };
+}
+
+export const FUNCTIONS = functionMaps();
+

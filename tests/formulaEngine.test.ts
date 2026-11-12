@@ -1,0 +1,51 @@
+// O motor das fórmulas (especificação 6; D-028, D-029).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildTable } from "../src/grid/table.js";
+import { cellInput, display, footerValue, sheetFor } from "../src/formula/engine.js";
+import { unsupported } from "../src/formula/functions.js";
+
+const texts = { yes: "VERDADEIRO", no: "FALSO" };
+const table = buildTable("/x.csv", ["preço", "qtd", "quando", "obs"], [
+  { ref: "/x.csv/a", hash: "h1", fields: { preço: "2.5", qtd: "4", quando: "2026-02-28", obs: "TRUE" } },
+  { ref: "/x.csv/b", hash: "h2", fields: { preço: "10", qtd: "", quando: "", obs: "=1+1" } },
+]);
+
+test("colunas por linha, datas, ciclo, coluna ausente e função fora do subconjunto", () => {
+  const f = [
+    { name: "total", formula: "[@preço]*[@qtd]" },
+    { name: "amanhã", formula: "[@quando]+1" },
+    { name: "c1", formula: "[@c2]" },
+    { name: "c2", formula: "[@c1]" },
+    { name: "x", formula: "[@nada]" },
+    { name: "y", formula: "FOO(1)" },
+    { name: "texto", formula: "LEN([@obs])" },
+  ];
+  const s = sheetFor(table, f);
+  assert.equal(sheetFor(table, f), s, "uma planilha por leitura");
+  const at = (r: number, i: number) => display(s.value(r, i), texts);
+  assert.equal(at(0, 0), "10");
+  assert.equal(at(1, 0), "0");
+  assert.equal(at(0, 1), "2026-03-01");
+  assert.equal(at(0, 2), "Err:522");
+  assert.equal(at(0, 4), "#REF!");
+  assert.equal(at(0, 5), "#NAME?");
+  assert.equal(at(0, 6), "4");
+  assert.equal(at(1, 6), "4");
+  assert.deepEqual(unsupported("FOO(SUM(1))"), ["FOO"]);
+});
+
+test("rodapé sobre as linhas mostradas, com a coluna de fórmula", () => {
+  assert.equal(display(footerValue(table, [0, 1], "SUM([preço])", [], () => ""), texts), "12.5");
+  assert.equal(display(footerValue(table, [1], "SUM([preço])", [], () => ""), texts), "10");
+  assert.equal(display(footerValue(table, [0, 1], "SUM([total])", ["total"], (r) => (r === 0 ? "10" : "0")), texts), "10");
+  assert.equal(display(footerValue(table, [], "SUM([preço])", [], () => ""), texts), "0");
+  assert.equal(display(footerValue(table, [0], "[@preço]", [], () => ""), texts), "#REF!");
+});
+
+test("o valor do CSV nunca é interpretado além de número e data", () => {
+  assert.equal(cellInput("TRUE"), "'TRUE");
+  assert.equal(cellInput("1,5"), "'1,5");
+  assert.equal(cellInput("-3.25"), -3.25);
+  assert.equal(cellInput(""), null);
+});

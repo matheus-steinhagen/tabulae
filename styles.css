@@ -44,3 +44,17 @@
 .tabulae-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
 .tabulae-resize:hover { background: var(--interactive-accent); }
 .tabulae-modal-area { width: 100%; min-height: 12em; font-family: var(--font-monospace); }
+.tabulae-header .tabulae-cell.is-formula { font-style: italic; color: var(--text-muted); }
+.tabulae-cell.is-formula { background: var(--background-secondary); font-variant-numeric: tabular-nums; }
+.tabulae-footer { z-index: 2; }
+.tabulae-footer .tabulae-cell { background: var(--background-secondary-alt); font-weight: var(--font-semibold); border-top: 1px solid var(--background-modifier-border); }
+.tabulae-empty { position: absolute; left: 0; right: 0; padding: var(--size-4-4); color: var(--text-muted); }
+.tabulae-modal-table { width: 100%; border-collapse: collapse; font-size: var(--font-ui-small); }
+.tabulae-modal-table th, .tabulae-modal-table td { text-align: left; padding: var(--size-2-1) var(--size-4-2); border-bottom: 1px solid var(--background-modifier-border); }
+.tabulae-embed-table { overflow-x: auto; }
+.tabulae-embed-table table { border-collapse: collapse; font-size: var(--font-ui-small); }
+.tabulae-embed-table th, .tabulae-embed-table td { padding: var(--size-2-1) var(--size-4-2); border: 1px solid var(--background-modifier-border); white-space: nowrap; }
+.tabulae-embed-message, .tabulae-embed-more { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-2-2) 0; }
+.tabulae-embed-open { margin-top: var(--size-2-2); }
+.tabulae-hover { padding: var(--size-4-2); max-width: 640px; overflow: auto; }
+.tabulae-hover-title { font-weight: var(--font-semibold); margin-bottom: var(--size-2-2); }

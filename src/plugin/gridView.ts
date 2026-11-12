@@ -50,9 +50,17 @@
  *   plugin mostra o contador na barra de status (DEC-44).
  * - reload(), editCell() e firstPaint() servem também à medição (2.9);
  *   suspendAutoReload desliga a releitura automática.
+ * - As colunas de fórmula (D-030) são calculadas uma vez por leitura e por
+ *   mudança da configuração (sheetFor); Enter numa delas edita a fórmula,
+ *   na forma do locale (D-028); o rodapé da visualização fica preso no pé
+ *   da grade, sobre as linhas mostradas.
+ * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
+ *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
+ * - copyMarkdown() copia a visualização como tabela Markdown (D-027);
+ *   showHistory() mostra o op.history do arquivo (D-025).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort
+ * Pode importar: core/csvSession, core/changes, core/collection, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -61,8 +69,8 @@
  * config, project). Aceite das fases 2, 3 e 4.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.4 a 2.7, 3.2 a 3.5 e 4.2. D-009, D-011, D-017,
- * D-019, D-022, D-023, D-024.
+ * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
+ * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -117,12 +125,19 @@ import { nextDelay } from "../core/changes.js";
 import { cellSource, isList, listOf, parseListText, rowCount, type Table } from "../grid/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
-import { errorText, t, tn } from "./locale.js";
-import { askComparison, askLines, askText, chooseSide, confirm, pick } from "./modals.js";
+import { errorText, FUNCTIONS, t, tn } from "./locale.js";
+import { askComparison, askLines, askText, chooseSide, confirm, pick, showTable } from "./modals.js";
+import type { FormulaSheet } from "../formula/engine.js";
+import { unsupported } from "../formula/functions.js";
+import { loadedEngine, loadEngine } from "../formula/load.js";
+import { toCanonical, toLocalized } from "../formula/syntax.js";
+import { markdownTable } from "../view/markdown.js";
+import { readHistory } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
-  addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeIntent, renameView,
-  saveViewAs, setFilter, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH, type ViewConfig,
+  addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameView,
+  saveViewAs, setFilter, setFooter, setFormula, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
 import { filterFields, isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
@@ -138,6 +153,7 @@ const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
 const WIDTH_STEP = 40;
 const RESIZE_HANDLE = 6;
+const HISTORY_LIMIT = 50;
 const LIST_PREVIEW = 3;
 
 export interface GridHost {
@@ -330,8 +346,13 @@ export class GridView extends FileView {
   refresh(): void {
     const table = this.table();
     if (this.viewName !== "" && !viewNames(this.csv()).includes(this.viewName)) this.viewName = "";
-    this.proj = table ? project(table, this.readView(), this.intents()) : null;
-    this.host.probeLog("view.refresh", { view: this.viewName, rows: this.proj?.rows.length ?? null, filter: this.readView().filter });
+    const formulas = this.formulas();
+    const engine = formulas.length > 0 ? loadedEngine() : null;
+    if (formulas.length > 0 && !engine) void loadEngine().then(() => this.refresh());
+    this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
+    const view = this.readView();
+    this.proj = table ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k)) : null;
+    this.footerTexts = this.computeFooters(table, view, formulas);
     this.clampActive();
     this.updateBar();
     this.paintNow();
@@ -403,7 +424,7 @@ export class GridView extends FileView {
   async addRow(): Promise<void> {
     const table = this.table();
     if (!this.session || !table || !this.writable()) return;
-    if (!table.named) {
+    if (!table.named && !this.isEmptyCsv(table)) {
       this.draft = true;
       this.setActive({ row: this.shownRows(), col: 0 });
       this.showBanner(t("banner.draft_row"));
@@ -455,6 +476,11 @@ export class GridView extends FileView {
     const table = this.table();
     const column = this.activeColumn();
     if (!this.session || !table || !column || !this.writable()) return;
+    if (column.formula >= 0) {
+      this.editCsv((csv) => removeFormula(csv, column.name));
+      new Notice(t("formula.removed", { column: column.name }));
+      return;
+    }
     if (column.file < 0) {
       this.editCsv((csv) => removeIntent(csv, column.name));
       return;
@@ -484,7 +510,8 @@ export class GridView extends FileView {
   async copyCell(): Promise<void> {
     const row = this.tableRow(this.active.row);
     if (row === undefined) return;
-    await navigator.clipboard.writeText(this.cellSourceAt(row, this.activeColumn()));
+    const column = this.activeColumn();
+    await navigator.clipboard.writeText(column && column.formula >= 0 ? this.formulaText(row, column.formula) : this.cellSourceAt(row, column));
   }
 
   async undo(): Promise<void> {
@@ -507,7 +534,6 @@ export class GridView extends FileView {
   /** Abre a visualização pelo nome ("" é a sem nome); fromLink grava a escolha no estado da folha. */
   openView(name: string, fromLink: boolean): void {
     const exists = name === "" || viewNames(this.csv()).includes(name);
-    this.host.probeLog("view.open", { asked: name, exists, fromLink, before: this.viewName, names: viewNames(this.csv()) });
     this.viewName = exists ? name : "";
     this.active = { row: 0, col: 0 };
     if (fromLink) this.app.workspace.requestSaveLayout();
@@ -566,6 +592,10 @@ export class GridView extends FileView {
     if (!table || !this.file || !this.writable()) return;
     const name = await askText(this.app, t("column.insert_title"), "");
     if (name === null) return;
+    if (name.startsWith("=")) {
+      await this.newFormulaColumn(name.slice(1));
+      return;
+    }
     if (table.columns.includes(name) || this.intents().includes(name)) {
       new Notice(t("column.exists", { column: name }));
       return;
@@ -576,6 +606,134 @@ export class GridView extends FileView {
     const col = this.proj?.columns.findIndex((c) => c.name === name) ?? -1;
     if (col >= 0) this.setActive({ row: this.active.row, col });
     new Notice(t("column.intent_created", { column: name }));
+  }
+
+  // ----- fórmulas (seção 6) -----
+
+  /** Pede uma fórmula na forma do locale; devolve a canônica, ou null (DEC-26: fora do subconjunto, recusa com o motivo). */
+  private askFormula(title: string, initial: string): Promise<string | null> {
+    return askLines(this.app, title, initial, (text) => {
+      const canonical = toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical);
+      if (canonical.trim() === "") return t("formula.empty");
+      const outside = unsupported(canonical);
+      return outside.length > 0 ? t("formula.unsupported", { names: outside.map((n) => FUNCTIONS.toLocal.get(n) ?? n).join(", ") }) : null;
+    }).then((text) => (text === null ? null : toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical)));
+  }
+
+  private localized(formula: string): string {
+    return toLocalized(formula, FUNCTIONS.toLocal);
+  }
+
+  /** Coluna de fórmula nova (FOR-01): a fórmula primeiro, depois o nome. */
+  async newFormulaColumn(initial = ""): Promise<void> {
+    const table = this.table();
+    if (!table || !this.file) return;
+    const formula = await this.askFormula(t("formula.new_title"), initial);
+    if (formula === null) return;
+    const name = await askText(this.app, t("formula.name_title"), "");
+    if (name === null) return;
+    let created = false;
+    const shown = this.proj?.columns.map((c) => c.name) ?? [];
+    this.editCsv((csv) => (created = !(csv.formulas ?? []).some((f) => f.name === name) && setFormula(csv, name, formula, table.columns)));
+    if (!created) {
+      new Notice(t("formula.name_taken", { column: name }));
+      return;
+    }
+    this.editView((view) => moveColumn(view, [...shown, name], shown.length, Math.min(this.active.col + 1, shown.length)));
+    const col = this.proj?.columns.findIndex((c) => c.name === name) ?? -1;
+    if (col >= 0) this.setActive({ row: this.active.row, col });
+  }
+
+  /** Troca a fórmula da coluna de fórmula ativa. */
+  async editFormula(): Promise<void> {
+    const column = this.activeColumn();
+    const def = column && column.formula >= 0 ? this.formulas()[column.formula] : undefined;
+    const table = this.table();
+    if (!def || !table) return;
+    const formula = await this.askFormula(t("formula.edit_title", { column: def.name }), `=${this.localized(def.formula)}`);
+    if (formula !== null) this.editCsv((csv) => setFormula(csv, def.name, formula, table.columns));
+  }
+
+  /** O rodapé da coluna ativa, na visualização aberta (FOR-02); vazio o tira. */
+  async editFooter(): Promise<void> {
+    const column = this.activeColumn();
+    if (!column) return;
+    const current = this.readView().footer?.[column.name];
+    const text = await askLines(this.app, t("footer.title", { column: column.name }), current ? `=${this.localized(current)}` : "", (v) => {
+      if (v.trim() === "") return null;
+      const outside = unsupported(toCanonical(v.trim().replace(/^=/, ""), FUNCTIONS.toCanonical));
+      return outside.length > 0 ? t("formula.unsupported", { names: outside.map((n) => FUNCTIONS.toLocal.get(n) ?? n).join(", ") }) : null;
+    });
+    if (text === null) return;
+    const formula = text.trim() === "" ? null : toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical);
+    this.editView((view) => setFooter(view, column.name, formula));
+  }
+
+  private formulas(): FormulaColumn[] {
+    const table = this.table();
+    return (this.csv()?.formulas ?? []).filter((f) => !table || !table.columns.includes(f.name));
+  }
+
+  private formulaText(row: number, index: number): string {
+    const engine = loadedEngine();
+    return this.sheet && engine ? engine.display(this.sheet.value(row, index), { yes: t("formula.true"), no: t("formula.false") }) : "";
+  }
+
+  private computeFooters(table: Table | null, view: ViewConfig, formulas: FormulaColumn[]): Map<string, string> {
+    const out = new Map<string, string>();
+    const engine = loadedEngine();
+    if (!table || !this.proj || !view.footer) return out;
+    if (!engine) {
+      void loadEngine().then(() => this.refresh());
+      return out;
+    }
+    const names = formulas.map((f) => f.name);
+    for (const [column, formula] of Object.entries(view.footer)) {
+      if (!this.proj.columns.some((c) => c.name === column)) continue;
+      const v = engine.footerValue(table, this.proj.rows, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
+      out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
+    }
+    return out;
+  }
+
+  // ----- itens pequenos (seção 5) -----
+
+  /** Copia a visualização aberta como tabela Markdown (GRA-17): o que se vê, na ordem da tela. */
+  async copyMarkdown(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    if (!table || !proj) return;
+    const header = [table.named ? t("grid.key_named") : t("grid.key_line"), ...proj.columns.map((c) => c.name)];
+    const rows = proj.rows.map((row) => [table.keys[row]!, ...proj.columns.map((c) => this.shownText(table, row, c))]);
+    await navigator.clipboard.writeText(markdownTable(header, rows));
+    new Notice(tn("copy.done", rows.length, { n: rows.length }));
+  }
+
+  /** O histórico do arquivo pelo op.history (GRA-01): quem, quando, a operação. */
+  async showHistory(): Promise<void> {
+    if (!this.file || !this.session) return;
+    const r = await readHistory(this.host.callBase(), this.session.csvPath, HISTORY_LIMIT);
+    if (r.kind !== "ok") {
+      new Notice(t("history.failed", { reason: errorText(r.code, r.message) }));
+      return;
+    }
+    const own = this.session.ownOperationIds;
+    const rows = r.entries.map((e) => [
+      e.at.replace("T", " "),
+      e.caller,
+      e.operation,
+      [own.has(e.id) ? t("history.own") : "", e.undoable ? t("history.undoable") : ""].filter((x) => x).join(" · "),
+    ]);
+    showTable(this.app, t("history.title", { file: this.file.basename }), [t("history.when"), t("history.who"), t("history.what"), ""], rows, t("history.empty"));
+  }
+
+  private shownText(table: Table, row: number, column: DisplayColumn): string {
+    if (column.formula >= 0) return this.formulaText(row, column.formula);
+    return column.file < 0 ? "" : table.values[column.file]![row]!;
+  }
+
+  private isEmptyCsv(table: Table): boolean {
+    return table.columns.length === 0 && rowCount(table) === 0;
   }
 
   moveColumnBy(delta: number): void {
@@ -708,6 +866,9 @@ export class GridView extends FileView {
 
   // ----- a configuração da visualização -----
 
+  private sheet: FormulaSheet | null = null;
+  private footerTexts = new Map<string, string>();
+
   private csv() {
     return this.file ? this.host.configStore().config.csvs[this.file.path] : undefined;
   }
@@ -725,7 +886,6 @@ export class GridView extends FileView {
     if (!this.file) return;
     const store = this.host.configStore();
     change(viewConfig(store.config, this.file.path, this.viewName));
-    this.host.probeLog("view.edit", { view: this.viewName, config: viewConfig(store.config, this.file.path, this.viewName) });
     store.changed();
     this.host.viewConfigChanged(this);
     this.refresh();
@@ -975,7 +1135,7 @@ export class GridView extends FileView {
     this.gridEl.setAttr("aria-rowcount", String(rows + 1));
     this.gridEl.setAttr("aria-colcount", String(cols + 1));
     this.gridEl.setAttr("aria-readonly", String(this.locked));
-    this.spacerEl.style.height = `${HEADER_H + rows * ROW_H}px`;
+    this.spacerEl.style.height = `${HEADER_H + (rows + (this.footerTexts.size > 0 ? 1 : 0)) * ROW_H}px`;
     this.spacerEl.style.width = `${KEY_W + width}px`;
     const top = this.gridEl.scrollTop;
     const left = this.gridEl.scrollLeft;
@@ -998,7 +1158,11 @@ export class GridView extends FileView {
       h.style.left = `${KEY_W + proj.prefix[c]!}px`;
       h.style.width = `${column.width}px`;
       h.setText(column.name + (sort ? (sort.values ? " ≡" : sort.desc ? " ↓" : " ↑") : ""));
-      if (column.file < 0) {
+      if (column.formula >= 0) {
+        h.addClass("is-formula");
+        const def = this.formulas()[column.formula];
+        h.setAttr("title", t("formula.hint", { formula: def ? this.localized(def.formula) : "" }));
+      } else if (column.file < 0) {
         h.addClass("is-intent");
         h.setAttr("title", t("column.intent_hint"));
         h.createSpan({ cls: "tabulae-sr", text: t("column.intent_hint") });
@@ -1034,8 +1198,13 @@ export class GridView extends FileView {
         });
         cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
         cell.style.width = `${column.width}px`;
-        cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));
-        if (column.file < 0) cell.addClass("is-intent");
+        if (column.formula >= 0) {
+          cell.setText(draft ? "" : this.formulaText(row, column.formula));
+          cell.addClass("is-formula");
+        } else {
+          cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));
+          if (column.file < 0) cell.addClass("is-intent");
+        }
         if (r === this.active.row && c === this.active.col) {
           cell.addClass("is-active");
           cell.setAttr("aria-selected", "true");
@@ -1049,6 +1218,29 @@ export class GridView extends FileView {
           cell.createSpan({ cls: "tabulae-sr", text: t("cell.list") });
         }
       }
+    }
+    if (this.footerTexts.size > 0) {
+      const footerTop = top + Math.max(HEADER_H, this.gridEl.clientHeight - ROW_H);
+      const footer = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-footer", attr: { role: "row", "aria-rowindex": String(rows + 2) } });
+      footer.style.top = `${footerTop}px`;
+      footer.style.width = `${KEY_W + width}px`;
+      const label = footer.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "rowheader", "aria-colindex": "1" } });
+      label.style.left = `${left}px`;
+      label.setText(t("footer.sr"));
+      for (let c = cRange.first; c <= cRange.last; c++) {
+        const column = proj.columns[c]!;
+        const text = this.footerTexts.get(column.name);
+        if (text === undefined) continue;
+        const cell = footer.createDiv({ cls: "tabulae-cell", attr: { role: "gridcell", "aria-colindex": String(c + 2) } });
+        cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
+        cell.style.width = `${column.width}px`;
+        cell.setText(text);
+      }
+    }
+    if (this.isEmptyCsv(table) && !this.draft) {
+      const empty = this.spacerEl.createDiv({ cls: "tabulae-empty" });
+      empty.style.top = `${HEADER_H}px`;
+      empty.setText(t("grid.empty_csv"));
     }
     const activeVisible = this.active.row >= rRange.first && this.active.row <= rRange.last && this.active.col >= cRange.first && this.active.col <= cRange.last;
     if (rows > 0 && cols > 0 && activeVisible) this.gridEl.setAttr("aria-activedescendant", this.domId(this.active.row, this.active.col));
@@ -1150,7 +1342,8 @@ export class GridView extends FileView {
     const ctrl = e.ctrlKey || e.metaKey;
     const nav = navKey(e);
     const lower = e.key.toLowerCase();
-    if (nav) {
+    if (e.key === "Tab" && this.proj.columns.length === 0) void this.insertColumn();
+    else if (nav) {
       const pageRows = Math.max(1, Math.floor((this.gridEl.clientHeight - HEADER_H) / ROW_H) - 1);
       this.setActive(move(this.active, nav, { rows: this.totalRows(), cols: this.proj.columns.length, pageRows }));
     } else if (ctrl && (e.key === "+" || e.key === "=")) void this.addRow();
@@ -1240,6 +1433,9 @@ export class GridView extends FileView {
       ],
       [
         ["command.insert_column", "between-vertical-start", () => this.insertColumn()],
+        ["command.new_formula_column", "sigma", () => this.newFormulaColumn()],
+        ...(this.activeColumn()?.formula ?? -1) >= 0 ? [["command.edit_formula", "function-square", () => this.editFormula()] as [string, string, () => unknown]] : [],
+        ["command.edit_footer", "panel-bottom", () => this.editFooter()],
         ["command.delete_column", "trash-2", () => this.deleteColumn()],
       ],
     ]);
@@ -1254,6 +1450,10 @@ export class GridView extends FileView {
     const draft = this.isDraftRow(row);
     const tableRow = draft ? -1 : proj.rows[row]!;
     const column = proj.columns[col]!;
+    if (column.formula >= 0) {
+      void this.editFormula();
+      return;
+    }
     const list = !draft && column.file >= 0 && isList(table, tableRow, column.file);
     const key = draft ? t("grid.draft_key") : table.keys[tableRow]!;
     const current = draft ? "" : (this.inflight.get(cellId(key, column.name)) ?? this.cellSourceAt(tableRow, column));

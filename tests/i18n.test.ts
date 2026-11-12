@@ -1,5 +1,6 @@
 // Os textos da tela (especificação 2.2, item 8; D-011): a tradução e a
 // conferência de que toda chave usada em src/ existe no locale.
+import { SUPPORTED } from "../src/formula/functions.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -16,7 +17,8 @@ const FILTER_OPS = ["eq", "ne", "contains", "gt", "lt", "gte", "lte", "exists"];
 const GRID_COMMANDS = ["add_row", "delete_row", "rename_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo",
   "choose_view", "save_view_as", "rename_view", "delete_view", "sort_asc", "sort_desc", "sort_add_asc", "sort_values", "clear_sort",
   "filter_column", "filter_by_cell", "edit_filter", "clear_filter", "move_column_left", "move_column_right", "widen_column",
-  "narrow_column", "hide_column", "show_all_columns", "insert_column", "goto_row", "goto_column", "search", "find_next", "find_previous"];
+  "narrow_column", "hide_column", "show_all_columns", "insert_column", "goto_row", "goto_column", "search", "find_next", "find_previous",
+  "new_formula_column", "edit_formula", "edit_footer", "copy_markdown", "history"];
 
 test("troca os valores e devolve a chave ausente", () => {
   const m = { "a.b": "Olá, {nome}; {falta}" };
@@ -45,4 +47,5 @@ test("toda chave usada em src/ existe no locale", () => {
   for (const fallback of Object.values(DYNAMIC_PREFIXES)) assert.ok(fallback in messages, fallback);
   for (const id of GRID_COMMANDS) assert.ok(`command.${id}` in messages, `command.${id}`);
   for (const op of FILTER_OPS) assert.ok(`filter.op.${op}` in messages, `filter.op.${op}`);
+  for (const name of SUPPORTED) assert.ok(`function.${name.toLowerCase()}` in messages, `function.${name.toLowerCase()} (nome da função no locale)`);
 });

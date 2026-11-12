@@ -1,0 +1,194 @@
+/**
+ * src/formula/syntax.ts
+ *
+ * O QUE É
+ * A tradução do texto das fórmulas: da forma do locale (SOMA, vírgula
+ * decimal) para a canônica do ODF (SUM, ponto decimal) e de volta; as
+ * referências estruturadas ([@preço], [valor], [@[preço unitário]]) para
+ * o endereço A1 do motor ou do arquivo exportado.
+ *
+ * POR QUE EXISTE
+ * A fórmula é guardada na forma canônica e mostrada na do locale (FOR-03);
+ * dentro do tabulae só existem referências estruturadas (FOR-05); o motor
+ * e a exportação só entendem A1. A tradução é um módulo puro, separado do
+ * motor (ARQ-09, rodada 7).
+ *
+ * CONTRATO
+ * - scan(fórmula, visitante) percorre o texto e chama o visitante para cada
+ *   nome de função (seguido de "("), número e referência estruturada; o
+ *   texto entre aspas nunca é tocado.
+ * - toCanonical(texto, nomes) e toLocalized(texto, nomes): nomes é o mapa
+ *   de um lado para o outro (maiúsculas); o número troca o separador
+ *   decimal ("," no locale, "." na canônica).
+ * - references(fórmula) lista as referências: { column, row } (row é true em
+ *   [@x], a célula da mesma linha; false em [x], a coluna inteira).
+ * - functionNames(fórmula) lista os nomes de função usados.
+ * - toA1(fórmula, coluna, linha, linhas, endereço) troca cada referência:
+ *   coluna(nome) dá o índice da coluna ou -1; a que não existe faz a
+ *   tradução devolver null (#REF!, FOR-01). endereço(col, linha) escreve uma
+ *   célula (o motor: "B3"; o ODF: "[.B3]"; ver a1 e odf).
+ *
+ * DEPENDÊNCIAS
+ * Pode importar: nenhum módulo de src/
+ * Não pode importar: obsidian
+ *
+ * TESTES
+ * tests/formulaSyntax.test.ts
+ *
+ * REFERÊNCIAS
+ * Especificação, seção 6. D-028.
+ *
+ * NOTAS PARA IA
+ * O separador de argumentos é ";" nas duas formas (ODF e pt-BR); um locale
+ * com "," como separador pediria trocar também o separador aqui.
+ * O nome de coluna da referência é comparado exatamente (como o cabeçalho
+ * do arquivo), sem normalizar.
+ *
+ * DIÁRIO DE DECISÕES
+ * Nenhuma decisão local.
+ */
+
+export interface Reference {
+  column: string;
+  row: boolean;
+}
+
+export interface Visitor {
+  fn?(name: string): string;
+  num?(text: string): string;
+  ref?(ref: Reference): string;
+}
+
+const FN = /^[\p{L}_][\p{L}\p{N}_.]*(?=\s*\()/u;
+const NUM = /^\d+(?:[.,]\d+)?/;
+const WORD = /^[\p{L}\p{N}_.$]+/u;
+
+function readRef(text: string, at: number): { ref: Reference; end: number } | null {
+  const rest = text.slice(at);
+  const forms: [RegExp, boolean][] = [
+    [/^\[@\[([^\]]+)\]\]/, true],
+    [/^\[@([^\][]+)\]/, true],
+    [/^\[\[([^\]]+)\]\]/, false],
+    [/^\[([^\][@]+)\]/, false],
+  ];
+  for (const [re, row] of forms) {
+    const m = re.exec(rest);
+    if (m) return { ref: { column: m[1]!.trim(), row }, end: at + m[0].length };
+  }
+  return null;
+}
+
+export function scan(formula: string, visitor: Visitor): string {
+  let out = "";
+  let i = 0;
+  while (i < formula.length) {
+    const c = formula[i]!;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < formula.length) {
+        if (formula[j] === '"' && formula[j + 1] === '"') j += 2;
+        else if (formula[j] === '"') break;
+        else j++;
+      }
+      out += formula.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (c === "[") {
+      const r = readRef(formula, i);
+      if (r) {
+        out += visitor.ref ? visitor.ref(r.ref) : formula.slice(i, r.end);
+        i = r.end;
+        continue;
+      }
+    }
+    const rest = formula.slice(i);
+    const fn = FN.exec(rest);
+    if (fn) {
+      out += visitor.fn ? visitor.fn(fn[0]) : fn[0];
+      i += fn[0].length;
+      continue;
+    }
+    const num = NUM.exec(rest);
+    if (num && !/[\p{L}\p{N}_.$]/u.test(formula[i - 1] ?? "")) {
+      out += visitor.num ? visitor.num(num[0]) : num[0];
+      i += num[0].length;
+      continue;
+    }
+    const word = WORD.exec(rest);
+    if (word) {
+      out += word[0];
+      i += word[0].length;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+export function toCanonical(text: string, localToCanonical: ReadonlyMap<string, string>): string {
+  return scan(text, {
+    fn: (name) => localToCanonical.get(name.toUpperCase()) ?? name.toUpperCase(),
+    num: (n) => n.replace(",", "."),
+  });
+}
+
+export function toLocalized(text: string, canonicalToLocal: ReadonlyMap<string, string>): string {
+  return scan(text, {
+    fn: (name) => canonicalToLocal.get(name.toUpperCase()) ?? name,
+    num: (n) => n.replace(".", ","),
+  });
+}
+
+export function references(formula: string): Reference[] {
+  const found: Reference[] = [];
+  scan(formula, { ref: (r) => (found.push(r), "") });
+  return found;
+}
+
+export function functionNames(formula: string): string[] {
+  const found: string[] = [];
+  scan(formula, { fn: (n) => (found.push(n.toUpperCase()), n) });
+  return found;
+}
+
+export function columnLetters(col: number): string {
+  let n = col + 1;
+  let s = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+export const a1 = (col: number, row: number): string => `${columnLetters(col)}${row + 1}`;
+export const a1Range = (col: number, first: number, last: number): string => `${a1(col, first)}:${a1(col, last)}`;
+export const odf = (col: number, row: number): string => `[.${a1(col, row)}]`;
+export const odfRange = (col: number, first: number, last: number): string => `[.${a1(col, first)}:.${a1(col, last)}]`;
+
+export interface Addressing {
+  cell(col: number, row: number): string;
+  range(col: number, first: number, last: number): string;
+}
+
+export const A1: Addressing = { cell: a1, range: a1Range };
+export const ODF: Addressing = { cell: odf, range: odfRange };
+
+/** A fórmula com as referências em A1; null se alguma coluna não existe (#REF!). */
+export function toA1(formula: string, column: (name: string) => number, row: number, rows: number, addressing: Addressing = A1): string | null {
+  let broken = false;
+  const out = scan(formula, {
+    ref: (r) => {
+      const col = column(r.column);
+      if (col < 0 || (r.row && row < 0)) {
+        broken = true;
+        return "";
+      }
+      return r.row ? addressing.cell(col, row) : addressing.range(col, 0, Math.max(0, rows - 1));
+    },
+  });
+  return broken ? null : out;
+}
