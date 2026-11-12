@@ -38,7 +38,7 @@ for (const c of BATTERY) {
       const known = `${c.id}/${r}/${f.formula}` in DIVERGENCES;
       if (same(v, want) === known) wrong.push(`linha ${r} ${f.formula}: ${oracleText(v)} ${known ? "=" : "≠"} ${want}${known ? " (divergência declarada sumiu)" : ""}`);
     }));
-    const all = c.rows.map((_, r) => r);
+    const all = c.rows.map((_, r) => r).filter((r) => !c.hidden?.includes(r));
     const names = c.formulas.map((f) => f.name);
     c.footers.forEach((f, k) => {
       const v = footerValue(table, all, f, names, (r, n) => oracleText(sheet.value(r, names.indexOf(n))));

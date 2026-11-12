@@ -26,6 +26,8 @@
  * - renameReference(fórmula, de, para) troca as referências à coluna de
  *   pela coluna para, na mesma forma ([@x] ou [x]; [[ ]] quando o nome
  *   pede); as outras ficam como estão escritas (D-040).
+ * - renameInside(fórmula, função, renomear) troca o nome só das referências
+ *   dentro das chamadas daquela função (o SUBTOTAL do rodapé, D-045).
  * - toA1(fórmula, coluna, linha, linhas, endereço) troca cada referência:
  *   coluna(nome) dá o índice da coluna ou -1; a que não existe faz a
  *   tradução devolver null (#REF!, FOR-01). endereço(col, linha) escreve uma
@@ -42,7 +44,7 @@
  * tests/formulaSyntax.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-040.
+ * Especificação, seção 6. D-028, D-040, D-045.
  *
  * NOTAS PARA IA
  * O separador de argumentos é ";" nas duas formas (ODF e pt-BR); um locale
@@ -226,5 +228,58 @@ export function renameReference(formula: string, from: string, to: string): stri
       return simple ? `[${to}]` : `[[${to}]]`;
     },
   });
+}
+
+/**
+ * Troca o nome das referências que estão dentro de uma chamada da função fn
+ * (em qualquer profundidade), na mesma forma; as de fora e o texto entre
+ * aspas ficam como estão. O rodapé usa isso para o SUBTOTAL ver só as linhas
+ * visíveis (R-05, D-045).
+ */
+export function renameInside(formula: string, fn: string, rename: (column: string) => string): string {
+  let out = "";
+  const inside: boolean[] = [];
+  let pending: string | null = null;
+  let i = 0;
+  while (i < formula.length) {
+    const c = formula[i]!;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < formula.length) {
+        if (formula[j] === '"' && formula[j + 1] === '"') j += 2;
+        else if (formula[j] === '"') break;
+        else j++;
+      }
+      out += formula.slice(i, j + 1);
+      i = j + 1;
+      pending = null;
+      continue;
+    }
+    if (c === "[") {
+      const r = readRef(formula, i);
+      if (r) {
+        const name = inside.includes(true) ? rename(r.ref.column) : null;
+        out += name === null ? formula.slice(i, r.end) : r.ref.row ? `[@[${name}]]` : `[[${name}]]`;
+        i = r.end;
+        pending = null;
+        continue;
+      }
+    }
+    const f = FN.exec(formula.slice(i));
+    if (f) {
+      out += f[0];
+      pending = f[0].toUpperCase();
+      i += f[0].length;
+      continue;
+    }
+    if (c === "(") {
+      inside.push(pending === fn);
+      pending = null;
+    } else if (c === ")") inside.pop();
+    else if (!/\s/.test(c)) pending = null;
+    out += c;
+    i++;
+  }
+  return out;
 }
 

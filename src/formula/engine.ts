@@ -24,8 +24,10 @@
  * - sheetFor(tabela, fórmulas) devolve a planilha calculada, guardada por
  *   tabela e por lista de fórmulas (uma vez por leitura, ARQ-09 rodada 8).
  *   sheet.value(linha, índice) dá o FormulaValue da célula.
- * - footerValue(tabela, linhas, fórmula, valorExtra) calcula a fórmula do
- *   rodapé sobre as linhas dadas (as que a visualização mostra), com as
+ * - footerValue(tabela, visíveis, fórmula, valorExtra) calcula a fórmula do
+ *   rodapé sobre todas as linhas do arquivo (SOMA conta todas) e, dentro do
+ *   SUBTOTAL, só sobre as visíveis (as que a visualização mostra), como o
+ *   LibreOffice com as linhas escondidas pelo filtro (R-05, D-045), com as
  *   colunas do arquivo e as de fórmula (pelo valorExtra); [@x] no rodapé
  *   é #REF!.
  * - display(valor, textos) é o texto mostrado: número com até 15 algarismos
@@ -45,7 +47,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029, D-043.
+ * Especificação, seção 6. D-028, D-029, D-043, D-045.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -76,7 +78,7 @@
  */
 
 import { DetailedCellError, HyperFormula } from "hyperformula";
-import { functionNames, references, scan, toA1, toColumnA1 } from "./syntax.js";
+import { functionNames, references, renameInside, scan, toA1, toColumnA1 } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellSource, rowCount, type Table } from "../grid/table.js";
 
@@ -209,18 +211,36 @@ export function sheetFor(table: Table, formulas: readonly FormulaDef[]): Formula
   return sheet;
 }
 
-/** O rodapé: a fórmula sobre as linhas dadas, com as colunas do arquivo e as extras (de fórmula). */
-export function footerValue(table: Table, rows: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string): FormulaValue {
+/** A marca das cópias só com as linhas visíveis, que o SUBTOTAL do rodapé vê (D-045). */
+const VISIBLE = "\u0001";
+
+/**
+ * O rodapé (R-05, D-045): a fórmula sobre todas as linhas do arquivo, como o
+ * SOMA do LibreOffice; dentro do SUBTOTAL, só sobre as linhas visíveis (as
+ * da visualização, na ordem dela), como o SUBTOTAL do LibreOffice com as
+ * linhas escondidas pelo filtro (S-13).
+ */
+export function footerValue(table: Table, visible: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string): FormulaValue {
   if (unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
-  const used = usedColumns(table, [formula]);
-  const cited = new Set(references(formula).map((r) => r.column));
-  const extras = extraColumns.filter((n) => cited.has(n) && !table.columns.includes(n));
-  const names = [...used.map((c) => table.columns[c]!), ...extras];
-  const translated = toA1(formula, (n) => names.indexOf(n), -1, rows.length);
+  const marked = renameInside(formula, "SUBTOTAL", (c) => c + VISIBLE);
+  const cited = new Set(references(marked).map((r) => r.column));
+  const all = [...table.columns, ...extraColumns.filter((n) => !table.columns.includes(n))];
+  const value = (r: number, name: string) => {
+    const c = table.columns.indexOf(name);
+    return cellInput(c >= 0 ? cellSource(table, r, c) : extra(r, name));
+  };
+  const plain = all.filter((n) => cited.has(n));
+  const shown = all.filter((n) => cited.has(n + VISIBLE));
+  const names = [...plain, ...shown.map((n) => n + VISIBLE)];
+  const rows = rowCount(table);
+  const height = Math.max(rows, visible.length, 1);
+  const translated = toA1(marked, (n) => names.indexOf(n), -1, height);
   if (translated === null) return { kind: "error", code: "#REF!" };
-  const data: (string | number | null)[][] = rows.map((r) => [...used.map((c) => cellInput(cellSource(table, r, c))), ...extras.map((n) => cellInput(extra(r, n)))]);
+  const data: (string | number | null)[][] = [];
+  for (let k = 0; k < height; k++) {
+    data.push([...plain.map((n) => (k < rows ? value(k, n) : null)), ...shown.map((n) => (k < visible.length ? value(visible[k]!, n) : null))]);
+  }
   const width = names.length;
-  if (data.length === 0) data.push(new Array(width).fill(null));
   data[0] = [...data[0]!, `=${translated}`];
   const hf = HyperFormula.buildFromArray(data, CONFIG);
   try {

@@ -56,7 +56,8 @@
  * - As colunas de fórmula (D-030) são calculadas uma vez por leitura e por
  *   mudança da configuração (sheetFor); Enter numa delas edita a fórmula,
  *   na forma do locale (D-028); o rodapé da visualização fica preso no pé
- *   da grade, sobre as linhas mostradas.
+ *   da grade: SOMA sobre todas as linhas, SUBTOTAL sobre as mostradas
+ *   (D-045).
  * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
  *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
  * - Uma ação cuja capacidade o incisa não anuncia (P-16) avisa e não faz.
@@ -99,7 +100,8 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044.
+ * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
+ * D-045.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células

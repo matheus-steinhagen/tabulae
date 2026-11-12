@@ -35,11 +35,13 @@ test("colunas por linha, datas, ciclo, coluna ausente e função fora do subconj
   assert.deepEqual(unsupported("FOO(SUM(1))"), ["FOO"]);
 });
 
-test("rodapé sobre as linhas mostradas, com a coluna de fórmula", () => {
+test("rodapé: SOMA sobre todas as linhas, SUBTOTAL só sobre as mostradas; com a coluna de fórmula (R-05, D-045)", () => {
   assert.equal(display(footerValue(table, [0, 1], "SUM([preço])", [], () => ""), texts), "12.5");
-  assert.equal(display(footerValue(table, [1], "SUM([preço])", [], () => ""), texts), "10");
+  assert.equal(display(footerValue(table, [1], "SUM([preço])", [], () => ""), texts), "12.5", "a linha escondida conta no SOMA");
+  assert.equal(display(footerValue(table, [1], "SUBTOTAL(9;[preço])", [], () => ""), texts), "10");
+  assert.equal(display(footerValue(table, [1], "SUM([preço])-SUBTOTAL(9;[preço])", [], () => ""), texts), "2.5");
   assert.equal(display(footerValue(table, [0, 1], "SUM([total])", ["total"], (r) => (r === 0 ? "10" : "0")), texts), "10");
-  assert.equal(display(footerValue(table, [], "SUM([preço])", [], () => ""), texts), "0");
+  assert.equal(display(footerValue(table, [], "SUBTOTAL(9;[preço])", [], () => ""), texts), "0");
   assert.equal(display(footerValue(table, [0], "[@preço]", [], () => ""), texts), "#REF!");
 });
 

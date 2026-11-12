@@ -40,7 +40,7 @@ export const SUPPORTED: ReadonlySet<string> = new Set([
   "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD",
   "POWER", "SQRT", "IF", "IFERROR", "AND", "OR", "NOT", "SUMIF", "COUNTIF", "AVERAGEIF", "SUMPRODUCT",
   "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "UPPER", "LOWER", "TRIM", "DATE", "YEAR", "MONTH", "DAY", "WEEKDAY",
-  "EDATE", "EOMONTH", "MEDIAN", "ISBLANK",
+  "EDATE", "EOMONTH", "MEDIAN", "ISBLANK", "SUBTOTAL",
 ]);
 
 export function unsupported(formula: string): string[] {

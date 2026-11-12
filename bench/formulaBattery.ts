@@ -45,6 +45,8 @@ export interface BatteryCase {
   rows: string[][];
   formulas: FormulaDef[];
   footers: string[];
+  /** As linhas escondidas pelo filtro (o rodapé as vê no SOMA, não no SUBTOTAL; R-05, D-045). */
+  hidden?: number[];
 }
 
 export const DIVERGENCES: Record<string, string> = {
@@ -81,6 +83,17 @@ export const BATTERY: BatteryCase[] = [
       "SUMIF([n];\">0\")", "COUNTIF([t];\"ana\")", "AVERAGEIF([n];\">0\")", "SUMPRODUCT([n];[n])", "MEDIAN([n])",
       "SUM([f0])", "MAX([d])", "COUNT([t])",
     ],
+  },
+  {
+    id: "filtro",
+    columns: ["n", "t"],
+    rows: [["10", "a"], ["20", "b"], ["30", "c"], ["", "d"]],
+    formulas: [f("[@n]*2", 0)],
+    footers: [
+      "SUM([n])", "SUBTOTAL(9;[n])", "SUBTOTAL(109;[n])", "SUBTOTAL(1;[n])", "SUBTOTAL(2;[n])", "SUBTOTAL(3;[t])",
+      "SUBTOTAL(4;[n])", "SUBTOTAL(5;[n])", "SUM([n])-SUBTOTAL(9;[n])", "SUBTOTAL(9;[f0])", "COUNTA([t])",
+    ],
+    hidden: [1],
   },
   {
     id: "ciclo",

@@ -60,7 +60,7 @@ const formulaCell = (formula: string | null) => (formula === null ? "<table:tabl
 function sheet(c: BatteryCase, index: number): string {
   const names = [...c.columns, ...c.formulas.map((f) => f.name)];
   const column = (n: string) => names.indexOf(n);
-  const rows = c.rows.map((row, r) => `<table:table-row>${row.map(dataCell).join("")}${c.formulas.map((f) => formulaCell(toA1(f.formula, column, r, c.rows.length, ODF))).join("")}</table:table-row>`);
+  const rows = c.rows.map((row, r) => `<table:table-row${c.hidden?.includes(r) ? ' table:visibility="filter"' : ""}>${row.map(dataCell).join("")}${c.formulas.map((f) => formulaCell(toA1(f.formula, column, r, c.rows.length, ODF))).join("")}</table:table-row>`);
   rows.push(`<table:table-row>${c.footers.map((f) => formulaCell(toA1(f, column, -1, c.rows.length, ODF))).join("")}</table:table-row>`);
   return `<table:table table:name="c${index}">${rows.join("")}</table:table>`;
 }

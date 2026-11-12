@@ -325,7 +325,7 @@ Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com
 | # | Peça | Origem no diário |
 |---|---|---|
 | 1 | **A coluna de fórmula**, por linha, no fim, só do tabulae: "Nova coluna de fórmula…" (comando e menu da coluna), ou `=` no começo do nome em "inserir coluna"; Enter numa célula dela edita a fórmula; apagar a coluna tira a fórmula da configuração. A célula mostra o valor; o cabeçalho, a fórmula. A fórmula entra no filtro e na ordem pelo valor mostrado | DEC-22, FOR-01; D-030 |
-| 2 | **O rodapé**, por coluna, na visualização aberta: "Rodapé da coluna…"; calcula sobre as linhas que a visualização mostra (o filtro vale), também sobre as colunas de fórmula; vazio o tira | DEC-22, FOR-02; D-030 |
+| 2 | **O rodapé**, por coluna, na visualização aberta: "Rodapé da coluna…"; calcula sobre todas as linhas do arquivo (`SOMA` conta todas), e o `SUBTOTAL` só sobre as que a visualização mostra (o filtro vale), como no LibreOffice; também sobre as colunas de fórmula; vazio o tira | DEC-22, FOR-02, R-05, DEC-51; D-030, D-045 |
 | 3 | **A sintaxe do LibreOffice na língua do locale:** `=SOMA([valor])`, `=[@preço]*[@qtd]`, `=SE([@nota]>7,5;"sim";"não")`; guardada na forma canônica (`SUM`, `IF`, ponto decimal) no `data.json` | FOR-03, FOR-05, FOR-06; D-028 |
 | 4 | **Só referências estruturadas:** `[@coluna]` (a célula da mesma linha), `[coluna]` (a coluna inteira), `[@[nome com espaço]]`. A que não existe mostra `#REF!`; o ciclo, `Err:522`; uma função fora do subconjunto é recusada na hora, com o nome dela | FOR-01, FOR-05, DEC-26; D-028 |
 | 5 | **O motor**, HyperFormula 3.5.0, num módulo só, e **a bateria contra o LibreOffice** (seção 6.4) | ARQ-09, GRA-09, VAL-06; D-029 |
