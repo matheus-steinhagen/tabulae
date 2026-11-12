@@ -152,3 +152,19 @@ test("renomear a coluna pelo collection.field; desfazer traz a operação; o nom
   });
 });
 
+test("o lote do colar e do preencher: várias linhas numa operação, um desfazer (D-044)", { skip }, async () => {
+  await withCsv(NAMED, async (csv, s) => {
+    const r = await s.editBatch([
+      { key: "Alfa", column: "autor", value: "Novo" },
+      { key: "Beta", column: "autor", value: null },
+      { key: "Beta", column: "tags", value: ["y", "z"] },
+    ]);
+    assert.equal(r.kind, "committed", JSON.stringify(r));
+    assert.equal(readFileSync(csv, "utf8"), '@document-title,autor,tags\nAlfa,Novo,"[""x""]"\nBeta,,"[""y"", ""z""]"\n');
+    const after = await s.load();
+    assert.ok(after.kind === "ok" && after.changed.length === 0, "o próprio lote não é destacado");
+    assert.equal((await s.undo()).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), NAMED);
+  });
+});
+

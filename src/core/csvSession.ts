@@ -37,6 +37,8 @@
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
  *   renameColumn(de, para) pelo collection.field, com expected_fields (D-041);
+ *   editBatch(mudanças) grava várias células numa operação só (o lote do
+ *     colar e do preencher, D-044);
  *   undoOperation(id) desfaz uma operação do histórico pelo op.undo (D-042);
  *   edit e deleteRow levam as colunas lidas (expected_fields); o cabeçalho
  *   trocado por fora volta como refused "fields_changed", com as colunas
@@ -59,7 +61,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037, D-041, D-042.
+ * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -130,7 +132,7 @@ export type LoadResult =
 export interface OwnOperation {
   operationId: string;
   /** rename_column: key é o nome antigo, column o novo (D-041). */
-  action: "edit" | "add" | "delete" | "rename" | "delete_column" | "rename_column";
+  action: "edit" | "add" | "delete" | "rename" | "delete_column" | "rename_column" | "batch";
   key: string;
   column: string;
   before: CellValue;
@@ -339,6 +341,44 @@ export class CsvSession {
         this.redoStack = [];
       }
       return r;
+    });
+  }
+
+  /**
+   * Grava várias células de várias linhas numa operação só, um desfazer, ou
+   * nenhuma (colar e preencher, DEC-17; items do record.edit, G-158 do
+   * incisa). Cada linha leva o hash lido; o lote leva as colunas lidas (D-044).
+   */
+  editBatch(changes: { key: string; column: string; value: CellValue }[]): Promise<WriteResult> {
+    return queue.run(this.csvPath, async () => {
+      const table = this.table;
+      if (!table) return rowGone("");
+      const byRow = new Map<string, { set: Record<string, string | string[]>; unset: string[] }>();
+      for (const c of changes) {
+        if (this.rowOf(c.key) < 0) return rowGone(c.key);
+        const row = byRow.get(c.key) ?? { set: {}, unset: [] };
+        const value: CellValue = c.value === "" ? null : c.value;
+        if (value === null) row.unset.push(c.column);
+        else row.set[c.column] = value;
+        byRow.set(c.key, row);
+      }
+      const items = [...byRow].map(([key, change]) => {
+        const row = this.rowOf(key);
+        return {
+          ref: table.refs[row]!,
+          expected_current_hash: table.hashes[row]!,
+          ...(Object.keys(change.set).length > 0 ? { set: change.set } : {}),
+          ...(change.unset.length > 0 ? { unset: change.unset } : {}),
+        };
+      });
+      const text = changes.map((c) => valueText(c.value)).join("\t");
+      const r = await this.write("record.edit", { target: this.target(), items, expected_fields: table.columns }, { key: "", column: "", text });
+      if (r.kind === "committed") {
+        // A resposta do lote traz só o hash do arquivo: a releitura não marca as linhas do lote como mudadas por fora.
+        this.skipNextDiff = true;
+        this.pushOwn(r, { action: "batch", key: "", column: "", before: null });
+      }
+      return strip(r);
     });
   }
 

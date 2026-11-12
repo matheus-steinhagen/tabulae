@@ -60,6 +60,9 @@
  * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
  *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
  * - Uma ação cuja capacidade o incisa não anuncia (P-16) avisa e não faz.
+ * - paste() (Ctrl+V) cola o texto com tabulações a partir da célula ativa,
+ *   e fillSeries() preenche uma série até uma linha; os dois mostram a
+ *   prévia de antes e depois e gravam um lote só, com um desfazer (D-044).
  * - showFullValue() mostra o valor calculado completo da célula de fórmula,
  *   sem o arredondamento da tela (VAL-06, D-043).
  * - renameColumn() renomeia a coluna ativa: a do arquivo pelo incisa, as de
@@ -85,7 +88,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -96,7 +99,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043.
+ * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -149,6 +152,7 @@ import { basename, dirname, join } from "node:path";
 import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
 import { columnChoices } from "../core/merge.js";
+import { parseTsv, series } from "../grid/fill.js";
 import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table } from "../grid/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
@@ -184,6 +188,15 @@ const RESIZE_HANDLE = 6;
 const HISTORY_LIMIT = 50;
 /** Quantos campos mudados cada linha do histórico mostra antes do "e mais N". */
 const HISTORY_DETAIL = 6;
+/** Quantas células a prévia do colar e do preencher lista antes do "e mais N" (GRD-04). */
+const BATCH_PREVIEW = 40;
+
+interface Change {
+  row: number;
+  column: string;
+  before: string;
+  after: string;
+}
 const LIST_PREVIEW = 3;
 
 export interface GridHost {
@@ -624,6 +637,113 @@ export class GridView extends FileView {
     if (above === undefined) return;
     const value: CellValue = column.file < 0 ? null : (listOf(table, above, column.file) ?? (table.values[column.file]![above] || null));
     await this.editCell(this.tableRow(this.active.row) ?? -1, column.name, value);
+  }
+
+  /**
+   * Cola o texto com tabulações da área de transferência a partir da célula
+   * ativa, nas linhas e colunas mostradas (GRD-04): prévia de antes e
+   * depois, e um lote só ao incisa (D-044).
+   */
+  async paste(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    if (!this.session || !table || !proj || !this.writable()) return;
+    const text = await navigator.clipboard.readText().catch(() => "");
+    const block = parseTsv(text);
+    if (block.length === 0) {
+      new Notice(t("paste.empty"));
+      return;
+    }
+    const width = Math.max(...block.map((r) => r.length));
+    if (this.active.row + block.length > proj.rows.length) {
+      this.showBanner(t("paste.past_end", { n: this.active.row + block.length - proj.rows.length }));
+      return;
+    }
+    if (this.active.col + width > proj.columns.length) {
+      this.showBanner(t("paste.past_right", { n: this.active.col + width - proj.columns.length }));
+      return;
+    }
+    const changes: Change[] = [];
+    for (let i = 0; i < block.length; i++) {
+      const row = proj.rows[this.active.row + i]!;
+      for (let j = 0; j < block[i]!.length; j++) {
+        const column = proj.columns[this.active.col + j]!;
+        if (column.formula >= 0) {
+          this.showBanner(t("paste.formula", { column: column.name }));
+          return;
+        }
+        const after = block[i]![j]!;
+        changes.push({ row, column: column.name, before: this.cellSourceAt(row, column), after });
+      }
+    }
+    await this.writeBatch(changes, t("paste.title", { n: block.length * width }));
+  }
+
+  /**
+   * Preenche uma série a partir da célula ativa até uma linha (GRD-05,
+   * DEC-13): número pelo passo, data por dia ou por dia útil; nunca numa
+   * coluna de texto; com prévia, num lote só (D-044).
+   */
+  async fillSeries(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    const column = this.activeColumn();
+    const start = this.tableRow(this.active.row);
+    if (!this.session || !table || !proj || !column || start === undefined || !this.writable()) return;
+    if (column.formula >= 0) {
+      this.showBanner(t("paste.formula", { column: column.name }));
+      return;
+    }
+    const first = this.cellSourceAt(start, column);
+    if (series(first, "1", 1) === null) {
+      this.showBanner(t("fill.not_series", { value: first }));
+      return;
+    }
+    const step = await askText(this.app, t("fill.step_title", { value: first }), "1");
+    if (step === null) return;
+    const lastText = await askText(this.app, t("fill.last_title", { min: this.active.row + 2, max: proj.rows.length }), String(proj.rows.length));
+    const last = lastText === null ? NaN : Number(lastText);
+    if (!Number.isInteger(last) || last <= this.active.row + 1 || last > proj.rows.length) {
+      if (lastText !== null) this.showBanner(t("fill.bad_last", { min: this.active.row + 2, max: proj.rows.length }));
+      return;
+    }
+    let weekdays = false;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(first)) {
+      const unit = await chooseSide(this.app, t("fill.unit_title"), [
+        { label: t("fill.days"), value: "" },
+        { label: t("fill.weekdays"), value: "" },
+      ]);
+      if (unit === null) return;
+      weekdays = unit === 1;
+    }
+    const values = series(first, step, last - this.active.row - 1, weekdays);
+    if (values === null) {
+      this.showBanner(t("fill.bad_step", { step }));
+      return;
+    }
+    const changes = values.map((after, k) => {
+      const row = proj.rows[this.active.row + 1 + k]!;
+      return { row, column: column.name, before: this.cellSourceAt(row, column), after };
+    });
+    await this.writeBatch(changes, t("fill.title", { n: values.length }));
+  }
+
+  /** A prévia de antes e depois e o lote (D-044); as células que não mudam ficam de fora. */
+  private async writeBatch(changes: Change[], title: string): Promise<void> {
+    const table = this.table();
+    const session = this.session;
+    if (!table || !session) return;
+    const real = changes.filter((c) => c.before !== c.after);
+    if (real.length === 0) {
+      new Notice(t("paste.nothing"));
+      return;
+    }
+    const lines = real.slice(0, BATCH_PREVIEW).map((c) => t("history.change", { key: table.keys[c.row]!, field: c.column, before: c.before, after: c.after }));
+    if (real.length > BATCH_PREVIEW) lines.push(tn("history.more", real.length - BATCH_PREVIEW));
+    if (!(await confirm(this.app, title, lines, t("paste.write")))) return;
+    const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) })));
+    await this.afterWrite(r, real.map((c) => c.after).join("\t"));
+    this.gridEl.focus();
   }
 
   /** O valor calculado completo da célula de fórmula, sem o arredondamento da tela (VAL-06, D-043). */
@@ -1609,6 +1729,7 @@ export class GridView extends FileView {
     else if (ctrl && (lower === "y" || (lower === "z" && e.shiftKey))) void this.redo();
     else if (ctrl && lower === "d") void this.copyAbove();
     else if (ctrl && lower === "c") void this.copyCell();
+    else if (ctrl && lower === "v") void this.paste();
     else if (ctrl && lower === "g") void this.gotoRow();
     else if (ctrl && lower === "f") this.openSearch();
     else if (e.key === "F3") this.findAgain(e.shiftKey);
@@ -1645,6 +1766,8 @@ export class GridView extends FileView {
       [
         ["command.empty_cell", "eraser", () => this.emptyCell()],
         ["command.copy_cell", "copy", () => this.copyCell()],
+        ["command.paste", "clipboard-paste", () => this.paste()],
+        ["command.fill_series", "list-ordered", () => this.fillSeries()],
         ...((this.activeColumn()?.formula ?? -1) >= 0 ? [["command.full_value", "binary", () => this.showFullValue()] as [string, string, () => unknown]] : []),
         ["command.copy_above", "arrow-down", () => this.copyAbove()],
         ["command.filter_by_cell", "filter", () => this.filterColumn(true)],

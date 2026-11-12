@@ -177,6 +177,7 @@ A grade da fase 2 mostra e edita uma célula. A fase 3 dá o que falta para usar
 | 5 | **Esvaziar a célula** (Delete) e **copiar a de cima** (Ctrl+D) | GRD-01, VAL-05 |
 | 6 | **Apagar a coluna** ativa, com confirmação que diz quantas linhas têm valor (`record.edit` com `where` `exists`, `all` e `unset`, S-09); sem valor em nenhuma linha, a coluna some do cabeçalho (L-3) | GRD-08 |
 | 6b | **Renomear a coluna** ativa (comando e menus): a do arquivo pelo `collection.field`, com as colunas lidas; a de fórmula e a de intenção, na configuração; a configuração do CSV segue o nome novo, também no desfazer e no refazer | GRD-08; D-041 |
+| 6c | **Colar** (Ctrl+V: texto com tabulações, a partir da célula ativa) e **preencher série até…** (número ou data, por dia ou por dia útil): prévia de antes e depois e um lote só, com um desfazer | GRD-04, GRD-05, DEC-13, DEC-17; D-044 |
 | 7 | **Desfazer e refazer** (Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z) as operações do próprio tabulae nesta sessão (`op.undo`, `op.redo`); a recusa diz o motivo; recusado o desfazer de uma célula, a tela oferece **reverter a célula** ao valor de antes, por uma edição protegida pelo hash | SIN-05, SIN-06; D-018 |
 | 8 | **A mesclagem de três vias** quando a gravação de uma célula volta `divergence`: outra coluna mudou, grava a da pessoa com o hash novo e avisa; a mesma coluna mudou, a pessoa escolhe entre o valor dela e o do arquivo, pelo teclado; não mescla quando a linha sumiu ou a linha sem nome mudou de lugar, e mostra o que foi digitado | SIN-02, S-03; D-020 |
 | 9 | **O LibreOffice aberto:** com o `.~lock.<arquivo>#` ao lado, a grade fica só para leitura, com o aviso "o arquivo pode estar aberto em outro programa" | GRD-09, DEC-31; D-019 |
@@ -189,7 +190,7 @@ A grade da fase 2 mostra e edita uma célula. A fase 3 dá o que falta para usar
 |---|---|---|
 | Criar coluna | A coluna nova nasce como **coluna de intenção** (DEC-19, GRD-06), guardada na configuração da visualização; a configuração (`data.json`) é da fase das visualizações | Fase 4 |
 | Renomear coluna | O incisa não renomeia coluna (G-164); simular por várias edições contraria a GRD-08 | Feito na D-041 (o incisa 1.115.0 trouxe o `collection.field`) |
-| Colar e preencher várias células | Cada célula seria um pedido e um undo (ARQ-05); a DEC-17 pede o lote do incisa (G-158) | Quando o G-158 chegar |
+| Colar e preencher várias células | Cada célula seria um pedido e um undo (ARQ-05); a DEC-17 pede o lote do incisa (G-158) | Feito na D-044 (o incisa 1.111.0 trouxe o lote) |
 
 Ficam também para depois: a conversão pelo locale (VAL), as visualizações, os filtros e as ordens, as fórmulas, o bloco embutido, a exportação, o conflito do Syncthing (SIN-04) e "Ir para a linha" (GRD-10).
 
