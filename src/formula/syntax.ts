@@ -23,6 +23,9 @@
  * - references(fórmula) lista as referências: { column, row } (row é true em
  *   [@x], a célula da mesma linha; false em [x], a coluna inteira).
  * - functionNames(fórmula) lista os nomes de função usados.
+ * - renameReference(fórmula, de, para) troca as referências à coluna de
+ *   pela coluna para, na mesma forma ([@x] ou [x]; [[ ]] quando o nome
+ *   pede); as outras ficam como estão escritas (D-040).
  * - toA1(fórmula, coluna, linha, linhas, endereço) troca cada referência:
  *   coluna(nome) dá o índice da coluna ou -1; a que não existe faz a
  *   tradução devolver null (#REF!, FOR-01). endereço(col, linha) escreve uma
@@ -39,7 +42,7 @@
  * tests/formulaSyntax.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028.
+ * Especificação, seção 6. D-028, D-040.
  *
  * NOTAS PARA IA
  * O separador de argumentos é ";" nas duas formas (ODF e pt-BR); um locale
@@ -59,7 +62,8 @@ export interface Reference {
 export interface Visitor {
   fn?(name: string): string;
   num?(text: string): string;
-  ref?(ref: Reference): string;
+  /** O texto que substitui a referência; null a deixa como está escrita. */
+  ref?(ref: Reference): string | null;
 }
 
 const FN = /^[\p{L}_][\p{L}\p{N}_.]*(?=\s*\()/u;
@@ -100,7 +104,7 @@ export function scan(formula: string, visitor: Visitor): string {
     if (c === "[") {
       const r = readRef(formula, i);
       if (r) {
-        out += visitor.ref ? visitor.ref(r.ref) : formula.slice(i, r.end);
+        out += (visitor.ref ? visitor.ref(r.ref) : null) ?? formula.slice(i, r.end);
         i = r.end;
         continue;
       }
@@ -210,5 +214,17 @@ export function toColumnA1(formula: string, column: (name: string) => number, ro
     },
   });
   return broken ? null : out;
+}
+
+/** Troca as referências à coluna from pela coluna to; as outras ficam como estão escritas (D-040). */
+export function renameReference(formula: string, from: string, to: string): string {
+  return scan(formula, {
+    ref: (r) => {
+      if (r.column !== from) return null;
+      const simple = !/[[\]@]/.test(to) && to.trim() === to;
+      if (r.row) return simple ? `[@${to}]` : `[@[${to}]]`;
+      return simple ? `[${to}]` : `[[${to}]]`;
+    },
+  });
 }
 

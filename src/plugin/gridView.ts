@@ -41,7 +41,10 @@
  *   adotada, com aviso (DEC-41). Apagar uma coluna de intenção só a tira da
  *   configuração.
  * - Uma releitura que traz coluna nova ou tira coluna avisa (GRD-11): quantas
- *   linhas têm valor na nova; se a visualização citava a sumida. A coluna nova fica
+ *   linhas têm valor na nova; se a visualização citava a sumida. A sumida
+ *   que a configuração cita (a visualização, as fórmulas, o rodapé) abre a
+ *   escolha "apontar para outra coluna": trocada em toda a configuração do
+ *   CSV, a renomeada primeiro (D-040). A coluna nova fica
  *   destacada no cabeçalho até a próxima releitura.
  * - Com o .~lock do LibreOffice ao lado, a grade fica só para leitura
  *   (GRD-09, D-019).
@@ -86,7 +89,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038.
+ * D-034, D-035, D-036, D-037, D-038, D-040.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -147,12 +150,12 @@ import { askComparison, askLines, askText, chooseSide, confirm, pick, showTable 
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
-import { toCanonical, toLocalized } from "../formula/syntax.js";
+import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
 import { listConflicts, readHistory, resolveConflict, type Conflict } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
-  addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameView,
+  addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
   saveViewAs, setFilter, setFooter, setFormula, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
@@ -1005,7 +1008,26 @@ export class GridView extends FileView {
       this.newColumns.add(column);
       new Notice(t("column.appeared", { column, n: filled }));
     }
-    for (const column of changes.removed) new Notice(t(changes.removedCited.includes(column) ? "column.gone_cited" : "column.gone", { column }));
+    // A coluna sumida que a configuração cita (visualização, fórmulas, rodapé): oferecer a troca (D-040).
+    const formulaCited = [...(csv?.formulas ?? []).map((f) => f.formula), ...Object.values(view.footer ?? {})].flatMap((f) => references(f).map((r) => r.column));
+    for (const column of changes.removed) {
+      const cited = changes.removedCited.includes(column) || formulaCited.includes(column);
+      new Notice(t(cited ? "column.gone_cited" : "column.gone", { column }));
+      if (cited) void this.pointCitations(column, before, table.columns);
+    }
+  }
+
+  /** Troca a citação de uma coluna sumida por uma coluna de agora, em toda a configuração do CSV (D-040). */
+  private async pointCitations(column: string, before: readonly string[], now: readonly string[]): Promise<void> {
+    const columns = columnChoices(before, now, column);
+    if (columns.length === 0) return;
+    const choice = await chooseSide(this.app, t("column.point_title", { column }), [
+      ...columns.map((c) => ({ label: t("column.point_to", { column: c }), value: "" })),
+      { label: t("column.point_keep"), value: "" },
+    ]);
+    if (choice === null || choice >= columns.length) return;
+    this.editCsv((c) => void renameColumnInCsv(c, column, columns[choice]!));
+    new Notice(t("column.pointed", { from: column, to: columns[choice]! }));
   }
 
   private updateBar(): void {

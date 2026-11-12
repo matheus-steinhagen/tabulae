@@ -1,7 +1,7 @@
 // A tradução das fórmulas (especificação 6; FOR-03, FOR-05; D-028).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columnLetters, functionNames, ODF, references, toA1, toCanonical, toLocalized } from "../src/formula/syntax.js";
+import { columnLetters, functionNames, ODF, references, renameReference, toA1, toCanonical, toLocalized } from "../src/formula/syntax.js";
 
 const local = new Map([["SOMA", "SUM"], ["SE", "IF"], ["CONT.SE", "COUNTIF"]]);
 const canon = new Map([...local].map(([a, b]) => [b, a]));
@@ -30,3 +30,9 @@ test("para A1 e para o ODF; coluna ausente é null", () => {
   assert.equal(toA1("[@x]", col, 0, 3), null);
   assert.equal(columnLetters(27), "AB");
 });
+
+test("trocar a coluna de uma referência, na mesma forma; o texto entre aspas e as outras ficam (D-040)", () => {
+  assert.equal(renameReference('IF([@autor]="[@autor]";[autor];[@[ano x]])', "autor", "escritor"), 'IF([@escritor]="[@autor]";[escritor];[@[ano x]])');
+  assert.equal(renameReference("[@a]+[a]", "a", "nome @ estranho"), "[@[nome @ estranho]]+[[nome @ estranho]]");
+});
+

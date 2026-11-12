@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -79,3 +79,24 @@ test("os exemplos do data.json no repositório são os gerados pelo código", ()
     assert.equal(readFileSync(path, "utf8"), text, `${name} desatualizado: rode npm run examples`);
   }
 });
+
+test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro, rodapé, fórmulas (D-040)", () => {
+  const csv = {
+    intents: ["nota"],
+    formulas: [{ name: "dobro", formula: "[@autor]&[@ano]*2" }],
+    views: {
+      "": { columns: [{ name: "autor", width: 200 }, { name: "ano" }], hidden: ["autor"], sort: [{ column: "autor", desc: true }], filter: { all: [{ field: "autor", op: "eq" as const, value: "X" }, { not: { field: "ano", op: "exists" as const, value: true } }] }, footer: { autor: "COUNTA([autor])" } },
+      Outra: { columns: [], hidden: [], sort: [], filter: null },
+    },
+  };
+  assert.equal(renameColumnInCsv(csv, "autor", "escritor"), true);
+  const v = csv.views[""];
+  assert.deepEqual(v.columns, [{ name: "escritor", width: 200 }, { name: "ano" }]);
+  assert.deepEqual(v.hidden, ["escritor"]);
+  assert.deepEqual(v.sort, [{ column: "escritor", desc: true }]);
+  assert.deepEqual(v.filter, { all: [{ field: "escritor", op: "eq", value: "X" }, { not: { field: "ano", op: "exists", value: true } }] });
+  assert.deepEqual(v.footer, { escritor: "COUNTA([escritor])" });
+  assert.equal(csv.formulas[0]!.formula, "[@escritor]&[@ano]*2");
+  assert.equal(renameColumnInCsv(csv, "autor", "outro"), false, "nada cita mais a antiga");
+});
+

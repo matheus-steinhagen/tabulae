@@ -28,6 +28,11 @@
  *   as citadas na visualização que existem (no arquivo, como intenção ou
  *   como fórmula), depois as do arquivo não citadas, na ordem do arquivo,
  *   depois as intenções e as fórmulas não citadas; sem as escondidas.
+ * - renameColumnInCsv(csv, de, para) troca a coluna de pela para em toda a
+ *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
+ *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
+ *   rodapé), nas fórmulas das colunas de fórmula e nas intenções; devolve
+ *   se algo mudou (D-040).
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
@@ -42,7 +47,7 @@
  *   (VIS-06); invalidExample() é o exemplo com entradas estragadas.
  *
  * DEPENDÊNCIAS
- * Pode importar: view/match, view/sort
+ * Pode importar: view/match, view/sort, formula/syntax
  * Não pode importar: obsidian, incisa/transport
  *
  * TESTES
@@ -50,7 +55,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030.
+ * D-030, D-040.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -75,6 +80,7 @@
 
 import { isValidFilter, type Filter } from "./match.js";
 import { isValidSortKey, type SortKey } from "./sort.js";
+import { renameReference } from "../formula/syntax.js";
 
 export const SCHEMA = 1;
 export const DEFAULT_WIDTH = 160;
@@ -324,6 +330,28 @@ export function setFooter(view: ViewConfig, column: string, formula: string | nu
 
 export function removeIntent(csv: CsvConfig, column: string): void {
   csv.intents = csv.intents.filter((c) => c !== column);
+}
+
+/** Troca uma coluna por outra em toda a configuração do CSV (D-040); devolve se algo mudou. */
+export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boolean {
+  const before = JSON.stringify(csv);
+  const name = (c: string) => (c === from ? to : c);
+  const renameFilter = (f: Filter): Filter => {
+    if ("all" in f) return { all: f.all.map(renameFilter) };
+    if ("any" in f) return { any: f.any.map(renameFilter) };
+    if ("not" in f) return { not: renameFilter(f.not) };
+    return { ...f, field: name(f.field) };
+  };
+  for (const view of Object.values(csv.views)) {
+    view.columns = view.columns.map((c) => ({ ...c, name: name(c.name) }));
+    view.hidden = view.hidden.map(name);
+    view.sort = view.sort.map((k) => ({ ...k, column: name(k.column) }));
+    if (view.filter) view.filter = renameFilter(view.filter);
+    if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [name(c), renameReference(f, from, to)]));
+  }
+  if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ ...f, formula: renameReference(f.formula, from, to) }));
+  csv.intents = csv.intents.map(name);
+  return JSON.stringify(csv) !== before;
 }
 
 export function renameCsv(config: PluginConfig, oldPath: string, newPath: string): boolean {
