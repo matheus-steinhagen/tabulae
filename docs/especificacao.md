@@ -342,7 +342,7 @@ Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `
 
 ### 6.5 O que não entra
 
-A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); `PROCV`, `SUBTOTAL` e as séries (P-14); a exportação com as fórmulas em `A1` (FOR-05, DEC-32); o locale de exibição do número (VAL-02: o resultado sai com ponto decimal, até 15 algarismos); a versão do analisador guardada junto da fórmula (FOR-03); o valor completo "a um atalho" (VAL-06); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
+A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); `PROCV`, `SUBTOTAL` e as séries (P-14); a exportação com as fórmulas em `A1` (FOR-05, DEC-32); o locale de exibição do número (VAL-02: o resultado sai com ponto decimal, até 15 algarismos); a versão do analisador guardada junto da fórmula (FOR-03); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
 
 ### 6.6 Aceite da fase 6
 

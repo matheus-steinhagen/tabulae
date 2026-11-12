@@ -31,6 +31,10 @@
  * - display(valor, textos) é o texto mostrado: número com até 15 algarismos
  *   significativos e ponto decimal; data como AAAA-MM-DD; verdadeiro e falso
  *   do locale; o erro como o LibreOffice o escreve (Err:522 no ciclo).
+ * - fullText(valor) é o valor calculado completo, sem o arredondamento da
+ *   tela: o número com todos os algarismos do double (o mais curto que volta
+ *   ao mesmo número); a data com o número de série ao lado; o resto, null
+ *   (VAL-06, D-043).
  *
  * DEPENDÊNCIAS
  * Pode importar: formula/syntax, formula/functions, grid/table
@@ -41,7 +45,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029.
+ * Especificação, seção 6. D-028, D-029, D-043.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -245,6 +249,12 @@ export function display(v: FormulaValue, texts: { yes: string; no: string }): st
     case "error": return v.code;
     default: return "";
   }
+}
+
+/** O valor completo, sem o arredondamento da tela (VAL-06, D-043); null quando não é número. */
+export function fullText(v: FormulaValue): string | null {
+  if (v.kind !== "number") return null;
+  return v.date ? `${isoDate(v.value)} (${String(v.value)})` : String(v.value);
 }
 
 /** O texto do número como o LibreOffice o escreve no CSV (15 algarismos significativos). */

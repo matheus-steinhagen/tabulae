@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildTable } from "../src/grid/table.js";
-import { cellInput, display, footerValue, sheetFor } from "../src/formula/engine.js";
+import { cellInput, display, footerValue, fullText, sheetFor } from "../src/formula/engine.js";
 import { unsupported } from "../src/formula/functions.js";
 
 const texts = { yes: "VERDADEIRO", no: "FALSO" };
@@ -49,3 +49,10 @@ test("o valor do CSV nunca é interpretado além de número e data", () => {
   assert.equal(cellInput("-3.25"), -3.25);
   assert.equal(cellInput(""), null);
 });
+
+test("o valor completo, sem o arredondamento da tela (D-043)", () => {
+  assert.equal(fullText({ kind: "number", value: 0.1 + 0.2, date: false }), "0.30000000000000004");
+  assert.equal(display({ kind: "number", value: 0.1 + 0.2, date: false }, { yes: "V", no: "F" }), "0.3");
+  assert.equal(fullText({ kind: "text", value: "a" }), null);
+});
+

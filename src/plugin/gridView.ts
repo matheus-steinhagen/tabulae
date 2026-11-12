@@ -60,6 +60,8 @@
  * - O CSV vazio (sem colunas nem linhas) mostra o que fazer: Ctrl+= pede o
  *   nome da primeira linha; Tab cria uma coluna de intenção (GRD-03, D-025).
  * - Uma ação cuja capacidade o incisa não anuncia (P-16) avisa e não faz.
+ * - showFullValue() mostra o valor calculado completo da célula de fórmula,
+ *   sem o arredondamento da tela (VAL-06, D-043).
  * - renameColumn() renomeia a coluna ativa: a do arquivo pelo incisa, as de
  *   fórmula e de intenção só na configuração; a configuração segue o nome
  *   novo antes da releitura, também no desfazer e no refazer (D-041).
@@ -94,7 +96,7 @@
  * REFERÊNCIAS
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
- * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042.
+ * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -622,6 +624,19 @@ export class GridView extends FileView {
     if (above === undefined) return;
     const value: CellValue = column.file < 0 ? null : (listOf(table, above, column.file) ?? (table.values[column.file]![above] || null));
     await this.editCell(this.tableRow(this.active.row) ?? -1, column.name, value);
+  }
+
+  /** O valor calculado completo da célula de fórmula, sem o arredondamento da tela (VAL-06, D-043). */
+  showFullValue(): void {
+    const row = this.tableRow(this.active.row);
+    const column = this.activeColumn();
+    const engine = loadedEngine();
+    if (row === undefined || !column || column.formula < 0 || !this.sheet || !engine) {
+      new Notice(t("formula.full_not_formula"));
+      return;
+    }
+    const full = engine.fullText(this.sheet.value(row, column.formula));
+    new Notice(full === null ? t("formula.full_same", { value: this.formulaText(row, column.formula) }) : t("formula.full", { value: full }), 0);
   }
 
   async copyCell(): Promise<void> {
@@ -1630,6 +1645,7 @@ export class GridView extends FileView {
       [
         ["command.empty_cell", "eraser", () => this.emptyCell()],
         ["command.copy_cell", "copy", () => this.copyCell()],
+        ...((this.activeColumn()?.formula ?? -1) >= 0 ? [["command.full_value", "binary", () => this.showFullValue()] as [string, string, () => unknown]] : []),
         ["command.copy_above", "arrow-down", () => this.copyAbove()],
         ["command.filter_by_cell", "filter", () => this.filterColumn(true)],
       ],
