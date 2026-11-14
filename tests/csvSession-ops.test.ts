@@ -203,3 +203,17 @@ test("a releitura lê só o fim quando o arquivo só cresceu; a edição acima l
   });
 });
 
+test("as linhas novas do colar: um lote, um desfazer; a releitura lê só o fim (D-049)", { skip }, async () => {
+  await withCsv("a,b\n1,2\n", async (csv, s) => {
+    await s.stateSettled();
+    const r = await s.addRows([{ a: "3", b: "4" }, { b: ["x", "y"] }]);
+    assert.equal(r.kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), 'a,b\n1,2\n3,4\n,"[""x"", ""y""]"\n');
+    const l = await s.load();
+    assert.ok(l.kind === "ok" && l.tail === true && l.changed.length === 0, "as linhas próprias não são de fora");
+    assert.deepEqual(s.table!.keys, ["2", "3", "4"]);
+    assert.equal((await s.undo()).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "a,b\n1,2\n");
+  });
+});
+

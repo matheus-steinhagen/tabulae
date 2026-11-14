@@ -41,6 +41,8 @@
  *     vazio num CSV sem nome, D-017);
  *   deleteRow(key), renameRow(key, name), deleteColumn(column);
  *   renameColumn(de, para) pelo collection.field, com expected_fields (D-041);
+ *   addRows(linhas) acrescenta várias linhas sem nome numa operação só
+ *     (o colar além do fim; items do record.add, D-049);
  *   editBatch(mudanças) grava várias células numa operação só (o lote do
  *     colar e do preencher, D-044);
  *   undoOperation(id) desfaz uma operação do histórico pelo op.undo (D-042);
@@ -65,7 +67,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044, D-048.
+ * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044, D-048, D-049.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -339,6 +341,28 @@ export class CsvSession {
       if (r.kind === "committed") {
         if (r.hash) this.ownHashes.add(r.hash);
         this.pushOwn(r, { action: "add", key: name ?? "", column: "", before: null });
+      }
+      return strip(r);
+    });
+  }
+
+  /**
+   * Acrescenta várias linhas sem nome numa operação só, um desfazer, ou nenhuma
+   * (o colar além do fim, D-049; items do record.add, D-379 do incisa). Cada linha
+   * tem ao menos um valor (D-017); o lote leva as colunas lidas.
+   */
+  addRows(rows: Record<string, string | string[]>[]): Promise<WriteResult> {
+    return queue.run(this.csvPath, async () => {
+      const table = this.table;
+      if (!table) return rowGone("");
+      const items = rows.map((fields) => ({ fields }));
+      const text = rows.map((f) => Object.values(f).map(valueText).join("\t")).join("\n");
+      const r = await this.write("record.add", { target: this.target(), items, expected_fields: table.columns }, { key: "", column: "", text });
+      if (r.kind === "committed") {
+        // A resposta traz só o hash do arquivo; as linhas novas não são "de fora".
+        // O last continua valendo: o arquivo só cresceu, e a releitura lê só o fim (D-048).
+        this.skipNextDiff = true;
+        this.pushOwn(r, { action: "add", key: "", column: "", before: null });
       }
       return strip(r);
     });

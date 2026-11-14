@@ -2,7 +2,7 @@
 
 > **Criado em:** 2026-11-11 · **Autor e decisor:** Stein
 > **Feitas em 2026-11-12 e retiradas:** P-25 (o vazio esvazia pelo `unset`), P-16 (capacidades por função, D-032), P-15 (medição do motor, S-30), P-17 (abrir com um `record.query` só, D-033), P-22 (as colunas lidas na gravação, D-034), P-24 (converter para UTF-8, D-035), P-23 (as cópias de conflito do Syncthing, D-036; a mescla linha a linha espera o incisa), P-08 (os painéis do mesmo CSV dividem a sessão, D-037), P-26 (a escolha da coluna quando o cabeçalho mudou, DEC-50, D-038), P-13 (a prévia pelo teclado, D-039), P-09 (apontar a citação da coluna sumida para outra, D-040), P-20 (renomear a coluna, D-041), P-19 (desfazer e reverter pelo histórico, D-042), P-18 (colar e preencher série, D-044).
-> **Feitas em 2026-11-14 e retiradas:** P-21 (a releitura só do fim, pelo `prefix_hash` do incisa 1.123.0, D-048; 30 mil linhas: medição em `bench/results/*-2026-11-14-reread.json`).
+> **Feitas em 2026-11-14 e retiradas:** P-21 (a releitura só do fim, pelo `prefix_hash` do incisa 1.123.0, D-048; 30 mil linhas: medição em `bench/results/*-2026-11-14-reread.json`). P-28 (colar além do fim cria as linhas novas num CSV sem nomes, D-049; num CSV com nomes, espera o Stein).
 > **Ordem (Stein, 2026-11-12):** por prioridade e, dentro de cada prioridade, do mais simples ao mais complexo. Os IDs não mudam (são citados no código e nos documentos).
 > **O que entra aqui:** as pendências do tabulae, inclusive as que o Stein deixou para versões posteriores. As de outra aplicação vão para o livro geral (`~/dev/pendencias-gerais.md`). As decisões estão no diário (`docs/tabulae-diario-de-decisoes.md`).
 
@@ -25,7 +25,6 @@
 | ID | O quê | Nasceu em |
 |---|---|---|
 | P-27 | **Mostrar a imagem de uma coluna que guarda o caminho de um arquivo de imagem** (G-181, trazida do livro geral): a capa de um disco, no CSV do inventarium; o Stein quer, depois, ver a capa renderizada no tabulae (DEC-26 do diário do inventarium). A posição na prioridade espera o Stein. | inventarium, 2026-11-12 |
-| P-28 | **Colar além da última linha cria as linhas novas** (D-379 do incisa, 1.125.0: o `record.add` aceita `items`, um lote de linhas novas numa operação só). Hoje o colar recusa o bloco que passa do fim (D-044). Proposta, à espera do Stein. | tabulae, 2026-11-14 |
 | P-06 | **O modo "seguir" (depois da v1, DEC-37).** A grade presa nas últimas linhas, rolando sozinha para mostrar as novas à medida que o Alfred ou um script as grava; pausa quando há uma célula escolhida (VIS-02 do diário). | Stein, 2026-11-11 |
 | P-05 | **A visualização de cartões (depois da v1, DEC-35).** Cada linha um cartão, com a coluna do nome em destaque, as listas como etiquetas e uma imagem quando houver uma coluna para isso (VIS-02 do diário). O Bases não empresta a visualização dele a plugins (F-05): o tabulae faz a própria. | Stein, 2026-11-11 |
 | P-03 | **O fechamento verificável (depois da v1, DEC-33).** Marcar um período como conferido e, ao reabrir, mostrar o que mudou nas linhas dele desde então, sem travar o CSV (GRA-11 do diário). Mostrar quem mudou e o valor antigo depende do G-163 (a linha no `op.history`). **Desbloqueada (incisa 1.113.0, G-163 (2)):** o `op.history` traz `items`, o `ref` de cada linha tocada. | Stein, 2026-11-11 |

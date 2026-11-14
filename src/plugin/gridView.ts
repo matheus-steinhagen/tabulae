@@ -64,6 +64,8 @@
  * - paste() (Ctrl+V) cola o texto com tabulações a partir da célula ativa,
  *   e fillSeries() preenche uma série até uma linha; os dois mostram a
  *   prévia de antes e depois e gravam um lote só, com um desfazer (D-044).
+ *   O bloco colado que passa da última linha cria as linhas novas num CSV
+ *   sem nomes (um lote do record.add, D-049).
  * - showFullValue() mostra o valor calculado completo da célula de fórmula,
  *   sem o arredondamento da tela (VAL-06, D-043).
  * - renameColumn() renomeia a coluna ativa: a do arquivo pelo incisa, as de
@@ -101,7 +103,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047.
+ * D-045, D-047, D-049.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -658,28 +660,44 @@ export class GridView extends FileView {
       return;
     }
     const width = Math.max(...block.map((r) => r.length));
-    if (this.active.row + block.length > proj.rows.length) {
-      this.showBanner(t("paste.past_end", { n: this.active.row + block.length - proj.rows.length }));
-      return;
-    }
     if (this.active.col + width > proj.columns.length) {
       this.showBanner(t("paste.past_right", { n: this.active.col + width - proj.columns.length }));
       return;
     }
+    const formula = proj.columns.slice(this.active.col, this.active.col + width).find((c) => c.formula >= 0);
+    if (formula) {
+      this.showBanner(t("paste.formula", { column: formula.name }));
+      return;
+    }
+    // As linhas além da última mostrada viram linhas novas no fim do arquivo (D-049).
+    const inside = Math.max(0, Math.min(block.length, proj.rows.length - this.active.row));
+    const extra = block.slice(inside);
+    while (extra.length > 0 && extra[extra.length - 1]!.every((v) => v === "")) extra.pop();
+    if (extra.length > 0 && table.named) {
+      this.showBanner(t("paste.past_end_named", { n: extra.length }));
+      return;
+    }
+    const newRows: Record<string, string | string[]>[] = [];
+    for (const cells of extra) {
+      const fields: Record<string, string | string[]> = {};
+      cells.forEach((v, j) => {
+        if (v !== "") fields[proj.columns[this.active.col + j]!.name] = parseListText(v) ?? v;
+      });
+      if (Object.keys(fields).length === 0) {
+        this.showBanner(t("paste.empty_row"));
+        return;
+      }
+      newRows.push(fields);
+    }
     const changes: Change[] = [];
-    for (let i = 0; i < block.length; i++) {
+    for (let i = 0; i < inside; i++) {
       const row = proj.rows[this.active.row + i]!;
       for (let j = 0; j < block[i]!.length; j++) {
         const column = proj.columns[this.active.col + j]!;
-        if (column.formula >= 0) {
-          this.showBanner(t("paste.formula", { column: column.name }));
-          return;
-        }
-        const after = block[i]![j]!;
-        changes.push({ row, column: column.name, before: this.cellSourceAt(row, column), after });
+        changes.push({ row, column: column.name, before: this.cellSourceAt(row, column), after: block[i]![j]! });
       }
     }
-    await this.writeBatch(changes, t("paste.title", { n: block.length * width }));
+    await this.writeBatch(changes, t("paste.title", { n: block.length * width }), newRows);
   }
 
   /**
@@ -732,20 +750,36 @@ export class GridView extends FileView {
   }
 
   /** A prévia de antes e depois e o lote (D-044); as células que não mudam ficam de fora. */
-  private async writeBatch(changes: Change[], title: string): Promise<void> {
+  /**
+   * Mostra a prévia e grava: as células mudadas num lote do record.edit e as
+   * linhas novas num lote do record.add (D-044, D-049). Com as duas, são duas
+   * operações e dois desfazer, porque o incisa não junta editar e acrescentar.
+   */
+  private async writeBatch(changes: Change[], title: string, newRows: Record<string, string | string[]>[] = []): Promise<void> {
     const table = this.table();
     const session = this.session;
     if (!table || !session) return;
     const real = changes.filter((c) => c.before !== c.after);
-    if (real.length === 0) {
+    if (real.length === 0 && newRows.length === 0) {
       new Notice(t("paste.nothing"));
       return;
     }
     const lines = real.slice(0, BATCH_PREVIEW).map((c) => t("history.change", { key: table.titles[c.row]!, field: c.column, before: c.before, after: c.after }));
     if (real.length > BATCH_PREVIEW) lines.push(tn("history.more", real.length - BATCH_PREVIEW));
+    const shown = Math.max(0, BATCH_PREVIEW - lines.length);
+    for (const fields of newRows.slice(0, shown)) lines.push(t("paste.new_row", { values: Object.values(fields).map((v) => (Array.isArray(v) ? v.join(", ") : v)).join(" · ") }));
+    if (newRows.length > shown) lines.push(tn("paste.more_new_rows", newRows.length - shown));
+    if (real.length > 0 && newRows.length > 0) lines.push(t("paste.two_operations"));
     if (!(await confirm(this.app, title, lines, t("paste.write")))) return;
-    const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) })));
-    await this.afterWrite(r, real.map((c) => c.after).join("\t"));
+    if (real.length > 0) {
+      const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) })));
+      await this.afterWrite(r, real.map((c) => c.after).join("\t"));
+      if (r.kind !== "committed") return;
+    }
+    if (newRows.length > 0) {
+      const r = await session.addRows(newRows);
+      await this.afterWrite(r, "");
+    }
     this.gridEl.focus();
   }
 
