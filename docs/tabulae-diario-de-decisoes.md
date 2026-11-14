@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.19 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.20 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -286,6 +286,9 @@ Todas de 2026-11-11, `aceito`.
 | DEC-64 | **Na independência (P-01), a lista na célula continua em JSON** (`["rock","mpb"]`), a mesma forma que o incisa grava hoje; vira regra do próprio plugin, e os CSVs que já existem abrem igual. Decisão do Stein, 2026-11-14 |
 | DEC-65 | **A licença do tabulae é a GPL-3.0** (P-12, opção A): o HyperFormula fica, com a licença GPL dele, e o plugin é aberto; o Stein não pretende vender o tabulae nem fazer uma versão fechada. Decisão do Stein, 2026-11-14 |
 | DEC-66 | **O modo "seguir"** (P-06; detalha a DEC-37): é automático, como num chat. Com a visualização seguindo, a grade abre no fim e, enquanto está no fim, mostra sozinha as linhas novas que o Alfred ou um script grava; rolar para cima pausa, e voltar ao fim retoma, sem botão na barra. Seguir fica gravado na visualização (`data.json`), como as outras opções dela. Numa visualização ordenada ou filtrada, seguir só prende no fim; a linha nova que cai no meio aparece com o destaque de sempre. Vale para a tabela, os cartões e a lista; o kanban não segue. Decisão do Stein, 2026-11-14 |
+| DEC-67 | **O nome do outro CSV numa fórmula** (FOR-04): `Compras[valor]` é o CSV achado pela regra de links do Obsidian, como `[[Compras]]`; com espaço ou com pasta, entre apóstrofos, como o nome de uma folha no LibreOffice: `'Minhas compras'[valor]`, `'Pasta/Compras'[valor]`. Decisão do Stein, 2026-11-14 |
+| DEC-68 | **A exportação com as fórmulas (FOR-05) começa pelo `.fods`**, o ODS num XML só, que o LibreOffice abre, sem instalar nenhuma biblioteca; o `.xlsx` (com a SheetJS, DEC-32) fica para quando for preciso. Decisão do Stein, 2026-11-14 |
+| DEC-69 | **O número fica como o arquivo guarda, com ponto, na tela e na digitação** (VAL-02, VAL-03): nem o resultado das fórmulas nem as células passam ao locale; assim a tela não mistura `2.5` e `12,5`, e o texto digitado não é convertido. Decisão do Stein, 2026-11-14 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -735,3 +738,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.17 | 2026-11-14 | DEC-62 e DEC-63: na independência, o `@document-title` é coluna comum e o desfazer é do plugin |
 | 1.18 | 2026-11-14 | DEC-64: a lista em JSON na independência; DEC-65: a licença GPL-3.0 (P-12) |
 | 1.19 | 2026-11-14 | DEC-66: o modo "seguir" (P-06) |
+| 1.20 | 2026-11-14 | DEC-67: o nome do outro CSV numa fórmula; DEC-68: a exportação pelo `.fods`; DEC-69: o número com ponto |
