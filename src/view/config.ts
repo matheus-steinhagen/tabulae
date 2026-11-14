@@ -46,7 +46,9 @@
  *   (D-054); setViewType e setCardOptions (o padrão do Bases tira a chave).
  *   A lista: markers ("number" ou "none"; sem a chave, o marcador),
  *   indentProperties (true), separator (texto; sem a chave, ", ") (D-055);
- *   setListOptions.
+ *   setListOptions. O kanban: columnWidth (200 a 500; sem a chave, 280) e as
+ *   mesmas chaves da capa, com a proporção padrão 0,5 (D-056);
+ *   setKanbanOptions.
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
@@ -67,7 +69,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -123,6 +125,8 @@ export interface ViewConfig {
   image?: string;
   imageFit?: "contain";
   imageAspectRatio?: number;
+  /** O kanban (D-056): a largura das colunas. */
+  columnWidth?: number;
   /** A lista (D-055): os marcadores, as propriedades indentadas, o separador. */
   markers?: "number" | "none";
   indentProperties?: true;
@@ -153,6 +157,18 @@ export function setCardOptions(view: ViewConfig, options: { cardSize: number; im
   if (options.contain) view.imageFit = "contain";
   else delete view.imageFit;
   if (options.imageAspectRatio === 1) delete view.imageAspectRatio;
+  else view.imageAspectRatio = options.imageAspectRatio;
+}
+
+/** As opções do kanban; o padrão do Bases (coluna de 280, proporção 0,5) tira a chave (D-056). */
+export function setKanbanOptions(view: ViewConfig, options: { columnWidth: number; image: string | null; contain: boolean; imageAspectRatio: number }): void {
+  if (options.columnWidth === 280) delete view.columnWidth;
+  else view.columnWidth = options.columnWidth;
+  if (options.image) view.image = options.image;
+  else delete view.image;
+  if (options.contain) view.imageFit = "contain";
+  else delete view.imageFit;
+  if (options.imageAspectRatio === 0.5) delete view.imageAspectRatio;
   else view.imageAspectRatio = options.imageAspectRatio;
 }
 
@@ -235,7 +251,7 @@ function parseView(raw: unknown): ViewConfig | null {
   const type = raw.type;
   if (type !== undefined && type !== "cards" && type !== "list" && type !== "kanban") return null;
   const inRange = (v: unknown, min: number, max: number) => v === undefined || (typeof v === "number" && v >= min && v <= max);
-  if (!inRange(raw.cardSize, 50, 800) || !inRange(raw.imageAspectRatio, 0.25, 2.5)) return null;
+  if (!inRange(raw.cardSize, 50, 800) || !inRange(raw.imageAspectRatio, 0.25, 2.5) || !inRange(raw.columnWidth, 200, 500)) return null;
   if (raw.image !== undefined && (typeof raw.image !== "string" || raw.image === "")) return null;
   if (raw.imageFit !== undefined && raw.imageFit !== "contain") return null;
   if (raw.markers !== undefined && raw.markers !== "number" && raw.markers !== "none") return null;
@@ -258,6 +274,7 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(raw.image !== undefined ? { image: raw.image as string } : {}),
     ...(raw.imageFit !== undefined ? { imageFit: "contain" as const } : {}),
     ...(raw.imageAspectRatio !== undefined ? { imageAspectRatio: raw.imageAspectRatio as number } : {}),
+    ...(raw.columnWidth !== undefined ? { columnWidth: raw.columnWidth as number } : {}),
     ...(raw.markers !== undefined ? { markers: raw.markers as "number" | "none" } : {}),
     ...(raw.indentProperties === true ? { indentProperties: true as const } : {}),
     ...(raw.separator !== undefined ? { separator: raw.separator as string } : {}),

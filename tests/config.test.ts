@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -149,5 +149,15 @@ test("as opções da lista com os nomes e os padrões do Bases (D-055)", () => {
   setListOptions(view, { markers: "number", indentProperties: true, separator: " · " });
   assert.deepEqual([view.markers, view.indentProperties, view.separator], ["number", true, " · "]);
   const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, markers: "star" } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+});
+
+test("as opções do kanban: coluna de 280 e proporção 0,5 são o padrão do Bases (D-056)", () => {
+  const view = emptyView();
+  setKanbanOptions(view, { columnWidth: 280, image: null, contain: false, imageAspectRatio: 0.5 });
+  assert.deepEqual([view.columnWidth, view.image, view.imageAspectRatio], [undefined, undefined, undefined]);
+  setKanbanOptions(view, { columnWidth: 320, image: "capa", contain: false, imageAspectRatio: 1 });
+  assert.deepEqual([view.columnWidth, view.image, view.imageAspectRatio], [320, "capa", 1]);
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "kanban", columnWidth: 100 } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });

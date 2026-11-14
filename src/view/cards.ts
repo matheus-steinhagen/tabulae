@@ -29,6 +29,11 @@
  *   e n (o número do item no grupo, para o marcador numerado),
  *   e os cabeçalhos dos grupos (D-055). LIST_DEFAULTS: os padrões do Bases
  *   (marcador, sem indentar, separador ", ").
+ * - kanbanLayout(linhas da projeção agrupada, columnWidth, imagem,
+ *   proporção, linhas de texto) devolve as colunas (uma por grupo, com o
+ *   primeiro item em proj.rows, quantos e a posição), o tamanho do cartão e o
+ *   da tela (D-056). KANBAN_DEFAULTS: columnWidth 280 (200 a 500, passo 10) e
+ *   a proporção 0,5, os do Bases.
  * - visibleBands(faixas, início, fim) dá o intervalo [first, last] das faixas
  *   que cruzam a janela, por busca binária.
  *
@@ -40,7 +45,7 @@
  * tests/cards.test.ts
  *
  * REFERÊNCIAS
- * D-054, D-055.
+ * D-054, D-055, D-056.
  *
  * NOTAS PARA IA
  * As medidas em px (o espaço entre cartões, a margem interna, a altura do
@@ -86,6 +91,49 @@ export function cardMetrics(width: number, options: CardOptions, lines: number):
 
 /** Uma faixa da tela: um cabeçalho de grupo, ou uma fileira de itens (na lista, um item, com a altura dele). */
 export type Band = { kind: "group"; top: number; group: number } | { kind: "cards"; top: number; first: number; count: number; height?: number; n?: number };
+
+/** O kanban (D-056): a largura da coluna e a proporção padrão da capa são outras que as dos cartões. */
+export const KANBAN_DEFAULTS = { columnWidth: 280, imageAspectRatio: 0.5 } as const;
+export const KANBAN_LIMITS = { columnWidth: { min: 200, max: 500, step: 10 }, imageAspectRatio: CARD_LIMITS.imageAspectRatio } as const;
+export const KANBAN_CSS = { pad: 12, gap: 8, columnPad: 8, headerHeight: 36 } as const;
+
+export interface KanbanColumn {
+  group: number;
+  /** O primeiro item da coluna em proj.rows e quantos. */
+  first: number;
+  count: number;
+  left: number;
+}
+
+/**
+ * As colunas do kanban (a visualização Kanban do Bases, D-056): uma por grupo, na
+ * ordem dos grupos; o cartão tem a largura da coluna menos a margem interna, e a
+ * capa, essa largura vezes a proporção.
+ */
+export function kanbanLayout(lines: readonly number[], columnWidth: number, image: boolean, imageAspectRatio: number, textLines: number) {
+  const columns: KanbanColumn[] = [];
+  let first = 0;
+  for (const item of lines) {
+    if (item < 0) columns.push({ group: -item - 1, first, count: 0, left: KANBAN_CSS.pad + columns.length * (columnWidth + KANBAN_CSS.gap) });
+    else {
+      columns[columns.length - 1]!.count++;
+      first++;
+    }
+  }
+  let start = 0;
+  for (const c of columns) {
+    c.first = start;
+    start += c.count;
+  }
+  const cardWidth = columnWidth - 2 * KANBAN_CSS.columnPad;
+  const coverHeight = image ? cardWidth * imageAspectRatio : 0;
+  let cardHeight = coverHeight + (textLines > 0 ? 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight + (textLines - 1) * CARD_CSS.propHeight : 0);
+  if (cardHeight === 0) cardHeight = 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight;
+  const tallest = Math.max(0, ...columns.map((c) => c.count));
+  const height = KANBAN_CSS.pad + KANBAN_CSS.headerHeight + tallest * (cardHeight + KANBAN_CSS.gap) + KANBAN_CSS.pad;
+  const width = KANBAN_CSS.pad + columns.length * (columnWidth + KANBAN_CSS.gap) + KANBAN_CSS.pad;
+  return { columns, cardWidth, cardHeight, coverHeight, width, height };
+}
 
 /** As medidas do CSS da lista (styles.css, .tabulae-list*). */
 export const LIST_CSS = { pad: 12, lineHeight: 26, gap: 2 } as const;

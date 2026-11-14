@@ -71,7 +71,9 @@
  *   da visualização (o rowHeight do Bases, D-053).
  *   Com type "cards", a mesma rolagem desenha os cartões (paintCards, D-054):
  *   o clique abre a janela da linha, as setas andam pelos cartões. Com type
- *   "list", os itens da lista (paintList, D-055), pelo mesmo teclado.
+ *   "list", os itens da lista (paintList, D-055), pelo mesmo teclado. Com
+ *   type "kanban", as colunas por grupo; arrastar um cartão (ou "Mover para a
+ *   coluna…") grava o valor do grupo (paintKanban, D-056).
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -113,7 +115,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -178,14 +180,17 @@ import { loadedEngine, loadEngine } from "../formula/load.js";
 import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
 import { coverImage, formulaImage, type ImageSource } from "../view/image.js";
-import { cardBands, cardMetrics, listBands, visibleBands, CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, LIST_CSS, LIST_DEFAULTS, type Band, type CardMetrics } from "../view/cards.js";
+import {
+  cardBands, cardMetrics, kanbanLayout, listBands, visibleBands, CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, KANBAN_CSS, KANBAN_DEFAULTS, KANBAN_LIMITS, LIST_CSS, LIST_DEFAULTS,
+  type Band, type CardMetrics, type KanbanColumn,
+} from "../view/cards.js";
 import { paintCover, renderImage } from "./image.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setListOptions, setFooter, setFormula, setGroupBy, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Group, type Projection } from "../view/project.js";
@@ -250,6 +255,9 @@ export class GridView extends FileView {
   private rowH = ROW_H;
   /** A geometria dos cartões desenhados por último, para o teclado e a rolagem (D-054). */
   private cards: { bands: Band[]; bandOfRow: number[]; metrics: CardMetrics } | null = null;
+  private dragging: { key: string; from: number } | null = null;
+  /** As colunas do kanban desenhadas por último (D-056). */
+  private kanban: { columns: KanbanColumn[]; cardHeight: number } | null = null;
   private rowSearchTimer: number | null = null;
   private rowSearchEl: HTMLInputElement | null = null;
   private conflicts: Conflict[] = [];
@@ -334,6 +342,17 @@ export class GridView extends FileView {
     this.registerDomEvent(this.gridEl, "keydown", (e) => this.onKey(e));
     this.registerDomEvent(this.gridEl, "click", (e) => this.onClick(e));
     this.registerDomEvent(this.gridEl, "mousedown", (e) => this.onMouseDown(e));
+    this.registerDomEvent(this.gridEl, "dragover", (e) => {
+      if (!this.dragging || !(e.target as HTMLElement).closest("[data-drop], .tabulae-kanban-card")) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    });
+    this.registerDomEvent(this.gridEl, "drop", (e) => {
+      if (!this.dragging) return;
+      e.preventDefault();
+      const group = this.groupAtX(e.clientX);
+      if (group !== null) void this.dropOnGroup(group);
+    });
     this.registerDomEvent(this.gridEl, "contextmenu", (e) => {
       e.preventDefault();
       const header = headerAt(e);
@@ -342,7 +361,7 @@ export class GridView extends FileView {
         this.openColumnMenu(e);
         return;
       }
-      if (this.cards) {
+      if (this.cards || this.kanban) {
         const card = (e.target as HTMLElement).closest("[data-card]");
         if (card instanceof HTMLElement) this.setActive({ row: Number(card.dataset.card), col: 0 });
         this.openCardMenu(e);
@@ -481,7 +500,7 @@ export class GridView extends FileView {
     this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
     const view = this.readView();
     this.proj = table
-      ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: this.collapsed })
+      ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.collapsed })
       : null;
     this.footerTexts = this.computeFooters(table, view, formulas);
     this.clampActive();
@@ -1710,6 +1729,183 @@ export class GridView extends FileView {
     }, (options) => this.editView((v) => setListOptions(v, options)));
   }
 
+  /** O grupo da coluna do kanban sob a posição x da tela. */
+  private groupAtX(clientX: number): number | null {
+    if (!this.kanban) return null;
+    const x = clientX - this.gridEl.getBoundingClientRect().left + this.gridEl.scrollLeft;
+    const width = this.columnWidth();
+    const column = this.kanban.columns.find((c) => x >= c.left && x <= c.left + width);
+    return column ? column.group : null;
+  }
+
+  private columnWidth(): number {
+    return this.readView().columnWidth ?? KANBAN_DEFAULTS.columnWidth;
+  }
+
+  /**
+   * O kanban (a visualização Kanban do Bases, D-056): uma coluna por grupo, com
+   * os cartões; arrastar um cartão para outra coluna grava o valor dela na
+   * coluna do agrupamento (um record.edit, com desfazer). Sem agrupamento, um
+   * aviso com o botão de agrupar.
+   */
+  private paintKanban(table: Table, proj: Projection, view: ViewConfig): void {
+    this.spacerEl.style.width = "100%";
+    if (!proj.lines || !view.groupBy) {
+      this.spacerEl.style.height = "100%";
+      const box = this.spacerEl.createDiv({ cls: "tabulae-kanban-placeholder" });
+      box.createDiv({ text: t("kanban.needs_group") });
+      const b = box.createEl("button", { text: t("command.group_by_pick"), cls: "mod-cta" });
+      b.addEventListener("click", () => void this.groupByPick());
+      return;
+    }
+    const named = table.named;
+    const props = named ? proj.columns : proj.columns.slice(1);
+    const titleColumn = named ? null : (proj.columns[0] ?? null);
+    const image = view.image ?? null;
+    const imageColumn = image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image));
+    const width = view.columnWidth ?? KANBAN_DEFAULTS.columnWidth;
+    const layout = kanbanLayout(proj.lines, width, imageColumn !== null, view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio, 1 + props.length);
+    this.kanban = { columns: layout.columns, cardHeight: layout.cardHeight };
+    this.spacerEl.style.width = `${layout.width}px`;
+    this.spacerEl.style.height = `${layout.height}px`;
+    this.gridEl.setAttr("aria-rowcount", String(proj.rows.length));
+    const top = this.gridEl.scrollTop;
+    const left = this.gridEl.scrollLeft;
+    const step = layout.cardHeight + KANBAN_CSS.gap;
+    const body = KANBAN_CSS.pad + KANBAN_CSS.headerHeight;
+    const firstVisible = Math.max(0, Math.floor((top - body) / step) - 1);
+    const lastVisible = Math.ceil((top + this.gridEl.clientHeight - body) / step) + 1;
+    for (const column of layout.columns) {
+      if (column.left + width < left || column.left > left + this.gridEl.clientWidth) continue;
+      const g = proj.groups![column.group]!;
+      const col = this.spacerEl.createDiv({ cls: "tabulae-kanban-column", attr: { "data-drop": String(column.group) } });
+      col.style.left = `${column.left}px`;
+      col.style.width = `${width}px`;
+      col.style.top = `${KANBAN_CSS.pad}px`;
+      col.style.height = `${layout.height - 2 * KANBAN_CSS.pad}px`;
+      const head = this.spacerEl.createDiv({ cls: "tabulae-kanban-header" });
+      head.style.left = `${column.left}px`;
+      head.style.width = `${width}px`;
+      head.style.top = `${Math.max(KANBAN_CSS.pad, top)}px`;
+      head.createSpan({ text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) });
+      head.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
+      for (let i = Math.max(0, firstVisible); i < Math.min(column.count, lastVisible); i++) {
+        const index = column.first + i;
+        const row = proj.rows[index]!;
+        const card = this.spacerEl.createDiv({ cls: "tabulae-card tabulae-kanban-card", attr: { "data-card": String(index), role: "button", draggable: String(!this.locked), "aria-label": table.titles[row]! } });
+        card.style.top = `${body + i * step}px`;
+        card.style.left = `${column.left + KANBAN_CSS.columnPad}px`;
+        card.style.width = `${layout.cardWidth}px`;
+        card.style.height = `${layout.cardHeight}px`;
+        if (index === this.active.row) card.addClass("is-active");
+        if (this.changed.has(table.keys[row]!)) card.addClass("is-changed");
+        card.addEventListener("dragstart", (e) => {
+          e.dataTransfer?.setData("text/plain", table.titles[row]!);
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+          this.dragging = { key: table.keys[row]!, from: column.group };
+        });
+        card.addEventListener("dragend", () => (this.dragging = null));
+        if (imageColumn) {
+          const cover = card.createDiv({ cls: "tabulae-card-cover" });
+          cover.style.height = `${layout.coverHeight}px`;
+          const source = coverImage(this.coverValue(table, row, imageColumn));
+          if (source) paintCover(this.app, cover, source, table.csvPath, view.imageFit === "contain");
+        }
+        const inner = card.createDiv({ cls: "tabulae-card-body" });
+        inner.createDiv({ cls: "tabulae-card-title", text: titleColumn ? this.shownText(table, row, titleColumn) : table.titles[row]! });
+        for (const p of props) {
+          const line = inner.createDiv({ cls: "tabulae-card-prop", attr: { title: p.name } });
+          const picture = p.formula >= 0 ? this.formulaImage(row, p.formula) : null;
+          if (picture) renderImage(this.app, line, picture, "");
+          else line.setText(this.shownText(table, row, p));
+        }
+      }
+    }
+  }
+
+  /** Solta um cartão numa coluna do kanban: grava o valor do grupo (D-056). */
+  private async dropOnGroup(group: number): Promise<void> {
+    const drag = this.dragging;
+    this.dragging = null;
+    if (!drag || drag.from === group) return;
+    await this.moveToGroup(drag.key, group);
+  }
+
+  /** Grava o valor do grupo na coluna do agrupamento; o grupo sem valor esvazia (D-056). */
+  private async moveToGroup(key: string, group: number): Promise<void> {
+    const table = this.table();
+    const view = this.readView();
+    const g = this.proj?.groups?.[group];
+    if (!table || !view.groupBy || !g) return;
+    const property = view.groupBy.property;
+    if (!table.columns.includes(property)) {
+      this.showBanner(t("kanban.not_writable", { column: property }));
+      return;
+    }
+    const row = table.keys.indexOf(key);
+    if (row < 0) return;
+    const value = g.key === "" ? null : (parseListText(g.key) ?? g.key);
+    const r = await this.editCell(row, property, value);
+    if (r?.kind === "committed") this.focusKey(key);
+  }
+
+  /** "Mover para a coluna…": o arrastar pelo teclado (D-056). */
+  async moveToColumn(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    if (!table || !proj?.groups || !this.kanban) return;
+    const row = this.tableRow(this.active.row);
+    if (row === undefined) return;
+    const items = proj.groups.map((g, i) => ({ i, text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) }));
+    const picked = await pick(this.app, t("kanban.move_to"), items, (x) => x.text);
+    if (picked) await this.moveToGroup(table.keys[row]!, picked.i);
+  }
+
+  /** O teclado no kanban: as setas andam na coluna e entre as colunas; Enter abre a janela da linha (D-056). */
+  private onKanbanKey(e: KeyboardEvent): void {
+    const k = this.kanban!;
+    const row = this.active.row;
+    const ci = k.columns.findIndex((c) => row >= c.first && row < c.first + c.count);
+    const at = ci < 0 ? 0 : row - k.columns[ci]!.first;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const lower = e.key.toLowerCase();
+    const goColumn = (to: number) => {
+      for (let i = to; i >= 0 && i < k.columns.length; i += to > ci ? 1 : -1) {
+        const c = k.columns[i]!;
+        if (c.count > 0) return this.setActive({ row: c.first + Math.min(at, c.count - 1), col: 0 });
+      }
+    };
+    const column = k.columns[ci];
+    if (e.key === "ArrowDown" && column && at + 1 < column.count) this.setActive({ row: row + 1, col: 0 });
+    else if (e.key === "ArrowUp" && column && at > 0) this.setActive({ row: row - 1, col: 0 });
+    else if (e.key === "ArrowRight") goColumn(ci + 1);
+    else if (e.key === "ArrowLeft") goColumn(ci - 1);
+    else if (e.key === "Enter" || e.key === "F2") void this.editRow();
+    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) this.openCardMenu(null);
+    else if (ctrl && lower === "z" && !e.shiftKey) void this.undo();
+    else if (ctrl && (lower === "y" || (lower === "z" && e.shiftKey))) void this.redo();
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") return;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** As opções do kanban, aplicadas ao mudar, como no Bases (D-056). */
+  async kanbanOptions(): Promise<void> {
+    const table = this.table();
+    if (!table) return;
+    const view = this.readView();
+    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
+    await askCardOptions(
+      this.app,
+      { cardSize: view.columnWidth ?? KANBAN_DEFAULTS.columnWidth, image: view.image ?? null, contain: view.imageFit === "contain", imageAspectRatio: view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio },
+      columns,
+      { cardSize: KANBAN_LIMITS.columnWidth, imageAspectRatio: KANBAN_LIMITS.imageAspectRatio },
+      (o) => this.editView((v) => setKanbanOptions(v, { columnWidth: o.cardSize, image: o.image, contain: o.contain, imageAspectRatio: o.imageAspectRatio })),
+      t("kanban.width"),
+    );
+  }
+
   /** Uma coluna que a visualização esconde, para a capa (a capa pode vir de uma coluna escondida, como no Bases). */
   private anyColumn(name: string): DisplayColumn | null {
     const table = this.table();
@@ -1774,7 +1970,11 @@ export class GridView extends FileView {
       ],
       [
         ["command.view_type", "layout-grid", () => this.chooseViewType()],
-        ...((this.readView().type === "list" ? [["command.list_options", "settings-2", () => this.listOptions()]] : [["command.card_options", "settings-2", () => this.cardOptions()]]) as [string, string, () => unknown][]),
+        ...((this.readView().type === "list"
+          ? [["command.list_options", "settings-2", () => this.listOptions()]]
+          : this.readView().type === "kanban"
+            ? [["command.kanban_options", "settings-2", () => this.kanbanOptions()], ["command.move_to_column", "move-horizontal", () => this.moveToColumn()]]
+            : [["command.card_options", "settings-2", () => this.cardOptions()]]) as [string, string, () => unknown][]),
         ["command.group_by_pick", "group", () => this.groupByPick()],
         ["command.clear_group", "ungroup", () => this.clearGroup()],
         ["command.set_limit", "list-end", () => this.setLimit()],
@@ -1789,7 +1989,7 @@ export class GridView extends FileView {
 
   /** Escolhe o tipo da visualização: tabela, cartões, lista, kanban (o type do Bases, D-054). */
   async chooseViewType(): Promise<void> {
-    const types = VIEW_TYPES.filter((type) => type !== "kanban");
+    const types = [...VIEW_TYPES];
     const picked = await pick(this.app, t("view_type.placeholder"), types, (type) => t(`view_type.${type}`));
     if (!picked) return;
     this.editView((v) => setViewType(v, picked));
@@ -2002,7 +2202,14 @@ export class GridView extends FileView {
     const cols = proj.columns.length;
     const width = proj.prefix[cols]!;
     const view = this.readView();
-    this.gridEl.toggleClass("is-cards", view.type === "cards" || view.type === "list");
+    this.gridEl.toggleClass("is-cards", view.type === "cards" || view.type === "list" || view.type === "kanban");
+    this.kanban = null;
+    if (view.type === "kanban") {
+      this.cards = null;
+      this.paintKanban(table, proj, view);
+      this.flushPaint();
+      return;
+    }
     if (view.type === "cards" || view.type === "list") {
       if (view.type === "cards") this.paintCards(table, proj, view);
       else this.paintList(table, proj, view);
@@ -2150,6 +2357,19 @@ export class GridView extends FileView {
 
   private setActive(cell: Cell): void {
     this.active = cell;
+    if (this.kanban) {
+      const k = this.kanban;
+      const column = k.columns.find((c) => cell.row >= c.first && cell.row < c.first + c.count);
+      if (column) {
+        const top = KANBAN_CSS.pad + KANBAN_CSS.headerHeight + (cell.row - column.first) * (k.cardHeight + KANBAN_CSS.gap);
+        if (top < this.gridEl.scrollTop + KANBAN_CSS.headerHeight) this.gridEl.scrollTop = Math.max(0, top - KANBAN_CSS.headerHeight - KANBAN_CSS.pad);
+        else if (top + k.cardHeight > this.gridEl.scrollTop + this.gridEl.clientHeight) this.gridEl.scrollTop = top + k.cardHeight + KANBAN_CSS.gap - this.gridEl.clientHeight;
+        if (column.left < this.gridEl.scrollLeft) this.gridEl.scrollLeft = column.left - KANBAN_CSS.pad;
+        else if (column.left + this.columnWidth() > this.gridEl.scrollLeft + this.gridEl.clientWidth) this.gridEl.scrollLeft = column.left + this.columnWidth() + KANBAN_CSS.pad - this.gridEl.clientWidth;
+      }
+      this.paintNow();
+      return;
+    }
     if (this.cards) {
       const band = this.cards.bands[this.cards.bandOfRow[cell.row] ?? -1];
       if (band) {
@@ -2253,6 +2473,10 @@ export class GridView extends FileView {
   private onKey(e: KeyboardEvent): void {
     const table = this.table();
     if (this.editorEl || !table || !this.proj) return;
+    if (this.kanban) {
+      this.onKanbanKey(e);
+      return;
+    }
     if (this.cards) {
       this.onCardKey(e);
       return;

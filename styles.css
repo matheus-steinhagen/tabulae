@@ -197,3 +197,36 @@
 .tabulae-list-marker { color: var(--text-faint); margin-inline-end: 0.5em; }
 .tabulae-list-separator { color: var(--text-faint); white-space: pre; }
 .tabulae-list-value .tabulae-image { max-height: 22px; vertical-align: middle; }
+
+/* O kanban (D-056). As medidas casam com KANBAN_CSS de src/view/cards.ts: pad 12, gap 8,
+   margem da coluna 8, cabeçalho 36. */
+.tabulae-kanban-column {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.tabulae-kanban-header {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 8px;
+  display: flex;
+  gap: var(--size-4-2);
+  align-items: center;
+  font-weight: var(--font-semibold);
+  background: var(--background-secondary);
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
+}
+.tabulae-kanban-header .tabulae-group-count { color: var(--text-muted); font-weight: normal; }
+.tabulae-kanban-card { z-index: 1; }
+.tabulae-kanban-card[draggable="true"] { cursor: grab; }
+.tabulae-kanban-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-3);
+  padding: var(--size-4-8);
+  color: var(--text-muted);
+}

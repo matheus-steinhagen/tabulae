@@ -261,6 +261,8 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["view-type", (v) => v.chooseViewType()],
       ["card-options", (v) => v.cardOptions()],
       ["list-options", (v) => v.listOptions()],
+      ["kanban-options", (v) => v.kanbanOptions()],
+      ["move-to-column", (v) => v.moveToColumn()],
       ["group-by-pick", (v) => v.groupByPick()],
       ["row-search", async (v) => v.focusRowSearch()],
       ["move-column-left", async (v) => v.moveColumnBy(-1)],

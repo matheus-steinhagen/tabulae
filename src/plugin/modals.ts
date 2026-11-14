@@ -42,7 +42,8 @@
  *   está nos campos ao gravar, ou null (DEC-53, D-050).
  * - askCardOptions(app, valores, colunas, limites, mudou) mostra as opções
  *   dos cartões (tamanho, capa, cortar ou caber, proporção) e chama mudou a
- *   cada mudança (D-054).
+ *   cada mudança (D-054); o kanban usa a mesma janela, com a largura da
+ *   coluna no lugar do tamanho (sizeLabel, D-056).
  * - askListOptions(app, valores, mudou): as opções da lista (marcadores,
  *   indentar, separador, escondido quando indenta), como o Bases (D-055).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
@@ -119,13 +120,13 @@ export interface CardOptionValues {
 type Limits = { cardSize: { min: number; max: number; step: number }; imageAspectRatio: { min: number; max: number; step: number } };
 
 /** As opções dos cartões (as do Bases): cada mudança é aplicada na hora, pelo change (D-054). */
-export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void): Promise<void> {
+export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void, sizeLabel?: string): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
     m.titleEl.setText(t("cards.title"));
     const v = { ...initial };
     const apply = () => change({ ...v });
-    new Setting(m.contentEl).setName(t("cards.size")).addSlider((s) =>
+    new Setting(m.contentEl).setName(sizeLabel ?? t("cards.size")).addSlider((s) =>
       s.setLimits(limits.cardSize.min, limits.cardSize.max, limits.cardSize.step).setValue(v.cardSize).setDynamicTooltip().onChange((x) => ((v.cardSize = x), apply())),
     );
     new Setting(m.contentEl).setName(t("cards.image")).addDropdown((d) => {
