@@ -12,7 +12,8 @@
  *
  * CONTRATO
  * - buildEnvelope(capability, params, requestId) devolve o pedido com
- *   contract_version 1 e caller "tabulae".
+ *   contract_version 2 e caller "tabulae" (o incisa fala uma versão só; a
+ *   2 desde o 1.122.0, D-376 dele; D-046).
  * - parseResponse(texto) devolve { ok: true, response } ou { ok: false,
  *   reason }; um texto que não é JSON, ou sem status conhecido, nunca vira
  *   uma resposta inventada. O operation_id de uma gravação confirmada vem
@@ -27,7 +28,7 @@
  * tests/envelope.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 1.4. D-003, D-004.
+ * Especificação, seção 1.4. D-003, D-004, D-046.
  *
  * NOTAS PARA IA
  * O incisa responde status "ok" (leitura), "committed", "refused" ou
@@ -38,9 +39,13 @@
  * L-01 (2026-11-11): parseResponse não lança exceção; devolve o motivo.
  *   Por quê: o transporte transforma o motivo em transport_error (D-004).
  *   Status: ativa.
+ * L-02 (2026-11-14): o contract_version passa a 2. Por quê: o incisa
+ *   1.122.0 subiu para 2 (D-376 dele) e recusa o pedido em outra versão
+ *   (unsupported); sem a troca, toda leitura e gravação falhava. Status:
+ *   ativa.
  */
 
-export const CONTRACT_VERSION = 1;
+export const CONTRACT_VERSION = 2;
 export const CALLER_ID = "tabulae";
 
 export type Params = Record<string, unknown>;

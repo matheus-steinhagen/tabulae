@@ -10,7 +10,7 @@
 | ID | O quê | Nasceu em |
 |---|---|---|
 | P-07 | **Pedir ao incisa só as colunas da visualização (GRD-14, PC-16).** A fase 4 lê todas as colunas e esconde na tela; o `fields` do `record.query` já existe. Fica para quando a medição de um CSV largo mostrar o ganho (cuidado: a releitura e a mesclagem precisam das colunas que a visualização não mostra, e o `expected_fields` da D-034 precisa do cabeçalho inteiro, que o `data.fields` do `record.query` dá mesmo com `fields`). | Juiz, fase 4, 2026-11-11 |
-| P-21 | **A releitura barata (G-163 (3) e G-162 do incisa, 1.114.0).** O `collection.state` dá `hash`, `fields_hash` e a última linha `{line, hash}`; o `record.query` com `after: {line, hash}` traz só as linhas depois dela (ou `divergence`, se ela mudou). Serve à atualização ao vivo de um CSV que só cresce (Alfred, scripts) e à leitura compartilhada (P-08). Medir no Celeron antes (PF-07). **Bloqueada em 2026-11-12:** o `after` não vê uma linha editada antes da última conhecida (G-179 do livro geral); a releitura barata espera o incisa. | incisa, 2026-11-12 (trazida do livro geral) |
+| P-21 | **A releitura barata (G-163 (3) e G-162 do incisa, 1.114.0).** O `collection.state` dá `hash`, `fields_hash` e a última linha `{line, hash}`; o `record.query` com `after: {line, hash}` traz só as linhas depois dela (ou `divergence`, se ela mudou). Serve à atualização ao vivo de um CSV que só cresce (Alfred, scripts) e à leitura compartilhada (P-08). Medir no Celeron antes (PF-07). **Destravada em 2026-11-14** (G-193, trazida do livro geral): o incisa 1.123.0 dá o `prefix_hash` no `last` do `collection.state`, e o `after` com `{line, hash, prefix_hash}` recusa (`divergence`) uma célula editada acima; o `record.query` não dá o `prefix_hash`: depois de ler tudo, tomar o `last` do `collection.state` cujo `hash` é o da leitura (D-377 do incisa). | incisa, 2026-11-12 (trazida do livro geral) |
 
 ## Prioridade 2 — o uso do dia a dia
 
@@ -24,6 +24,8 @@
 
 | ID | O quê | Nasceu em |
 |---|---|---|
+| P-27 | **Mostrar a imagem de uma coluna que guarda o caminho de um arquivo de imagem** (G-181, trazida do livro geral): a capa de um disco, no CSV do inventarium; o Stein quer, depois, ver a capa renderizada no tabulae (DEC-26 do diário do inventarium). A posição na prioridade espera o Stein. | inventarium, 2026-11-12 |
+| P-28 | **Colar além da última linha cria as linhas novas** (D-379 do incisa, 1.125.0: o `record.add` aceita `items`, um lote de linhas novas numa operação só). Hoje o colar recusa o bloco que passa do fim (D-044). Proposta, à espera do Stein. | tabulae, 2026-11-14 |
 | P-06 | **O modo "seguir" (depois da v1, DEC-37).** A grade presa nas últimas linhas, rolando sozinha para mostrar as novas à medida que o Alfred ou um script as grava; pausa quando há uma célula escolhida (VIS-02 do diário). | Stein, 2026-11-11 |
 | P-05 | **A visualização de cartões (depois da v1, DEC-35).** Cada linha um cartão, com a coluna do nome em destaque, as listas como etiquetas e uma imagem quando houver uma coluna para isso (VIS-02 do diário). O Bases não empresta a visualização dele a plugins (F-05): o tabulae faz a própria. | Stein, 2026-11-11 |
 | P-03 | **O fechamento verificável (depois da v1, DEC-33).** Marcar um período como conferido e, ao reabrir, mostrar o que mudou nas linhas dele desde então, sem travar o CSV (GRA-11 do diário). Mostrar quem mudou e o valor antigo depende do G-163 (a linha no `op.history`). **Desbloqueada (incisa 1.113.0, G-163 (2)):** o `op.history` traz `items`, o `ref` de cada linha tocada. | Stein, 2026-11-11 |

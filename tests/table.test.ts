@@ -30,3 +30,19 @@ test("o texto de uma célula", () => {
   assert.equal(cellText(3), "3");
   assert.equal(cellText(["a", "b"]), "a, b");
 });
+
+test("o nome repetido: a ref vem pelo número, a chave é #N, o rótulo é o nome (D-047)", () => {
+  const t = buildTable("/v/R.csv", ["a"], [
+    { ref: "/v/R.csv:2", hash: "h1", title: "Alfa", fields: { a: "1" } },
+    { ref: "/v/R.csv:3", hash: "h2", title: "alfa", fields: { a: "2" } },
+    { ref: "/v/R.csv/Beta", hash: "h3", title: "Beta", fields: { a: "3" } },
+  ]);
+  assert.equal(t.named, true);
+  assert.deepEqual(t.keys, ["#2", "#3", "Beta"]);
+  assert.deepEqual(t.titles, ["Alfa", "alfa", "Beta"]);
+  const all = buildTable("/v/R.csv", ["a"], [{ ref: "/v/R.csv:2", hash: "h", title: "X", fields: {} }, { ref: "/v/R.csv:3", hash: "h", title: "x", fields: {} }]);
+  assert.equal(all.named, true, "todos os nomes repetidos: ainda é um CSV com nome");
+  const unnamed = buildTable("/v/U.csv", ["a"], [{ ref: "/v/U.csv:2", hash: "h", title: "", fields: { a: "1" } }]);
+  assert.deepEqual([unnamed.named, unnamed.keys, unnamed.titles], [false, ["2"], ["2"]]);
+});
+

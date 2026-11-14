@@ -12,8 +12,12 @@
  *
  * CONTRATO
  * - buildTable(csvPath, fields, records) devolve a Table. named é true quando
- *   as refs são "caminho/Nome"; a chave da linha é o nome ou o número da
- *   linha do arquivo ("caminho:12" → "12").
+ *   alguma linha tem nome (o title do registro, D-378 do incisa, ou a ref
+ *   "caminho/Nome"). A chave da linha é o nome ou o número da linha do
+ *   arquivo ("caminho:12" → "12"); num CSV com nome, a linha de nome
+ *   repetido vem pelo número (D-379 do incisa), e a chave é "#12".
+ *   titles é o rótulo mostrado: o nome, ou o número na linha sem nome
+ *   (D-047).
  * - cellText(value) mostra uma lista como itens separados por vírgula e
  *   ausente como vazio; isList diz se o valor original era lista, e
  *   listOf devolve a lista original (para editar e copiar como o JSON do
@@ -31,7 +35,7 @@
  * tests/table.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 2.4. D-003.
+ * Especificação, seção 2.4. D-003, D-047.
  *
  * NOTAS PARA IA
  * O incisa não manda o @document-title como campo: o nome vem na ref
@@ -47,6 +51,8 @@ export interface IncisaRecord {
   ref: string;
   hash: string;
   fields: Record<string, unknown>;
+  /** O nome da linha (D-378 do incisa): o @document-title, vazio na linha sem nome. */
+  title?: string;
 }
 
 export interface Table {
@@ -54,6 +60,8 @@ export interface Table {
   named: boolean;
   columns: string[];
   keys: string[];
+  /** O rótulo mostrado: o nome, ou o número da linha num CSV sem nome (D-047). */
+  titles: string[];
   refs: string[];
   hashes: string[];
   values: string[][];
@@ -76,14 +84,18 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
   const columns = [...fields];
   const values = columns.map(() => new Array<string>(records.length));
   const keys = new Array<string>(records.length);
+  const titles = new Array<string>(records.length);
   const refs = new Array<string>(records.length);
   const hashes = new Array<string>(records.length);
   const lists = new Map<string, string[]>();
-  let named = false;
+  const parsed = records.map((r) => ({ k: rowKey(csvPath, r.ref), title: r.title ?? "" }));
+  const named = parsed.some((p) => p.k.named || p.title !== "");
   records.forEach((record, row) => {
-    const k = rowKey(csvPath, record.ref);
-    named = named || k.named;
-    keys[row] = k.key;
+    const { k, title } = parsed[row]!;
+    // A linha de nome repetido vem pelo número (D-379 do incisa): a chave é #N, que
+    // nunca é um nome (o Obsidian não aceita # num nome), e o rótulo é o nome (D-047).
+    keys[row] = named && !k.named ? `#${k.key}` : k.key;
+    titles[row] = title !== "" ? title : k.key;
     refs[row] = record.ref;
     hashes[row] = record.hash;
     columns.forEach((column, col) => {
@@ -92,7 +104,7 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
       values[col]![row] = cellText(raw);
     });
   });
-  return { csvPath, named, columns, keys, refs, hashes, values, lists };
+  return { csvPath, named, columns, keys, titles, refs, hashes, values, lists };
 }
 
 export function rowCount(table: Table): number {

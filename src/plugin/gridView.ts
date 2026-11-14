@@ -101,7 +101,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045.
+ * D-045, D-047.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -567,8 +567,9 @@ export class GridView extends FileView {
     const row = this.tableRow(this.active.row);
     const key = row === undefined ? undefined : table.keys[row];
     if (key === undefined) return;
-    const name = await askText(this.app, t("row.rename_title", { key }), key);
-    if (name === null || name === key) return;
+    const label = table.titles[row!]!;
+    const name = await askText(this.app, t("row.rename_title", { key: label }), label);
+    if (name === null || name === label) return;
     const r = await this.session.renameRow(key, name);
     await this.afterWrite(r, name);
     if (r.kind === "committed") this.focusKey(name);
@@ -740,7 +741,7 @@ export class GridView extends FileView {
       new Notice(t("paste.nothing"));
       return;
     }
-    const lines = real.slice(0, BATCH_PREVIEW).map((c) => t("history.change", { key: table.keys[c.row]!, field: c.column, before: c.before, after: c.after }));
+    const lines = real.slice(0, BATCH_PREVIEW).map((c) => t("history.change", { key: table.titles[c.row]!, field: c.column, before: c.before, after: c.after }));
     if (real.length > BATCH_PREVIEW) lines.push(tn("history.more", real.length - BATCH_PREVIEW));
     if (!(await confirm(this.app, title, lines, t("paste.write")))) return;
     const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) })));
@@ -963,7 +964,7 @@ export class GridView extends FileView {
     const proj = this.proj;
     if (!table || !proj) return;
     const header = [table.named ? t("grid.key_named") : t("grid.key_line"), ...proj.columns.map((c) => c.name)];
-    const rows = proj.rows.map((row) => [table.keys[row]!, ...proj.columns.map((c) => this.shownText(table, row, c))]);
+    const rows = proj.rows.map((row) => [table.titles[row]!, ...proj.columns.map((c) => this.shownText(table, row, c))]);
     await navigator.clipboard.writeText(markdownTable(header, rows));
     new Notice(tn("copy.done", rows.length, { n: rows.length }));
   }
@@ -983,7 +984,7 @@ export class GridView extends FileView {
       const changes = itemChanges(e);
       const detail = changes
         .slice(0, HISTORY_DETAIL)
-        .map((c) => t("history.change", { key: rowKey(session.csvPath, c.ref).key, field: c.field, before: c.before, after: c.after }))
+        .map((c) => t("history.change", { key: this.labelOfRef(session.csvPath, c.ref), field: c.field, before: c.before, after: c.after }))
         .join("\n");
       const more = changes.length > HISTORY_DETAIL ? `\n${tn("history.more", changes.length - HISTORY_DETAIL)}` : "";
       return {
@@ -1016,8 +1017,8 @@ export class GridView extends FileView {
     const table = session.table;
     const cells = itemChanges(entry)
       .filter((c) => !c.field.startsWith("@"))
-      .map((c) => ({ ...c, key: rowKey(session.csvPath, c.ref).key }))
-      .filter((c) => table && table.keys.includes(c.key));
+      .map((c) => ({ ...c, key: table ? (table.keys[table.refs.indexOf(c.ref)] ?? "") : "" }))
+      .filter((c) => c.key !== "");
     if (cells.length === 0 || !table) {
       this.showBanner(t("banner.refused_plain", { reason: errorText(r.code, r.message) }));
       return;
@@ -1383,9 +1384,18 @@ export class GridView extends FileView {
     if (row >= 0 && this.proj && !this.proj.rows.includes(row)) new Notice(t("view.row_filtered"));
   }
 
+  /** O rótulo de uma linha pela ref (o histórico): o da tabela, se ela ainda está; senão, o que a ref diz. */
+  private labelOfRef(csvPath: string, ref: string): string {
+    const table = this.table();
+    const row = table ? table.refs.indexOf(ref) : -1;
+    return table && row >= 0 ? table.titles[row]! : rowKey(csvPath, ref).key;
+  }
+
+  /** Vai à linha pela chave ou, se não há, pelo nome (a linha de nome repetido tem chave #N, D-047). */
   private focusKey(key: string): void {
     const table = this.table();
-    const row = table ? table.keys.indexOf(key) : -1;
+    const byKey = table ? table.keys.indexOf(key) : -1;
+    const row = byKey >= 0 || !table ? byKey : table.titles.indexOf(key);
     const at = row >= 0 && this.proj ? this.proj.rows.indexOf(row) : -1;
     if (at >= 0) this.setActive({ row: at, col: this.active.col });
     else if (row >= 0) new Notice(t("view.row_filtered"));
@@ -1447,9 +1457,9 @@ export class GridView extends FileView {
   }
 
   private rowLabel(table: Table, row: number): string {
-    if (table.named) return table.keys[row]!;
+    if (table.named) return table.titles[row]!;
     const preview = table.values.slice(0, LIST_PREVIEW).map((col) => col[row]).filter((v) => v).join(" · ");
-    return `${table.keys[row]} — ${preview}`;
+    return `${table.titles[row]} — ${preview}`;
   }
 
   private clampActive(): void {
@@ -1564,7 +1574,7 @@ export class GridView extends FileView {
       if (draft) rowEl.addClass("is-draft");
       const keyEl = rowEl.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "rowheader", "aria-colindex": "1" } });
       keyEl.style.left = `${left}px`;
-      keyEl.setText(draft ? t("grid.draft_key") : key);
+      keyEl.setText(draft ? t("grid.draft_key") : table.titles[row]!);
       if (changed) keyEl.createSpan({ cls: "tabulae-sr", text: t("cell.changed_outside") });
       for (let c = cRange.first; c <= cRange.last; c++) {
         const column = proj.columns[c]!;
@@ -1839,9 +1849,10 @@ export class GridView extends FileView {
       return;
     }
     const list = !draft && column.file >= 0 && isList(table, tableRow, column.file);
-    const key = draft ? t("grid.draft_key") : table.keys[tableRow]!;
+    const key = draft ? "" : table.keys[tableRow]!;
+    const label = draft ? t("grid.draft_key") : table.titles[tableRow]!;
     const current = draft ? "" : (this.inflight.get(cellId(key, column.name)) ?? this.cellSourceAt(tableRow, column));
-    const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column: column.name, key }) } });
+    const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column: column.name, key: label }) } });
     input.value = initial ?? current;
     input.style.top = `${HEADER_H + row * ROW_H}px`;
     input.style.left = `${KEY_W + proj.prefix[col]!}px`;

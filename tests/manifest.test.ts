@@ -4,7 +4,7 @@ import { capabilityOf, checkManifest, fingerprint, parseManifest, ALL_CAPABILITI
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const text = JSON.stringify({ app: "incisa", version: "1.99.0", contract_version: 1, capabilities: [{ id: "record.query", effect: "read" }, { id: "record.edit", effect: "write" }] });
+const text = JSON.stringify({ app: "incisa", version: "1.99.0", contract_version: 2, capabilities: [{ id: "record.query", effect: "read" }, { id: "record.edit", effect: "write" }] });
 
 test("lê o manifesto e aponta as capacidades ausentes, na ordem pedida", () => {
   const r = parseManifest(text);
@@ -15,13 +15,13 @@ test("lê o manifesto e aponta as capacidades ausentes, na ordem pedida", () => 
 });
 
 test("outro contrato não passa", () => {
-  const r = parseManifest(text.replace('"contract_version":1', '"contract_version":2'));
+  const r = parseManifest(text.replace('"contract_version":2', '"contract_version":1'));
   assert.ok(r.ok && !checkManifest(r.manifest).contractOk);
 });
 
 test("a impressão não depende da ordem das capacidades e muda com a versão", () => {
   const a = parseManifest(text);
-  const b = parseManifest(JSON.stringify({ version: "1.99.0", contract_version: 1, capabilities: [{ id: "record.edit", effect: "write" }, { id: "record.query", effect: "read" }] }));
+  const b = parseManifest(JSON.stringify({ version: "1.99.0", contract_version: 2, capabilities: [{ id: "record.edit", effect: "write" }, { id: "record.query", effect: "read" }] }));
   const c = parseManifest(text.replace("1.99.0", "2.0.0"));
   assert.ok(a.ok && b.ok && c.ok);
   if (a.ok && b.ok && c.ok) {

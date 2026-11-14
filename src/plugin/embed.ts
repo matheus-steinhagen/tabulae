@@ -116,7 +116,7 @@ function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: str
   const body = html.createEl("tbody");
   for (const row of proj.rows.slice(0, limit)) {
     const tr = body.createEl("tr");
-    tr.createEl("td", { text: table.keys[row]! });
+    tr.createEl("td", { text: table.titles[row]! });
     for (const c of shown) tr.createEl("td", { text: c.formula >= 0 ? formulaText(row, c.formula) : c.file < 0 ? "" : table.values[c.file]![row]! });
   }
   const rest = proj.rows.length - limit;

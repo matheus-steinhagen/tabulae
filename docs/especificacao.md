@@ -31,7 +31,7 @@ A grade, o plugin do Obsidian, o motor de fórmulas, as visualizações, o `data
 
 ### 1.4 O envelope (`src/incisa/envelope.ts`)
 
-- `buildEnvelope(capability, params, requestId)` devolve o objeto `{contract_version: 1, request_id, caller: {id: "tabulae"}, capability, params}`.
+- `buildEnvelope(capability, params, requestId)` devolve o objeto `{contract_version: 2, request_id, caller: {id: "tabulae"}, capability, params}` (a 2 desde o incisa 1.122.0; D-046).
 - `parseResponse(texto)` devolve uma `IncisaResponse`: `status` (`ok`, `committed`, `refused`, `unknown`), `data`, `error` (`code`, `message`, `details`) e `replayed`, quando vier. Um texto que não é JSON, ou JSON sem `status`, é um erro de transporte (1.5), nunca uma resposta inventada.
 - Nenhuma palavra de idioma humano nas mensagens que a tela mostra: o envelope só carrega códigos.
 

@@ -81,14 +81,14 @@ export interface Position {
 }
 
 export function fieldValue(table: Table, row: number, field: string): FieldValue {
-  if (field === NAME_FIELD && table.named) return table.keys[row];
+  if (field === NAME_FIELD && table.named) return table.titles[row];
   const col = table.columns.indexOf(field);
   if (col < 0) return undefined;
   return listOf(table, row, col) ?? table.values[col]![row];
 }
 
 export function sortText(table: Table, row: number, column: string): string {
-  if (column === NAME_FIELD && table.named) return table.keys[row] ?? "";
+  if (column === NAME_FIELD && table.named) return table.titles[row] ?? "";
   const col = table.columns.indexOf(column);
   return col < 0 ? "" : cellSource(table, row, col);
 }

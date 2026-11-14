@@ -168,3 +168,12 @@ test("o lote do colar e do preencher: várias linhas numa operação, um desfaze
   });
 });
 
+test("nome repetido: grava a linha certa pela ref do número (D-047)", { skip }, async () => {
+  await withCsv("@document-title,autor\nAlfa,Um\nalfa,Dois\n", async (csv, s) => {
+    assert.deepEqual(s.table!.keys, ["#2", "#3"]);
+    assert.deepEqual(s.table!.titles, ["Alfa", "alfa"]);
+    assert.equal((await s.edit("#3", "autor", "Três")).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "@document-title,autor\nAlfa,Um\nalfa,Três\n");
+  });
+});
+
