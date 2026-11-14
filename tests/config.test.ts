@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setFollow, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -177,4 +177,16 @@ test("a ordem manual dos grupos, como o Bases: desagrupar apaga, trocar a coluna
   assert.equal(view.groupOrder, undefined);
   const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "x", direction: "ASC" }, groupOrder: [1] } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
+});
+
+test("o seguir: ligado é follow: true, desligado sai a chave; outro valor é recusado (D-061)", () => {
+  const view = emptyView();
+  setFollow(view, true);
+  assert.equal(view.follow, true);
+  setFollow(view, false);
+  assert.equal("follow" in view, false);
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: "sim" } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+  const good = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: true } } } }, quarantine: [] });
+  assert.equal(good.config.csvs["D.csv"]!.views[""]!.follow, true);
 });

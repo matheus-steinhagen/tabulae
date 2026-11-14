@@ -49,6 +49,8 @@
  * - askGroups(app, colunas, estado, mudou, rótulo): os grupos (a coluna, a
  *   ordem crescente, decrescente ou manual e, na manual, a lista dos grupos),
  *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
+ * - askTableOptions: a altura das linhas e o seguir; o seguir (FollowOption)
+ *   entra também nas opções dos cartões e da lista, não nas do kanban (D-061).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -60,7 +62,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -123,7 +125,33 @@ export interface CardOptionValues {
 type Limits = { cardSize: { min: number; max: number; step: number }; imageAspectRatio: { min: number; max: number; step: number } };
 
 /** As opções dos cartões (as do Bases): cada mudança é aplicada na hora, pelo change (D-054). */
-export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void, sizeLabel?: string): Promise<void> {
+/** O seguir as linhas novas, nas opções da tabela, dos cartões e da lista (D-061). */
+export interface FollowOption {
+  on: boolean;
+  change: (on: boolean) => void;
+}
+
+function addFollow(el: HTMLElement, follow: FollowOption | undefined): void {
+  if (!follow) return;
+  new Setting(el).setName(t("follow.name")).setDesc(t("follow.desc")).addToggle((g) => g.setValue(follow.on).onChange((x) => follow.change(x)));
+}
+
+/** As opções da tabela: a altura das linhas e o seguir (D-053, D-061). */
+export function askTableOptions(app: App, heights: { value: string; text: string }[], height: string, change: (height: string) => void, follow: FollowOption): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("table_options.title"));
+    new Setting(m.contentEl).setName(t("command.row_height")).addDropdown((d) => {
+      for (const h of heights) d.addOption(h.value, h.text);
+      d.setValue(height).onChange(change);
+    });
+    addFollow(m.contentEl, follow);
+    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
+    m.open();
+  });
+}
+
+export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void, sizeLabel?: string, follow?: FollowOption): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
     m.titleEl.setText(t("cards.title"));
@@ -143,6 +171,7 @@ export function askCardOptions(app: App, initial: CardOptionValues, columns: str
     new Setting(m.contentEl).setName(t("cards.ratio")).addSlider((s) =>
       s.setLimits(limits.imageAspectRatio.min, limits.imageAspectRatio.max, limits.imageAspectRatio.step).setValue(v.imageAspectRatio).setDynamicTooltip().onChange((x) => ((v.imageAspectRatio = Math.round(x * 100) / 100), apply())),
     );
+    addFollow(m.contentEl, follow);
     new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
     m.open();
   });
@@ -155,7 +184,7 @@ export interface ListOptionValues {
 }
 
 /** As opções da lista (as do Bases): cada mudança é aplicada na hora (D-055). */
-export function askListOptions(app: App, initial: ListOptionValues, change: (v: ListOptionValues) => void): Promise<void> {
+export function askListOptions(app: App, initial: ListOptionValues, change: (v: ListOptionValues) => void, follow?: FollowOption): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
     m.titleEl.setText(t("list.title"));
@@ -176,6 +205,7 @@ export function askListOptions(app: App, initial: ListOptionValues, change: (v: 
     new Setting(m.contentEl).setName(t("list.indent")).addToggle((g) => g.setValue(v.indentProperties).onChange((x) => ((v.indentProperties = x), apply())));
     separatorSetting = new Setting(m.contentEl).setName(t("list.separator")).addText((x) => x.setValue(v.separator).onChange((value) => ((v.separator = value), apply())));
     separatorSetting.settingEl.toggle(!v.indentProperties);
+    addFollow(m.contentEl, follow);
     new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
     m.open();
   });

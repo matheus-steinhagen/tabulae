@@ -247,6 +247,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 17 | **A barra da visualização**: o tipo primeiro, a visualização, as opções do tipo, os grupos e a contagem (que abre o limite); o menu do botão direito fica com a linha e a coluna | DEC-59; D-058 |
 | 18 | **A lista como o Bases**: cada item separado, o `[[link]]` clicável, "—" na lista vazia, em todo tipo de visualização | DEC-61; D-059 |
 | 19 | **Recolher os grupos**: o clique no cabeçalho, ou pelo teclado os comandos "Recolher ou abrir o grupo da linha" e "Recolher ou abrir grupos…"; o recolher fica lembrado neste aparelho, por visualização, como no Bases | D-060 |
+| 20 | **Seguir as linhas novas** (opção da visualização): abre no fim e, no fim, mostra sozinha as linhas que chegam; rolar para cima pausa; tabela, cartões e lista | DEC-66; D-061 |
 
 ### 4.3 O que não entra
 

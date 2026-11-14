@@ -41,7 +41,8 @@
  *   (inteiro > 0), com os nomes do Bases (DEC-55, D-052); setGroupBy e
  *   setLimit (null tira). view.rowHeight: "medium", "tall" ou "extra" (2×,
  *   4×, 8× a baixa, que é sem a chave; o rowHeight do Bases, D-053);
- *   rowHeightFactor e setRowHeight.
+ *   rowHeightFactor e setRowHeight. view.follow: true é seguir as linhas
+ *   novas (sem a chave, desligado); setFollow (D-061).
  * - view.type: "cards", "list" ou "kanban" (sem a chave, a tabela; o type
  *   do Bases); os cartões: cardSize (50 a 800), image (a coluna da capa),
  *   imageFit ("contain"; sem a chave, cortar), imageAspectRatio (0,25 a 2,5)
@@ -71,7 +72,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -138,6 +139,8 @@ export interface ViewConfig {
   markers?: "number" | "none";
   indentProperties?: true;
   separator?: string;
+  /** Seguir as linhas novas: abre no fim e, no fim, acompanha o que chega (DEC-66, D-061). */
+  follow?: true;
 }
 
 export const VIEW_TYPES: readonly ("table" | "cards" | "list" | "kanban")[] = ["table", "cards", "list", "kanban"];
@@ -187,6 +190,12 @@ export function setListOptions(view: ViewConfig, options: { markers: "bullet" | 
   else delete view.indentProperties;
   if (options.separator === ", ") delete view.separator;
   else view.separator = options.separator;
+}
+
+/** Liga ou desliga o seguir as linhas novas; desligado, sem a chave (D-061). */
+export function setFollow(view: ViewConfig, on: boolean): void {
+  if (on) view.follow = true;
+  else delete view.follow;
 }
 
 export function setRowHeight(view: ViewConfig, height: (typeof ROW_HEIGHTS)[number]): void {
@@ -266,6 +275,7 @@ function parseView(raw: unknown): ViewConfig | null {
   if (raw.markers !== undefined && raw.markers !== "number" && raw.markers !== "none") return null;
   if (raw.indentProperties !== undefined && raw.indentProperties !== true) return null;
   if (raw.separator !== undefined && typeof raw.separator !== "string") return null;
+  if (raw.follow !== undefined && raw.follow !== true) return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -288,6 +298,7 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(raw.markers !== undefined ? { markers: raw.markers as "number" | "none" } : {}),
     ...(raw.indentProperties === true ? { indentProperties: true as const } : {}),
     ...(raw.separator !== undefined ? { separator: raw.separator as string } : {}),
+    ...(raw.follow === true ? { follow: true as const } : {}),
   };
 }
 

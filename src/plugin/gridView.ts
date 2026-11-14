@@ -76,6 +76,8 @@
  *   coluna…") grava o valor do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
+ * - Seguir (view.follow): a visualização abre no fim e, no fim, acompanha as
+ *   linhas novas; rolar para cima ou editar pausa (shouldFollow, D-061).
  * - Os grupos recolhidos ficam no armazenamento local do Obsidian, por CSV e
  *   por visualização, como no Bases; "Recolher ou abrir o grupo" e "Recolher
  *   ou abrir grupos…" fazem pelo teclado o que o clique faz (view/folds, D-060).
@@ -120,7 +122,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -178,7 +180,7 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askCardOptions, askComparison, askGroups, askListOptions, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
+import { askCardOptions, askComparison, askGroups, askListOptions, askTableOptions, type FollowOption, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
@@ -197,7 +199,7 @@ import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
@@ -207,6 +209,8 @@ import type { SortKey } from "../view/sort.js";
 export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
+/** Quantos pixels do fim ainda contam como "no fim", para o seguir (D-061). */
+const FOLLOW_SLACK = 8;
 /** O ícone de cada tipo de visualização na barra (D-058). */
 const TYPE_ICONS = { table: "table", cards: "layout-grid", list: "list", kanban: "square-kanban" } as const;
 /** A espera depois da última tecla da busca, antes de refazer a projeção (D-052). */
@@ -294,6 +298,8 @@ export class GridView extends FileView {
   private gridEl!: HTMLElement;
   private spacerEl!: HTMLElement;
   private editorEl: HTMLInputElement | null = null;
+  /** Abrir uma visualização que segue leva ao fim no primeiro desenho com dados (D-061). */
+  private followOnOpen = false;
   private frame = 0;
   private reloadTimer: number | null = null;
   private reloadDelay: number | null = null;
@@ -406,6 +412,7 @@ export class GridView extends FileView {
     this.draft = false;
     this.locked = false;
     this.active = { row: 0, col: 0 };
+    this.followOnOpen = true;
     this.hideBanner();
     if (!(await this.host.ensureIncisa())) {
       this.showBanner(t("banner.incisa_unavailable"));
@@ -512,6 +519,7 @@ export class GridView extends FileView {
     if (formulas.length > 0 && !engine) void loadEngine().then(() => this.refresh());
     this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
     const view = this.readView();
+    const follow = this.shouldFollow(view);
     this.proj = table
       ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.folds() })
       : null;
@@ -520,6 +528,10 @@ export class GridView extends FileView {
     this.clampActive();
     this.updateBar();
     this.paintNow();
+    if (follow && this.proj) {
+      this.gridEl.scrollTop = this.gridEl.scrollHeight;
+      this.followOnOpen = false;
+    }
   }
 
   /** Resolve depois do próximo desenho completo (medição, 2.9). */
@@ -923,6 +935,7 @@ export class GridView extends FileView {
 
   /** Abre a visualização pelo nome ("" é a sem nome); fromLink grava a escolha no estado da folha. */
   openView(name: string, fromLink: boolean): void {
+    this.followOnOpen = true;
     const exists = name === "" || viewNames(this.csv()).includes(name);
     this.viewName = exists ? name : "";
     this.active = { row: 0, col: 0 };
@@ -1784,7 +1797,37 @@ export class GridView extends FileView {
       markers: view.markers ?? LIST_DEFAULTS.markers,
       indentProperties: view.indentProperties === true,
       separator: view.separator ?? LIST_DEFAULTS.separator,
-    }, (options) => this.editView((v) => setListOptions(v, options)));
+    }, (options) => this.editView((v) => setListOptions(v, options)), this.followOption());
+  }
+
+  /** O seguir nas janelas de opções (D-061): ligar já leva ao fim. */
+  private followOption(): FollowOption {
+    return {
+      on: this.readView().follow === true,
+      change: (on) => {
+        if (on) this.followOnOpen = true;
+        this.editView((v) => setFollow(v, on));
+      },
+    };
+  }
+
+  /** As opções da tabela: a altura das linhas e o seguir (D-061). */
+  async tableOptions(): Promise<void> {
+    const heights = ROW_HEIGHTS.map((h) => ({ value: h, text: t(`row_height.${h}`) }));
+    await askTableOptions(this.app, heights, this.readView().rowHeight ?? "short", (h) => this.editView((v) => setRowHeight(v, h as (typeof ROW_HEIGHTS)[number])), this.followOption());
+  }
+
+  /**
+   * Seguir (DEC-66, D-061): com a visualização seguindo, a grade abre no fim e,
+   * enquanto está no fim, acompanha as linhas novas, como um chat; rolar para
+   * cima pausa, voltar ao fim retoma, e editar uma célula pausa. A célula
+   * ativa nunca muda. No kanban, não há seguir.
+   */
+  private shouldFollow(view: ViewConfig): boolean {
+    if (view.follow !== true || view.type === "kanban" || this.editorEl !== null) return false;
+    if (this.followOnOpen) return true;
+    const el = this.gridEl;
+    return el.scrollHeight - el.clientHeight - el.scrollTop <= FOLLOW_SLACK;
   }
 
   /** O grupo da coluna do kanban sob a posição x da tela. */
@@ -2085,7 +2128,7 @@ export class GridView extends FileView {
       image: view.image ?? null,
       contain: view.imageFit === "contain",
       imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio,
-    }, columns, CARD_LIMITS, (options) => this.editView((v) => setCardOptions(v, options)));
+    }, columns, CARD_LIMITS, (options) => this.editView((v) => setCardOptions(v, options)), undefined, this.followOption());
   }
 
   /** As opções do tipo aberto: a altura das linhas, ou as dos cartões, da lista ou do kanban (D-058). */
@@ -2094,7 +2137,7 @@ export class GridView extends FileView {
     if (type === "cards") await this.cardOptions();
     else if (type === "list") await this.listOptions();
     else if (type === "kanban") await this.kanbanOptions();
-    else await this.chooseRowHeight();
+    else await this.tableOptions();
   }
 
   /**
