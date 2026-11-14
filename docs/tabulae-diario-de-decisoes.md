@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.16 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.18 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -281,6 +281,10 @@ Todas de 2026-11-11, `aceito`.
 | DEC-59 | **O tipo da visualização fica na barra de cima**, como primeira opção, ao lado da visualização, e não no menu do botão direito: o menu é do trabalho com a linha ou a coluna clicada, não da visualização do documento. Decisão do Stein, 2026-11-14 |
 | DEC-60 | **A ordem manual e o esconder dos grupos** (P-30) fazem igual ao Bases, conferido no Obsidian 1.14.5. Decisão do Stein, 2026-11-14 |
 | DEC-61 | **A lista se desenha como no Bases**: cada item separado, numa linha só, pelo tipo dele (o link clicável), e "—" na lista vazia; é completar a cópia (DEC-52). A ideia antiga da P-05, de toda lista virar etiqueta, fica descartada: o Bases não faz isso, só a propriedade `tags` das notas vira etiqueta, e a busca de tags do Obsidian não conhece as linhas de um CSV. Decisão do Stein, 2026-11-14 |
+| DEC-62 | **Na independência (P-01), o `@document-title` é uma coluna como as outras:** o plugin agnóstico não sabe dele nem de nome de linha; não faz diferença. Decisão do Stein, 2026-11-14 |
+| DEC-63 | **Na independência (P-01), o desfazer é o Ctrl+Z do próprio plugin**, e não mais o do incisa; uma gravação feita fora do tabulae (o Alfred, um script) não se desfaz por ele, sem problema. Decisão do Stein, 2026-11-14 |
+| DEC-64 | **Na independência (P-01), a lista na célula continua em JSON** (`["rock","mpb"]`), a mesma forma que o incisa grava hoje; vira regra do próprio plugin, e os CSVs que já existem abrem igual. Decisão do Stein, 2026-11-14 |
+| DEC-65 | **A licença do tabulae é a GPL-3.0** (P-12, opção A): o HyperFormula fica, com a licença GPL dele, e o plugin é aberto; o Stein não pretende vender o tabulae nem fazer uma versão fechada. Decisão do Stein, 2026-11-14 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -727,3 +731,5 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.14 | 2026-11-14 | DEC-57: o `@` das referências estruturadas fica |
 | 1.15 | 2026-11-14 | DEC-58: o resumo de cada grupo, com SOMA de todas as linhas e SUBTOTAL do grupo; DEC-59: o tipo da visualização na barra; DEC-60: a ordem manual dos grupos, como o Bases |
 | 1.16 | 2026-11-14 | DEC-61: a lista como no Bases; as listas como etiquetas descartadas |
+| 1.17 | 2026-11-14 | DEC-62 e DEC-63: na independência, o `@document-title` é coluna comum e o desfazer é do plugin |
+| 1.18 | 2026-11-14 | DEC-64: a lista em JSON na independência; DEC-65: a licença GPL-3.0 (P-12) |
