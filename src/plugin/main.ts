@@ -230,6 +230,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["add-row", (v) => v.addRow()],
       ["delete-row", (v) => v.deleteRow()],
       ["rename-row", (v) => v.renameRow()],
+      ["edit-row", (v) => v.editRow()],
       ["delete-column", (v) => v.deleteColumn()],
       ["rename-column", (v) => v.renameColumn()],
       ["empty-cell", (v) => v.emptyCell()],

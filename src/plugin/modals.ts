@@ -36,6 +36,10 @@
  *   histórico: cada linha com as células, o detalhe (o que mudou) e, quando
  *   há, o botão da ação; devolve o índice da linha cuja ação foi pedida, ou
  *   null (D-042).
+ * - editRow(app, título, campos, nome) mostra todos os campos de uma linha,
+ *   editáveis (o de leitura só mostra), e o nome quando há (null: sem
+ *   nome; editable false: só mostra); devolve { name, values } com o que
+ *   está nos campos ao gravar, ou null (DEC-53, D-050).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -47,7 +51,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042.
+ * e 4). D-025, D-035, D-042, D-050.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -97,6 +101,66 @@ export function askText(app: App, title: string, initial: string): Promise<strin
     m.open();
     input.focus();
     input.select();
+  });
+}
+
+export interface RowField {
+  name: string;
+  value: string;
+  readOnly: boolean;
+}
+
+/** A janela da linha (DEC-53): todos os campos, editáveis; Ctrl+Enter grava. */
+export function editRow(
+  app: App,
+  title: string,
+  fields: RowField[],
+  name: { label: string; value: string; editable: boolean } | null,
+): Promise<{ name: string | null; values: Record<string, string> } | null> {
+  return new Promise((resolve) => {
+    const m = new Base<{ name: string | null; values: Record<string, string> } | null>(app, resolve, null);
+    m.titleEl.setText(title);
+    m.modalEl.addClass("tabulae-row-modal");
+    const inputs = new Map<string, HTMLTextAreaElement>();
+    let nameInput: HTMLInputElement | null = null;
+    const save = () => {
+      const values: Record<string, string> = {};
+      for (const [k, input] of inputs) values[k] = input.value;
+      const n = nameInput ? nameInput.value.trim() : null;
+      m.finish({ name: n === "" ? null : n, values });
+    };
+    const grid = m.contentEl.createDiv({ cls: "tabulae-row-fields" });
+    if (name) {
+      grid.createEl("label", { text: name.label, cls: "tabulae-row-label" });
+      nameInput = grid.createEl("input", { type: "text", cls: "tabulae-row-input" });
+      nameInput.value = name.value;
+      nameInput.disabled = !name.editable;
+    }
+    for (const f of fields) {
+      const label = grid.createEl("label", { text: f.name, cls: "tabulae-row-label" });
+      const input = grid.createEl("textarea", { cls: "tabulae-row-input", attr: { rows: "1" } });
+      input.value = f.value;
+      input.readOnly = f.readOnly;
+      label.htmlFor = input.id = `tabulae-row-${inputs.size + (f.readOnly ? 10000 : 0)}-${Math.random().toString(36).slice(2, 8)}`;
+      const fit = () => {
+        input.style.height = "auto";
+        input.style.height = `${input.scrollHeight}px`;
+      };
+      input.addEventListener("input", fit);
+      window.setTimeout(fit, 0);
+      if (!f.readOnly) inputs.set(f.name, input);
+    }
+    m.contentEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        save();
+      }
+    });
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) => b.setButtonText(t("row.edit_save")).setCta().onClick(save));
+    m.open();
+    (nameInput && !nameInput.disabled ? nameInput : [...inputs.values()][0])?.focus();
   });
 }
 

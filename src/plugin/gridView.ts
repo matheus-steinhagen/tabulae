@@ -64,8 +64,10 @@
  * - paste() (Ctrl+V) cola o texto com tabulações a partir da célula ativa,
  *   e fillSeries() preenche uma série até uma linha; os dois mostram a
  *   prévia de antes e depois e gravam um lote só, com um desfazer (D-044).
- *   O bloco colado que passa da última linha cria as linhas novas num CSV
- *   sem nomes (um lote do record.add, D-049).
+ *   "Editar esta linha" abre a janela com todos os campos da linha; grava
+ *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
+ *   O bloco colado que passa da última linha cria as linhas novas, sem nome
+ *   também num CSV com nomes (um lote do record.add, D-049, DEC-56).
  * - showFullValue() mostra o valor calculado completo da célula de fórmula,
  *   sem o arredondamento da tela (VAL-06, D-043).
  * - renameColumn() renomeia a coluna ativa: a do arquivo pelo incisa, as de
@@ -103,7 +105,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049.
+ * D-045, D-047, D-049, D-050.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -161,7 +163,7 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askComparison, askLines, askText, chooseSide, confirm, historyTable, pick } from "./modals.js";
+import { askComparison, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
@@ -578,6 +580,41 @@ export class GridView extends FileView {
   }
 
   /**
+   * A janela da linha ativa (DEC-53, D-050): todos os campos do arquivo,
+   * editáveis, e as fórmulas só para ver. As células mudadas vão num lote do
+   * record.edit (um desfazer); o nome mudado, depois, pelo record.rename.
+   */
+  async editRow(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    if (!this.session || !table || !proj || !this.writable()) return;
+    const row = this.tableRow(this.active.row);
+    if (row === undefined) return;
+    const key = table.keys[row]!;
+    const before = table.columns.map((c, col) => cellSource(table, row, col));
+    const formulas = proj.columns.filter((c) => c.formula >= 0).map((c) => ({ name: c.name, value: this.formulaText(row, c.formula), readOnly: true }));
+    const fields = [...table.columns.map((c, col) => ({ name: c, value: before[col]!, readOnly: false })), ...formulas];
+    const name = table.named ? { label: t("row.edit_name"), value: table.titles[row]!, editable: this.host.featureAvailable("rename-row") } : null;
+    const answer = await editRow(this.app, t("row.edit_title", { key: table.titles[row]! }), fields, name);
+    if (!answer) return;
+    const changes = table.columns
+      .map((column, col) => ({ column, before: before[col]!, after: answer.values[column] ?? before[col]! }))
+      .filter((c) => c.after !== c.before)
+      .map((c) => ({ key, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) }));
+    if (changes.length > 0) {
+      const r = await this.session.editBatch(changes);
+      await this.afterWrite(r, changes.map((c) => valueText(c.value)).join("\t"));
+      if (r.kind !== "committed") return;
+    }
+    const newName = answer.name;
+    if (name && name.editable && newName !== null && newName !== name.value) {
+      const r = await this.session.renameRow(key, newName);
+      await this.afterWrite(r, newName);
+      if (r.kind === "committed") this.focusKey(newName);
+    }
+  }
+
+  /**
    * Renomeia a coluna ativa (D-041): a do arquivo pelo incisa
    * (collection.field); a de fórmula e a de intenção só na configuração. A
    * configuração do CSV acompanha o nome novo antes da releitura.
@@ -673,10 +710,6 @@ export class GridView extends FileView {
     const inside = Math.max(0, Math.min(block.length, proj.rows.length - this.active.row));
     const extra = block.slice(inside);
     while (extra.length > 0 && extra[extra.length - 1]!.every((v) => v === "")) extra.pop();
-    if (extra.length > 0 && table.named) {
-      this.showBanner(t("paste.past_end_named", { n: extra.length }));
-      return;
-    }
     const newRows: Record<string, string | string[]>[] = [];
     for (const cells of extra) {
       const fields: Record<string, string | string[]> = {};
@@ -1808,6 +1841,7 @@ export class GridView extends FileView {
       [
         ["command.add_row", "plus", () => this.addRow()],
         ["command.rename_row", "pencil", () => this.renameRow()],
+        ["command.edit_row", "file-pen-line", () => this.editRow()],
       ],
       [
         ["command.empty_cell", "eraser", () => this.emptyCell()],

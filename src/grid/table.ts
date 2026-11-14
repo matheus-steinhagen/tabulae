@@ -20,8 +20,9 @@
  *   (D-047).
  * - appendRows(table, fields, records) devolve uma tabela nova com as linhas
  *   lidas depois da última (o after, D-048), ou null quando a forma certa só
- *   sai da leitura inteira: colunas diferentes, nome numa parte e não na
- *   outra, ou um nome novo que repete um nome (sem maiúsculas e sem acentos).
+ *   sai da leitura inteira: colunas diferentes, o primeiro nome num CSV que
+ *   não tinha nenhum, ou um nome novo que repete um nome (sem maiúsculas e
+ *   sem acentos). knownNamed (de buildTable) diz que o CSV já tem nomes.
  * - cellText(value) mostra uma lista como itens separados por vírgula e
  *   ausente como vazio; isList diz se o valor original era lista, e
  *   listOf devolve a lista original (para editar e copiar como o JSON do
@@ -84,7 +85,7 @@ export function rowKey(csvPath: string, ref: string): { named: boolean; key: str
   return { named: false, key: ref };
 }
 
-export function buildTable(csvPath: string, fields: string[], records: IncisaRecord[]): Table {
+export function buildTable(csvPath: string, fields: string[], records: IncisaRecord[], knownNamed = false): Table {
   const columns = [...fields];
   const values = columns.map(() => new Array<string>(records.length));
   const keys = new Array<string>(records.length);
@@ -93,7 +94,7 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
   const hashes = new Array<string>(records.length);
   const lists = new Map<string, string[]>();
   const parsed = records.map((r) => ({ k: rowKey(csvPath, r.ref), title: r.title ?? "" }));
-  const named = parsed.some((p) => p.k.named || p.title !== "");
+  const named = knownNamed || parsed.some((p) => p.k.named || p.title !== "");
   records.forEach((record, row) => {
     const { k, title } = parsed[row]!;
     // A linha de nome repetido vem pelo número (D-379 do incisa): a chave é #N, que
@@ -125,8 +126,9 @@ function fold(name: string): string {
 export function appendRows(table: Table, fields: string[], records: IncisaRecord[]): Table | null {
   if (fields.length !== table.columns.length || fields.some((f, i) => f !== table.columns[i])) return null;
   if (records.length === 0) return table;
-  const part = buildTable(table.csvPath, fields, records);
-  if (rowCount(table) > 0 && part.named !== table.named) return null;
+  const part = buildTable(table.csvPath, fields, records, table.named);
+  // Um nome novo num CSV que não tinha nenhum muda a chave de todas as linhas (#N).
+  if (rowCount(table) > 0 && part.named && !table.named) return null;
   if (part.named) {
     const seen = new Set(table.titles.map(fold));
     for (const title of part.titles) {

@@ -217,3 +217,16 @@ test("as linhas novas do colar: um lote, um desfazer; a releitura lê só o fim 
   });
 });
 
+test("num CSV com nomes, as linhas novas do colar nascem sem nome; a releitura lê só o fim (DEC-56)", { skip }, async () => {
+  await withCsv("@document-title,a\nAlfa,1\n", async (csv, s) => {
+    await s.stateSettled();
+    assert.equal((await s.addRows([{ a: "2" }, { a: "3" }])).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "@document-title,a\nAlfa,1\n,2\n,3\n");
+    const l = await s.load();
+    assert.ok(l.kind === "ok" && l.tail === true);
+    assert.deepEqual(s.table!.keys, ["Alfa", "#3", "#4"]);
+    assert.equal((await s.renameRow("#3", "Beta")).kind, "committed");
+    assert.equal(readFileSync(csv, "utf8"), "@document-title,a\nAlfa,1\nBeta,2\n,3\n");
+  });
+});
+

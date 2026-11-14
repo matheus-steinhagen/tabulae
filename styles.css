@@ -60,3 +60,26 @@
 .tabulae-hover-title { font-weight: var(--font-semibold); margin-bottom: var(--size-2-2); }
 .tabulae-convert-preview { max-height: 14em; overflow: auto; font-size: var(--font-ui-small); background: var(--background-secondary); padding: var(--size-4-2); }
 .tabulae-history-detail { white-space: pre-wrap; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+
+/* A janela da linha (DEC-53, D-050): o nome do campo à esquerda, o valor à direita. */
+.tabulae-row-modal .tabulae-row-fields {
+  display: grid;
+  grid-template-columns: minmax(6em, max-content) 1fr;
+  gap: var(--size-4-2) var(--size-4-3);
+  align-items: start;
+  max-height: 65vh;
+  overflow-y: auto;
+}
+.tabulae-row-modal .tabulae-row-label {
+  color: var(--text-muted);
+  padding-top: var(--size-2-2);
+  overflow-wrap: anywhere;
+}
+.tabulae-row-modal .tabulae-row-input {
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+}
+.tabulae-row-modal textarea[readonly] {
+  color: var(--text-faint);
+}

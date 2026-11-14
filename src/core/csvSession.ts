@@ -348,8 +348,9 @@ export class CsvSession {
 
   /**
    * Acrescenta várias linhas sem nome numa operação só, um desfazer, ou nenhuma
-   * (o colar além do fim, D-049; items do record.add, D-379 do incisa). Cada linha
-   * tem ao menos um valor (D-017); o lote leva as colunas lidas.
+   * (o colar além do fim, D-049; items do record.add, D-379 do incisa), também num
+   * CSV com nomes (DEC-56). Cada linha tem ao menos um valor (D-017); o lote leva
+   * as colunas lidas.
    */
   addRows(rows: Record<string, string | string[]>[]): Promise<WriteResult> {
     return queue.run(this.csvPath, async () => {
