@@ -2,7 +2,7 @@
 // numa pasta temporária com dados inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CsvSession } from "../src/core/csvSession.js";
@@ -174,6 +174,32 @@ test("nome repetido: grava a linha certa pela ref do número (D-047)", { skip },
     assert.deepEqual(s.table!.titles, ["Alfa", "alfa"]);
     assert.equal((await s.edit("#3", "autor", "Três")).kind, "committed");
     assert.equal(readFileSync(csv, "utf8"), "@document-title,autor\nAlfa,Um\nalfa,Três\n");
+  });
+});
+
+test("a releitura lê só o fim quando o arquivo só cresceu; a edição acima lê tudo (D-048)", { skip }, async () => {
+  await withCsv("@document-title,a\nAlfa,1\nBeta,2\n", async (csv, s) => {
+    await s.stateSettled();
+    appendFileSync(csv, "Gama,3\n");
+    const r1 = await s.load();
+    assert.ok(r1.kind === "ok" && r1.tail === true);
+    assert.deepEqual(s.table!.keys, ["Alfa", "Beta", "Gama"]);
+    assert.deepEqual(r1.kind === "ok" && r1.changed, ["Gama"]);
+    await s.stateSettled();
+    writeFileSync(csv, "@document-title,a\nAlfa,9\nBeta,2\nGama,3\nDelta,4\n");
+    const r2 = await s.load();
+    assert.ok(r2.kind === "ok" && !r2.tail, "a célula editada acima obriga a leitura inteira");
+    assert.equal(s.table!.values[0]![0], "9");
+    await s.stateSettled();
+    appendFileSync(csv, "alfa,5\n");
+    const r3 = await s.load();
+    assert.ok(r3.kind === "ok" && !r3.tail, "o nome repetido lê tudo");
+    assert.deepEqual(s.table!.keys, ["#2", "Beta", "Gama", "Delta", "#6"]);
+    await s.stateSettled();
+    assert.equal((await s.edit("Beta", "a", "7")).kind, "committed");
+    appendFileSync(csv, "Epsilon,8\n");
+    const r4 = await s.load();
+    assert.ok(r4.kind === "ok" && !r4.tail, "depois da gravação própria, a releitura é inteira");
   });
 });
 

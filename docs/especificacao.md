@@ -138,6 +138,7 @@ Fórmulas, visualizações com nome, filtros e ordens, colar e preencher (lote),
 ### 2.7 A atualização ao vivo
 
 - O evento `modify` do arquivo aberto agenda uma releitura, com atraso que cresce enquanto os eventos continuam, até um teto (ARQ-04): 300 ms, dobrando até 2 s.
+- A releitura de um arquivo que só cresceu lê só as linhas novas, pelo `after` com o `prefix_hash` do `collection.state` (D-048); qualquer outra mudança lê tudo.
 - Depois da releitura, a linha cujo `hash` mudou e que **não** é de uma gravação do próprio tabulae fica destacada; a barra de status mostra quantas ("3 linhas mudaram por fora"); um clique vai à próxima; o comando "limpar os destaques" zera (DEC-44).
 - O foco, a célula ativa e a rolagem ficam onde estavam.
 

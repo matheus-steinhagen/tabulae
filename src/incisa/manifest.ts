@@ -32,7 +32,7 @@
  * tests/manifest.test.ts, tests/incisa-real.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 1.6. D-003, D-032, D-033.
+ * Especificação, seção 1.6. D-003, D-032, D-033, D-048.
  *
  * NOTAS PARA IA
  * O manifesto real traz "capabilities" como lista de objetos com "id" e
@@ -67,6 +67,7 @@ export const FEATURE_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   "collection.field": ["rename-column"],
   "conflict.list": ["conflicts"],
   "conflict.resolve": ["conflicts"],
+  "collection.state": ["reread-tail"],
 };
 
 export const ALL_CAPABILITIES: readonly string[] = [...CORE_CAPABILITIES, ...Object.keys(FEATURE_CAPABILITIES)];

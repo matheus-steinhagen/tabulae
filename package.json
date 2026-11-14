@@ -14,7 +14,8 @@
     "vault": "node scripts/transpile.mjs && node scripts/build.mjs && node .build/bench/make-vault.js",
     "bench:formulas": "node scripts/transpile.mjs && node --expose-gc .build/bench/formulas.js",
     "oracle": "node scripts/transpile.mjs && node .build/bench/oracle.js",
-    "examples": "node scripts/transpile.mjs && UPDATE_EXAMPLES=1 node --test .build/tests/config.test.js"
+    "examples": "node scripts/transpile.mjs && UPDATE_EXAMPLES=1 node --test .build/tests/config.test.js",
+    "bench:reread": "node scripts/transpile.mjs && node .build/bench/reread.js"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

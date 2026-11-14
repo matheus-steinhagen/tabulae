@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-14T13:19:18.865Z",
+  "cpu": "Intel(R) Celeron(R) N4020 CPU @ 1.10GHz",
+  "node": "22.22.1",
+  "incisa": "1.129.0",
+  "reps": 3,
+  "mode": "direct",
+  "results": [
+    {
+      "rows": 5000,
+      "fullMs": 1012.4,
+      "tailMs": 284.4,
+      "fallbackMs": 1249.5
+    },
+    {
+      "rows": 30000,
+      "fullMs": 4971.7,
+      "tailMs": 373.5,
+      "fallbackMs": 5212.6
+    }
+  ]
+}

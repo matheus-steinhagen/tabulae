@@ -22,6 +22,10 @@
  *   mudadas por outro programa desde a leitura anterior) ou { kind: "error" }.
  *   Pedida durante outra leitura, espera por ela e lê uma vez mais; os
  *   pedidos que chegam enquanto essa espera dividem a mesma (D-037).
+ *   A releitura de um arquivo que só cresceu lê só as linhas novas, pelo
+ *   after com o prefix_hash do collection.state pedido depois da leitura
+ *   anterior (D-048); o resultado traz tail: true. stateSettled() espera
+ *   esse pedido (testes e medição).
  * - onLoad(ouvinte) registra quem recebe cada resultado de leitura (os
  *   painéis do mesmo CSV, que dividem a sessão, D-037); devolve a função que
  *   desfaz o registro. load() só resolve depois que todos os ouvintes
@@ -61,7 +65,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044.
+ * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044, D-048.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -96,12 +100,16 @@
  *   depois; a segunda espera a primeira. Por quê: com a sessão dividida
  *   entre painéis (D-037), descartar deixaria um painel sem o resultado e
  *   sem as linhas mudadas que ele trazia. Status: ativa.
+ * L-07 (2026-11-14): a releitura lê só o fim quando pode (D-048), e
+ *   qualquer dúvida cai na leitura inteira. Por quê: a leitura inteira é
+ *   sempre certa; o after é só um atalho, e um atalho errado mostraria uma
+ *   tabela que não é a do arquivo. Status: ativa.
  */
 
 import { callIncisa, type CallOptions, type Timings } from "../incisa/transport.js";
 import type { IncisaResponse, Params } from "../incisa/envelope.js";
 import { resolvePending } from "../incisa/pending.js";
-import { buildTable, cellSource, listOf, replaceCell, type IncisaRecord, type Table } from "../grid/table.js";
+import { appendRows, buildTable, cellSource, listOf, replaceCell, type IncisaRecord, type Table } from "../grid/table.js";
 import { WriteQueue } from "./writeQueue.js";
 import { changedByOthers } from "./changes.js";
 import { mergeCell } from "./merge.js";
@@ -125,7 +133,7 @@ export interface PendingStore {
 }
 
 export type LoadResult =
-  | { kind: "ok"; table: Table; changed: string[]; timings: { queryMs: number; buildMs: number; totalMs: number; incisa: Timings } }
+  | { kind: "ok"; table: Table; changed: string[]; timings: { queryMs: number; buildMs: number; totalMs: number; incisa: Timings }; tail?: boolean }
   | { kind: "error"; code: string; message: string };
 
 /** Uma operação do próprio tabulae, para desfazer (D-018). */
@@ -184,6 +192,10 @@ export class CsvSession {
   private readonly listeners = new Set<(r: LoadResult) => void | Promise<void>>();
   private ownHashes = new Set<string>();
   private skipNextDiff = false;
+  /** O último registro do arquivo lido, com o prefix_hash, para reler só o fim (D-048). */
+  private last: { line: number; hash: string; prefix_hash: string } | null = null;
+  private fileHash: string | null = null;
+  private stateCall: Promise<void> = Promise.resolve();
   /** As operações gravadas por esta sessão, para o histórico marcá-las (GRA-01). */
   readonly ownOperationIds = new Set<string>();
   private undoStack: OwnOperation[] = [];
@@ -224,7 +236,62 @@ export class CsvSession {
     return running;
   }
 
+  /** A sondagem do collection.state depois da última leitura terminou (testes e medição). */
+  stateSettled(): Promise<void> {
+    return this.stateCall;
+  }
+
+  private wrote(): void {
+    this.skipNextDiff = true;
+    this.last = null;
+  }
+
+  /**
+   * Toma o last do collection.state, se ele é do mesmo arquivo que a leitura deu
+   * (o hash do arquivo inteiro igual); senão, a próxima leitura é inteira (D-048).
+   */
+  private rememberLast(fileHash: string): void {
+    this.last = null;
+    this.fileHash = fileHash;
+    this.stateCall = callIncisa("collection.state", { target: this.target() }, { ...this.call, effect: "read" }).then((r) => {
+      if (r.kind !== "response" || r.response.status !== "ok" || this.fileHash !== fileHash) return;
+      const data = r.response.data ?? {};
+      const last = data.last as { line?: unknown; hash?: unknown; prefix_hash?: unknown } | null | undefined;
+      if (data.hash !== fileHash || !last || typeof last.line !== "number" || typeof last.hash !== "string" || typeof last.prefix_hash !== "string") return;
+      this.last = { line: last.line, hash: last.hash, prefix_hash: last.prefix_hash };
+    });
+  }
+
+  /** Lê só o que veio depois do último registro conhecido; null quando a leitura tem de ser inteira (D-048). */
+  private async readTail(): Promise<LoadResult | null> {
+    const table = this.table;
+    const after = this.last;
+    if (!table || !after) return null;
+    const start = performance.now();
+    const query = await callIncisa("record.query", { target: this.target(), after }, { ...this.call, effect: "read" });
+    if (query.kind !== "response" || query.response.status !== "ok") return null;
+    const data = query.response.data ?? {};
+    if (!Array.isArray(data.fields) || typeof data.hash !== "string") return null;
+    const buildStart = performance.now();
+    const next = appendRows(table, data.fields.map(String), (data.records ?? []) as IncisaRecord[]);
+    if (!next) return null;
+    return this.finish(next, data.hash, query.timings, start, buildStart, true);
+  }
+
+  private finish(table: Table, fileHash: string | null, timings: Timings, start: number, buildStart: number, tail: boolean): LoadResult {
+    const buildMs = performance.now() - buildStart;
+    const changed = this.table && !this.skipNextDiff ? changedByOthers(hashMap(this.table), hashMap(table), this.ownHashes) : [];
+    this.skipNextDiff = false;
+    this.ownHashes = new Set(table.hashes.filter((h) => this.ownHashes.has(h)));
+    this.table = table;
+    if (fileHash === null) this.last = null;
+    else if (!(tail && fileHash === this.fileHash)) this.rememberLast(fileHash);
+    return { kind: "ok", table, changed, timings: { queryMs: timings.totalMs, buildMs, totalMs: performance.now() - start, incisa: timings }, tail };
+  }
+
   private async read(): Promise<LoadResult> {
+    const tail = await this.readTail();
+    if (tail) return tail;
     const target = this.target();
     const start = performance.now();
     const query = await callIncisa("record.query", { target }, { ...this.call, effect: "read" });
@@ -239,17 +306,8 @@ export class CsvSession {
     const records = (query.response.data?.records ?? []) as IncisaRecord[];
     const buildStart = performance.now();
     const table = buildTable(this.csvPath, names, records);
-    const buildMs = performance.now() - buildStart;
-    const changed = this.table && !this.skipNextDiff ? changedByOthers(hashMap(this.table), hashMap(table), this.ownHashes) : [];
-    this.skipNextDiff = false;
-    this.ownHashes = new Set(table.hashes.filter((h) => this.ownHashes.has(h)));
-    this.table = table;
-    return {
-      kind: "ok",
-      table,
-      changed,
-      timings: { queryMs: query.timings.totalMs, buildMs, totalMs: performance.now() - start, incisa: query.timings },
-    };
+    const fileHash = query.response.data?.hash;
+    return this.finish(table, typeof fileHash === "string" ? fileHash : null, query.timings, start, buildStart, false);
   }
 
   canUndo(): boolean {
@@ -293,7 +351,7 @@ export class CsvSession {
       const t = this.table!;
       const r = await this.write("record.delete", { target: this.target(), ref: t.refs[row]!, expected_current_hash: t.hashes[row]!, expected_fields: t.columns }, { key, column: "", text: key });
       if (r.kind === "committed") {
-        this.skipNextDiff = true;
+        this.wrote();
         this.pushOwn(r, { action: "delete", key, column: "", before: null });
       }
       return strip(r);
@@ -307,7 +365,7 @@ export class CsvSession {
       const t = this.table!;
       const r = await this.write("record.rename", { target: this.target(), ref: t.refs[row]!, name, expected_current_hash: t.hashes[row]! }, { key, column: "", text: name });
       if (r.kind === "committed") {
-        this.skipNextDiff = true;
+        this.wrote();
         this.pushOwn(r, { action: "rename", key: name, column: "", before: key });
       }
       return strip(r);
@@ -319,7 +377,7 @@ export class CsvSession {
       const params = { target: this.target(), where: [{ field: column, op: "exists", value: true }], all: true, unset: [column] };
       const r = await this.write("record.edit", params, { key: "", column, text: column });
       if (r.kind === "committed") {
-        this.skipNextDiff = true;
+        this.wrote();
         this.pushOwn(r, { action: "delete_column", key: "", column, before: null });
       }
       return strip(r);
@@ -336,7 +394,7 @@ export class CsvSession {
     return queue.run(this.csvPath, async () => {
       const r = strip(await this.write("op.undo", { operation_id: operationId }, { key: "", column: "", text: "" }));
       if (r.kind === "committed") {
-        this.skipNextDiff = true;
+        this.wrote();
         this.undoStack = this.undoStack.filter((op) => op.operationId !== operationId);
         this.redoStack = [];
       }
@@ -375,7 +433,7 @@ export class CsvSession {
       const r = await this.write("record.edit", { target: this.target(), items, expected_fields: table.columns }, { key: "", column: "", text });
       if (r.kind === "committed") {
         // A resposta do lote traz só o hash do arquivo: a releitura não marca as linhas do lote como mudadas por fora.
-        this.skipNextDiff = true;
+        this.wrote();
         this.pushOwn(r, { action: "batch", key: "", column: "", before: null });
       }
       return strip(r);
@@ -389,7 +447,7 @@ export class CsvSession {
       const params = { target: this.target(), from, to, expected_fields: this.table.columns };
       const r = await this.write("collection.field", params, { key: "", column: from, text: to });
       if (r.kind === "committed") {
-        this.skipNextDiff = true;
+        this.wrote();
         this.pushOwn(r, { action: "rename_column", key: from, column: to, before: null });
       }
       return strip(r);
@@ -402,7 +460,7 @@ export class CsvSession {
       if (!op) return { kind: "refused", code: "nothing_to_undo", message: "", typed: "" };
       const r = strip(await this.write("op.undo", { operation_id: op.operationId }, { key: op.key, column: op.column, text: "" }));
       if (r.kind === "committed" && r.operationId) {
-        this.skipNextDiff = true;
+        this.wrote();
         this.redoStack.push({ undoOperationId: r.operationId, op });
         return { ...r, op };
       }
@@ -417,7 +475,7 @@ export class CsvSession {
       if (!entry) return { kind: "refused", code: "nothing_to_redo", message: "", typed: "" };
       const r = strip(await this.write("op.redo", { operation_id: entry.undoOperationId }, { key: entry.op.key, column: entry.op.column, text: "" }));
       if (r.kind === "committed" && r.operationId) {
-        this.skipNextDiff = true;
+        this.wrote();
         this.undoStack.push({ ...entry.op, operationId: r.operationId });
         return { ...r, op: entry.op };
       } else if (r.kind === "refused" || r.kind === "error") this.redoStack.push(entry);

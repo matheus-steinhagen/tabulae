@@ -18,6 +18,10 @@
  *   repetido vem pelo número (D-379 do incisa), e a chave é "#12".
  *   titles é o rótulo mostrado: o nome, ou o número na linha sem nome
  *   (D-047).
+ * - appendRows(table, fields, records) devolve uma tabela nova com as linhas
+ *   lidas depois da última (o after, D-048), ou null quando a forma certa só
+ *   sai da leitura inteira: colunas diferentes, nome numa parte e não na
+ *   outra, ou um nome novo que repete um nome (sem maiúsculas e sem acentos).
  * - cellText(value) mostra uma lista como itens separados por vírgula e
  *   ausente como vazio; isList diz se o valor original era lista, e
  *   listOf devolve a lista original (para editar e copiar como o JSON do
@@ -35,7 +39,7 @@
  * tests/table.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 2.4. D-003, D-047.
+ * Especificação, seção 2.4. D-003, D-047, D-048.
  *
  * NOTAS PARA IA
  * O incisa não manda o @document-title como campo: o nome vem na ref
@@ -105,6 +109,49 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
     });
   });
   return { csvPath, named, columns, keys, titles, refs, hashes, values, lists };
+}
+
+/** O nome sem maiúsculas e sem acentos: a igualdade com que o incisa vê um nome repetido (D-293 e D-379 dele). */
+function fold(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * A tabela com as linhas acrescentadas no fim (a releitura pelo after, D-048), ou
+ * null quando só a leitura inteira dá a forma certa: as colunas mudaram, uma linha
+ * nova tem nome num CSV sem nome (ou o contrário), ou um nome novo repete um nome
+ * (o incisa vê a repetição só entre as linhas lidas, e as duas viram caminho:linha).
+ */
+export function appendRows(table: Table, fields: string[], records: IncisaRecord[]): Table | null {
+  if (fields.length !== table.columns.length || fields.some((f, i) => f !== table.columns[i])) return null;
+  if (records.length === 0) return table;
+  const part = buildTable(table.csvPath, fields, records);
+  if (rowCount(table) > 0 && part.named !== table.named) return null;
+  if (part.named) {
+    const seen = new Set(table.titles.map(fold));
+    for (const title of part.titles) {
+      const f = fold(title);
+      if (seen.has(f)) return null;
+      seen.add(f);
+    }
+  }
+  const offset = rowCount(table);
+  const lists = new Map(table.lists);
+  for (const [key, list] of part.lists) {
+    const [row, col] = key.split(":");
+    lists.set(`${Number(row) + offset}:${col}`, list);
+  }
+  return {
+    csvPath: table.csvPath,
+    named: part.named || table.named,
+    columns: table.columns,
+    keys: table.keys.concat(part.keys),
+    titles: table.titles.concat(part.titles),
+    refs: table.refs.concat(part.refs),
+    hashes: table.hashes.concat(part.hashes),
+    values: table.values.map((col, c) => col.concat(part.values[c]!)),
+    lists,
+  };
 }
 
 export function rowCount(table: Table): number {
