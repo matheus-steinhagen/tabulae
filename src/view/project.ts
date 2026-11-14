@@ -21,7 +21,10 @@
  *   matched é quantas passaram antes do limite. Com view.groupBy, groups são
  *   os grupos na ordem do valor (a regra da ordenação; o grupo sem valor por
  *   último), e lines é a tela com os cabeçalhos (-(g+1)) e lineOf a linha
- *   da tela de cada item de rows (D-052); columns são as colunas
+ *   da tela de cada item de rows (D-052). Com view.groupOrder (a ordem
+ *   manual do Bases), os grupos são os da lista, nessa ordem, também os
+ *   vazios; as linhas de valor fora da lista saem de tudo, e unlisted traz
+ *   os grupos delas (D-057). Cada grupo traz members, as linhas dele; columns são as colunas
  *   mostradas ({ name, file, formula, width }: file -1 fora do arquivo;
  *   formula, o índice da coluna de fórmula, ou -1); prefix são as posições
  *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
@@ -47,7 +50,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030, D-052.
+ * D-030, D-052, D-057.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -87,6 +90,8 @@ export interface Projection {
   matched: number;
   /** Os grupos, na ordem da tela, ou null sem agrupamento (D-052). */
   groups: Group[] | null;
+  /** Na ordem manual, os grupos fora da lista, escondidos (D-057); senão, []. */
+  unlisted: Group[];
   /**
    * As linhas da tela com os cabeçalhos dos grupos: cada item >= 0 é o índice em
    * rows; -(g + 1) é o cabeçalho do grupo g. null sem agrupamento (uma linha por item de rows).
@@ -102,6 +107,8 @@ export interface Group {
   /** Quantas linhas o grupo tem (também recolhido). */
   size: number;
   collapsed: boolean;
+  /** As linhas do grupo, também recolhido (o SUBTOTAL do resumo do grupo, D-057). */
+  members: number[];
 }
 
 export interface ProjectOptions {
@@ -156,12 +163,19 @@ export function project(
     wanted === "" ? filtered : filtered.filter((row) => (table.named && hit(table.titles[row]!)) || columns.some((c) => searchText(table, row, c, formulaText).some(hit)));
   const textOf = (row: number, column: string) => formulaOf(row, column) ?? sortText(table, row, column);
   const sorted = view.sort.length === 0 ? searched : sortRows(searched, view.sort, textOf);
-  const shown = view.limit !== undefined && sorted.length > view.limit ? sorted.slice(0, view.limit) : sorted;
+  // Na ordem manual, o valor fora da lista sai de tudo, como no Bases (D-057).
+  const listed = view.groupBy && view.groupOrder ? new Set(view.groupOrder.map((k) => k ?? "")) : null;
+  const property = view.groupBy?.property ?? "";
+  const unlistedRows = listed ? sorted.filter((row) => !listed.has(textOf(row, property))) : [];
+  const kept = listed ? sorted.filter((row) => listed.has(textOf(row, property))) : sorted;
+  const shown = view.limit !== undefined && kept.length > view.limit ? kept.slice(0, view.limit) : kept;
   const prefix = [0];
   for (const c of columns) prefix.push(prefix[prefix.length - 1]! + c.width);
-  const base = { columns, prefix, shown, matched: sorted.length };
-  if (!view.groupBy) return { ...base, rows: shown, groups: null, lines: null, lineOf: null };
-  return { ...base, ...grouped(shown, view.groupBy.property, view.groupBy.direction === "DESC", textOf, options.collapsed ?? new Set()) };
+  const base = { columns, prefix, shown, matched: kept.length };
+  if (!view.groupBy) return { ...base, rows: shown, groups: null, unlisted: [], lines: null, lineOf: null };
+  const collapsed = options.collapsed ?? new Set<string>();
+  const unlisted = listed ? grouped(unlistedRows, property, false, textOf, new Set(), null).groups : [];
+  return { ...base, unlisted, ...grouped(shown, property, view.groupBy.direction === "DESC", textOf, collapsed, view.groupOrder?.map((k) => k ?? "") ?? null) };
 }
 
 /** O texto que a busca vê numa célula mostrada: o mostrado, o do arquivo e cada item da lista. */
@@ -182,7 +196,8 @@ function grouped(
   desc: boolean,
   textOf: (row: number, column: string) => string,
   collapsed: ReadonlySet<string>,
-): Pick<Projection, "rows" | "groups" | "lines" | "lineOf"> {
+  manual: readonly string[] | null,
+): { rows: number[]; groups: Group[]; lines: number[]; lineOf: number[] } {
   const members = new Map<string, number[]>();
   for (const row of shown) {
     const key = textOf(row, property);
@@ -190,14 +205,18 @@ function grouped(
     if (list) list.push(row);
     else members.set(key, [row]);
   }
-  const firsts = [...members].filter(([key]) => key !== "").map(([, list]) => list[0]!);
-  const order = sortRows(firsts, [{ column: property, ...(desc ? { desc: true } : {}) }], textOf).map((row) => textOf(row, property));
-  if (members.has("")) order.push("");
+  let order: string[];
+  if (manual) order = [...new Set(manual)];
+  else {
+    const firsts = [...members].filter(([key]) => key !== "").map(([, list]) => list[0]!);
+    order = sortRows(firsts, [{ column: property, ...(desc ? { desc: true } : {}) }], textOf).map((row) => textOf(row, property));
+    if (members.has("")) order.push("");
+  }
   const rows: number[] = [];
   const lines: number[] = [];
   const lineOf: number[] = [];
   const groups: Group[] = order.map((key, g) => {
-    const list = members.get(key)!;
+    const list = members.get(key) ?? [];
     const isCollapsed = collapsed.has(key);
     lines.push(-(g + 1));
     if (!isCollapsed) {
@@ -207,7 +226,7 @@ function grouped(
         rows.push(row);
       }
     }
-    return { key, size: list.length, collapsed: isCollapsed };
+    return { key, size: list.length, collapsed: isCollapsed, members: list };
   });
   return { rows, groups, lines, lineOf };
 }

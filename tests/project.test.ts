@@ -72,4 +72,12 @@ test("busca, limite e grupos, como no Bases (D-052)", () => {
   assert.deepEqual(c.groups!.map((x) => [x.key, x.collapsed]), [["rock", true], ["mpb", false], ["jazz", false], ["", false]]);
   assert.deepEqual(keys(c.rows), ["Serra", "Noite", "Sem"], "o grupo recolhido sai da navegação");
   assert.equal(c.shown.length, 5, "mas fica no que a visualização mostra (o SUBTOTAL do rodapé)");
+  assert.deepEqual(c.groups!.find((x) => x.key === "rock")!.members.map((r) => t.keys[r]), ["Mar", "Trilhos"], "o grupo recolhido guarda as linhas dele (o resumo do grupo)");
+  // A ordem manual (o groupOrder do Bases, D-057): os grupos da lista, nessa ordem, também o vazio; o resto some.
+  view.groupOrder = ["rock", null, "blues"];
+  const m = project(t, view, []);
+  assert.deepEqual(m.groups!.map((x) => [x.key, x.size]), [["rock", 2], ["", 1], ["blues", 0]]);
+  assert.deepEqual(keys(m.rows), ["Mar", "Trilhos", "Sem"]);
+  assert.deepEqual(m.unlisted.map((x) => x.key), ["jazz", "mpb"], "o valor fora da lista fica escondido");
+  assert.equal(m.matched, 3);
 });

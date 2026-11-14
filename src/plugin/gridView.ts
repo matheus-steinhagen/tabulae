@@ -115,7 +115,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -163,7 +163,7 @@
  *   ativa.
  */
 
-import { FileSystemAdapter, FileView, Menu, Notice, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, FileView, Menu, Notice, setIcon, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { basename, dirname, join } from "node:path";
 import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
@@ -173,7 +173,7 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askCardOptions, askComparison, askListOptions, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
+import { askCardOptions, askComparison, askGroups, askListOptions, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
@@ -190,16 +190,18 @@ import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
-import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Group, type Projection } from "../view/project.js";
+import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
 import { filterFields, isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
 import type { SortKey } from "../view/sort.js";
 
 export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
+/** O ícone de cada tipo de visualização na barra (D-058). */
+const TYPE_ICONS = { table: "table", cards: "layout-grid", list: "list", kanban: "square-kanban" } as const;
 /** A espera depois da última tecla da busca, antes de refazer a projeção (D-052). */
 const SEARCH_DELAY = 150;
 const KEY_W = 180;
@@ -253,6 +255,9 @@ export class GridView extends FileView {
   private rowSearch = "";
   /** A altura das linhas da visualização aberta (o rowHeight do Bases, D-053). */
   private rowH = ROW_H;
+  /** A ordem manual tirada ao voltar para a automática, para voltar a ela nesta sessão (como o Bases). */
+  private removedGroupOrder: (string | null)[] | null = null;
+  private readonly groupFooterCache = new Map<number, Map<string, string>>();
   /** A geometria dos cartões desenhados por último, para o teclado e a rolagem (D-054). */
   private cards: { bands: Band[]; bandOfRow: number[]; metrics: CardMetrics } | null = null;
   private dragging: { key: string; from: number } | null = null;
@@ -503,6 +508,7 @@ export class GridView extends FileView {
       ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.collapsed })
       : null;
     this.footerTexts = this.computeFooters(table, view, formulas);
+    this.groupFooterCache.clear();
     this.clampActive();
     this.updateBar();
     this.paintNow();
@@ -1062,6 +1068,31 @@ export class GridView extends FileView {
     return v.kind === "image" ? formulaImage(v.source) : null;
   }
 
+  /**
+   * O resumo de um grupo (P-29, D-057): as fórmulas do rodapé, com o SUBTOTAL
+   * sobre as linhas do grupo (também recolhido) e o SOMA sobre todas as linhas do
+   * arquivo, como no rodapé (DEC-51). Calculado uma vez por projeção.
+   */
+  private groupFooters(index: number): Map<string, string> {
+    const cached = this.groupFooterCache.get(index);
+    if (cached) return cached;
+    const out = new Map<string, string>();
+    const table = this.table();
+    const engine = loadedEngine();
+    const group = this.proj?.groups?.[index];
+    const view = this.readView();
+    if (table && engine && group && view.footer) {
+      const names = this.formulas().map((f) => f.name);
+      for (const [column, formula] of Object.entries(view.footer)) {
+        if (!this.footerTexts.has(column)) continue;
+        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
+        out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
+      }
+    }
+    this.groupFooterCache.set(index, out);
+    return out;
+  }
+
   private computeFooters(table: Table | null, view: ViewConfig, formulas: FormulaColumn[]): Map<string, string> {
     const out = new Map<string, string>();
     const engine = loadedEngine();
@@ -1391,8 +1422,22 @@ export class GridView extends FileView {
     bar.empty();
     const table = this.table();
     if (!table || !this.proj) return;
+    // A barra é da visualização (D-058): o tipo primeiro, depois a visualização, as
+    // opções do tipo, os grupos e o limite; o menu do botão direito é da linha e da coluna.
+    const view0 = this.readView();
+    const type = view0.type ?? "table";
+    const typeButton = bar.createEl("button", { cls: "tabulae-bar-type", attr: { "aria-label": t("command.view_type"), title: t("command.view_type") } });
+    setIcon(typeButton.createSpan(), TYPE_ICONS[type]);
+    typeButton.createSpan({ text: t(`view_type.${type}`) });
+    typeButton.addEventListener("click", () => void this.chooseViewType());
     const name = bar.createEl("button", { cls: "tabulae-bar-view", text: this.viewName || t("view.unnamed"), attr: { "aria-label": t("view.pick") } });
     name.addEventListener("click", () => void this.chooseView());
+    const options = bar.createEl("button", { cls: "tabulae-bar-icon", attr: { "aria-label": t("command.view_options"), title: t("command.view_options") } });
+    setIcon(options, "settings-2");
+    options.addEventListener("click", () => void this.viewOptions());
+    const groups = bar.createEl("button", { cls: "tabulae-bar-icon", attr: { "aria-label": t("command.groups"), title: t("command.groups") } });
+    setIcon(groups, "group");
+    groups.addEventListener("click", () => void this.groupsDialog());
     if (this.conflicts.length > 0) {
       const c = bar.createEl("button", { cls: "tabulae-bar-item tabulae-bar-conflict", text: tn("bar.conflicts", this.conflicts.length), attr: { "aria-label": t("command.conflicts") } });
       c.addEventListener("click", () => void this.resolveConflicts());
@@ -1401,7 +1446,8 @@ export class GridView extends FileView {
     const shown = this.proj.shown.length;
     const matched = this.proj.matched;
     const count = shown < matched ? t("bar.rows_limited", { shown, matched }) : shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total });
-    bar.createSpan({ cls: "tabulae-bar-count", text: count });
+    const countEl = bar.createEl("button", { cls: "tabulae-bar-count", text: count, attr: { "aria-label": t("command.set_limit"), title: t("command.set_limit") } });
+    countEl.addEventListener("click", () => void this.setLimit());
     const view = this.readView();
     if (view.groupBy) {
       bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.group", { column: view.groupBy.property, dir: view.groupBy.direction === "DESC" ? "↓" : "↑" }) });
@@ -1787,8 +1833,21 @@ export class GridView extends FileView {
       head.style.left = `${column.left}px`;
       head.style.width = `${width}px`;
       head.style.top = `${Math.max(KANBAN_CSS.pad, top)}px`;
-      head.createSpan({ text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) });
+      head.createSpan({ cls: "tabulae-kanban-title", text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) });
       head.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
+      // Mover e esconder a coluna passam à ordem manual, como no Bases (D-057).
+      for (const [icon, label, action] of [
+        ["chevron-left", "kanban.move_left", () => this.moveColumnGroup(column.group, -1)],
+        ["chevron-right", "kanban.move_right", () => this.moveColumnGroup(column.group, 1)],
+        ["eye-off", "kanban.hide", () => this.hideColumnGroup(column.group)],
+      ] as [string, string, () => void][]) {
+        const b = head.createEl("button", { cls: "tabulae-kanban-action clickable-icon", attr: { "aria-label": t(label), title: t(label) } });
+        setIcon(b, icon);
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          action();
+        });
+      }
       for (let i = Math.max(0, firstVisible); i < Math.min(column.count, lastVisible); i++) {
         const index = column.first + i;
         const row = proj.rows[index]!;
@@ -1821,6 +1880,21 @@ export class GridView extends FileView {
         }
       }
     }
+  }
+
+  /** Move a coluna do kanban: a ordem de agora vira a ordem manual, com a coluna no lugar novo (D-057). */
+  private moveColumnGroup(group: number, by: number): void {
+    const keys = (this.proj?.groups ?? []).map((g) => g.key);
+    const to = group + by;
+    if (to < 0 || to >= keys.length) return;
+    keys.splice(to, 0, keys.splice(group, 1)[0]!);
+    this.editView((v) => setGroupOrder(v, keys.map((k) => (k === "" ? null : k))));
+  }
+
+  /** Esconde a coluna do kanban: a ordem manual fica sem ela (D-057). */
+  private hideColumnGroup(group: number): void {
+    const keys = (this.proj?.groups ?? []).map((g) => g.key).filter((_, i) => i !== group);
+    this.editView((v) => setGroupOrder(v, keys.map((k) => (k === "" ? null : k))));
   }
 
   /** Solta um cartão numa coluna do kanban: grava o valor do grupo (D-056). */
@@ -1968,17 +2042,7 @@ export class GridView extends FileView {
         ["command.add_row", "plus", () => this.addRow()],
         ["command.rename_row", "pencil", () => this.renameRow()],
       ],
-      [
-        ["command.view_type", "layout-grid", () => this.chooseViewType()],
-        ...((this.readView().type === "list"
-          ? [["command.list_options", "settings-2", () => this.listOptions()]]
-          : this.readView().type === "kanban"
-            ? [["command.kanban_options", "settings-2", () => this.kanbanOptions()], ["command.move_to_column", "move-horizontal", () => this.moveToColumn()]]
-            : [["command.card_options", "settings-2", () => this.cardOptions()]]) as [string, string, () => unknown][]),
-        ["command.group_by_pick", "group", () => this.groupByPick()],
-        ["command.clear_group", "ungroup", () => this.clearGroup()],
-        ["command.set_limit", "list-end", () => this.setLimit()],
-      ],
+      ...((this.readView().type === "kanban" ? [[["command.move_to_column", "move-horizontal", () => this.moveToColumn()]]] : []) as [string, string, () => unknown][][]),
       [["command.delete_row", "trash-2", () => this.deleteRow()]],
       [
         ["command.undo", "undo-2", () => this.undo()],
@@ -2010,6 +2074,55 @@ export class GridView extends FileView {
     }, columns, CARD_LIMITS, (options) => this.editView((v) => setCardOptions(v, options)));
   }
 
+  /** As opções do tipo aberto: a altura das linhas, ou as dos cartões, da lista ou do kanban (D-058). */
+  async viewOptions(): Promise<void> {
+    const type = this.readView().type;
+    if (type === "cards") await this.cardOptions();
+    else if (type === "list") await this.listOptions();
+    else if (type === "kanban") await this.kanbanOptions();
+    else await this.chooseRowHeight();
+  }
+
+  /**
+   * Os grupos (o menu Group do Bases, D-057): a coluna, a ordem (crescente,
+   * decrescente ou manual) e, na manual, quais grupos aparecem e em que ordem.
+   */
+  async groupsDialog(): Promise<void> {
+    const table = this.table();
+    if (!table) return;
+    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
+    const state = () => {
+      const view = this.readView();
+      const proj = this.proj;
+      const shown = (proj?.groups ?? []).map((g) => ({ key: g.key, size: g.size, visible: true }));
+      const hidden = (proj?.unlisted ?? []).map((g) => ({ key: g.key, size: g.size, visible: false }));
+      return {
+        property: view.groupBy?.property ?? null,
+        mode: (view.groupOrder ? "MANUAL" : (view.groupBy?.direction ?? "ASC")) as "ASC" | "DESC" | "MANUAL",
+        groups: view.groupOrder ? [...shown, ...hidden] : shown,
+      };
+    };
+    await askGroups(this.app, columns, state, (change) => {
+      if (change.kind === "property") {
+        this.editView((v) => setGroupBy(v, change.property === null ? null : { property: change.property, direction: v.groupBy?.direction ?? "ASC" }));
+        this.collapsed.clear();
+      } else if (change.kind === "mode") {
+        this.editView((v) => {
+          if (!v.groupBy) return;
+          if (change.mode === "MANUAL") {
+            // Como o Bases: a ordem manual começa da lista que havia antes, ou vazia.
+            if (!v.groupOrder) setGroupOrder(v, this.removedGroupOrder ?? []);
+            this.removedGroupOrder = null;
+          } else {
+            if (v.groupOrder) this.removedGroupOrder = [...v.groupOrder];
+            setGroupOrder(v, null);
+            setGroupBy(v, { property: v.groupBy.property, direction: change.mode });
+          }
+        });
+      } else this.editView((v) => setGroupOrder(v, change.order.map((k) => (k === "" ? null : k))));
+    }, (key) => (key === "" ? t("group.empty") : this.groupLabel(key)));
+  }
+
   /** Agrupa por uma coluna escolhida na lista (nos cartões não há coluna ativa). */
   async groupByPick(): Promise<void> {
     const table = this.table();
@@ -2022,13 +2135,27 @@ export class GridView extends FileView {
   }
 
   /** O cabeçalho de um grupo (o groupBy do Bases): o valor e quantas linhas; o clique recolhe ou abre (D-052). */
-  private paintGroup(group: Group, index: number, line: number, left: number, width: number): void {
+  private paintGroup(proj: Projection, index: number, line: number, left: number, width: number, cRange: { first: number; last: number }): void {
+    const group = proj.groups![index]!;
     const el = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-group", attr: { role: "row", "aria-rowindex": String(line + 2), "aria-expanded": String(!group.collapsed) } });
     el.style.top = `${HEADER_H + line * this.rowH}px`;
     el.style.height = `${this.rowH}px`;
     el.style.width = `${KEY_W + width}px`;
-    const label = el.createDiv({ cls: "tabulae-cell tabulae-group-label", attr: { role: "rowheader", "data-group": String(index) } });
+    // Com o rodapé, cada grupo mostra o resumo dele nas colunas (P-29, D-057); o rótulo fica na coluna do nome.
+    const summary = this.footerTexts.size > 0 ? this.groupFooters(index) : null;
+    const label = el.createDiv({ cls: `tabulae-cell tabulae-group-label${summary ? " has-summary" : ""}`, attr: { role: "rowheader", "data-group": String(index) } });
     label.style.left = `${left}px`;
+    if (summary) {
+      for (let c = cRange.first; c <= cRange.last; c++) {
+        const column = proj.columns[c]!;
+        const text = summary.get(column.name);
+        if (text === undefined) continue;
+        const cell = el.createDiv({ cls: "tabulae-cell tabulae-group-summary", attr: { role: "gridcell", "aria-colindex": String(c + 2) } });
+        cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
+        cell.style.width = `${column.width}px`;
+        cell.setText(text);
+      }
+    }
     label.createSpan({ cls: "tabulae-group-chevron", text: group.collapsed ? "▸" : "▾" });
     label.createSpan({ text: group.key === "" ? t("group.empty") : this.groupLabel(group.key) });
     label.createSpan({ cls: "tabulae-group-count", text: String(group.size) });
@@ -2265,7 +2392,7 @@ export class GridView extends FileView {
     for (let line = rRange.first; line <= rRange.last; line++) {
       const at = proj.lines ? (line < proj.lines.length ? proj.lines[line]! : this.shownRows()) : line;
       if (at < 0) {
-        this.paintGroup(proj.groups![-at - 1]!, -at - 1, line, left, width);
+        this.paintGroup(proj, -at - 1, line, left, width, cRange);
         continue;
       }
       const r = at;
@@ -2571,13 +2698,7 @@ export class GridView extends FileView {
         ["command.edit_filter", "braces", () => this.editFilter()],
         ["command.clear_filter", "filter-x", () => this.clearFilter()],
       ],
-      [
-        ["command.group_by", "group", () => this.groupByColumn()],
-        ["command.clear_group", "ungroup", () => this.clearGroup()],
-        ["command.set_limit", "list-end", () => this.setLimit()],
-        ["command.row_height", "rows-3", () => this.chooseRowHeight()],
-        ["command.view_type", "layout-grid", () => this.chooseViewType()],
-      ],
+      [["command.group_by", "group", () => this.groupByColumn()]],
       [
         ["command.move_column_left", "arrow-left", () => this.moveColumnBy(-1)],
         ["command.move_column_right", "arrow-right", () => this.moveColumnBy(1)],

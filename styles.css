@@ -230,3 +230,11 @@
   padding: var(--size-4-8);
   color: var(--text-muted);
 }
+/* O resumo do grupo (P-29, D-057): o rótulo fica na coluna do nome, e o resumo nas colunas. */
+.tabulae-group .tabulae-group-label.has-summary { width: 180px; min-width: 0; z-index: 2; background: var(--background-secondary); overflow: hidden; }
+.tabulae-group .tabulae-group-summary { background: var(--background-secondary); font-weight: normal; color: var(--text-muted); }
+.tabulae-kanban-header .tabulae-kanban-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabulae-kanban-action { padding: 2px; }
+/* A barra (DEC-59): o tipo, a visualização, as opções e os grupos, nessa ordem. */
+.tabulae-bar-type { display: inline-flex; gap: var(--size-2-2); align-items: center; }
+.tabulae-bar-icon { display: inline-flex; align-items: center; }

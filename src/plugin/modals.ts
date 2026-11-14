@@ -46,6 +46,9 @@
  *   coluna no lugar do tamanho (sizeLabel, D-056).
  * - askListOptions(app, valores, mudou): as opções da lista (marcadores,
  *   indentar, separador, escondido quando indenta), como o Bases (D-055).
+ * - askGroups(app, colunas, estado, mudou, rótulo): os grupos (a coluna, a
+ *   ordem crescente, decrescente ou manual e, na manual, a lista dos grupos),
+ *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -57,7 +60,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -174,6 +177,98 @@ export function askListOptions(app: App, initial: ListOptionValues, change: (v: 
     separatorSetting = new Setting(m.contentEl).setName(t("list.separator")).addText((x) => x.setValue(v.separator).onChange((value) => ((v.separator = value), apply())));
     separatorSetting.settingEl.toggle(!v.indentProperties);
     new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
+    m.open();
+  });
+}
+
+export interface GroupsState {
+  property: string | null;
+  mode: "ASC" | "DESC" | "MANUAL";
+  groups: { key: string; size: number; visible: boolean }[];
+}
+
+export type GroupsChange =
+  | { kind: "property"; property: string | null }
+  | { kind: "mode"; mode: "ASC" | "DESC" | "MANUAL" }
+  | { kind: "order"; order: string[] };
+
+/**
+ * Os grupos (o menu Group do Bases, D-057): a coluna, a ordem e, na manual, a
+ * lista dos grupos com marcar e desmarcar, subir e descer (também Alt+↑ e Alt+↓),
+ * mostrar todos, esconder todos e adicionar um grupo vazio. Cada mudança é
+ * aplicada na hora; a janela relê o estado depois de cada uma.
+ */
+export function askGroups(app: App, columns: string[], state: () => GroupsState, change: (c: GroupsChange) => void, label: (key: string) => string): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("groups.title"));
+    const send = (c: GroupsChange) => {
+      change(c);
+      render();
+    };
+    const render = () => {
+      m.contentEl.empty();
+      const s = state();
+      new Setting(m.contentEl).setName(t("groups.property")).addDropdown((d) => {
+        d.addOption("", t("groups.none"));
+        for (const c of columns) d.addOption(c, c);
+        d.setValue(s.property ?? "").onChange((x) => send({ kind: "property", property: x === "" ? null : x }));
+      });
+      if (s.property === null) return;
+      new Setting(m.contentEl).setName(t("groups.order")).addDropdown((d) =>
+        d
+          .addOption("ASC", t("groups.asc"))
+          .addOption("DESC", t("groups.desc"))
+          .addOption("MANUAL", t("groups.manual"))
+          .setValue(s.mode)
+          .onChange((x) => send({ kind: "mode", mode: x as GroupsState["mode"] })),
+      );
+      if (s.mode !== "MANUAL") return;
+      const visible = () => s.groups.filter((g) => g.visible).map((g) => g.key);
+      const all = s.groups.some((g) => g.visible);
+      new Setting(m.contentEl).addButton((b) =>
+        b.setButtonText(all ? t("groups.hide_all") : t("groups.show_all")).onClick(() => send({ kind: "order", order: all ? [] : s.groups.map((g) => g.key) })),
+      );
+      const list = m.contentEl.createDiv({ cls: "tabulae-groups-list" });
+      s.groups.forEach((g, i) => {
+        const row = new Setting(list).setName(label(g.key)).setDesc(String(g.size));
+        row.addToggle((x) =>
+          x.setValue(g.visible).onChange((on) => {
+            const keys = s.groups.filter((h, j) => (j === i ? on : h.visible)).map((h) => h.key);
+            send({ kind: "order", order: keys });
+          }),
+        );
+        if (g.visible) {
+          const move = (by: number) => {
+            const keys = visible();
+            const at = keys.indexOf(g.key);
+            const to = at + by;
+            if (at < 0 || to < 0 || to >= keys.length) return;
+            keys.splice(to, 0, keys.splice(at, 1)[0]!);
+            send({ kind: "order", order: keys });
+          };
+          row.addExtraButton((b) => b.setIcon("arrow-up").setTooltip(t("groups.up")).onClick(() => move(-1)));
+          row.addExtraButton((b) => b.setIcon("arrow-down").setTooltip(t("groups.down")).onClick(() => move(1)));
+          row.settingEl.addEventListener("keydown", (e) => {
+            if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              e.preventDefault();
+              move(e.key === "ArrowUp" ? -1 : 1);
+            }
+          });
+        }
+      });
+      let added = "";
+      new Setting(m.contentEl)
+        .setName(t("groups.add"))
+        .addText((x) => x.setPlaceholder(t("groups.add_placeholder")).onChange((v) => (added = v.trim())))
+        .addButton((b) =>
+          b.setButtonText(t("groups.add_action")).onClick(() => {
+            if (added === "" || visible().includes(added)) return;
+            send({ kind: "order", order: [...visible(), added] });
+          }),
+        );
+    };
+    render();
     m.open();
   });
 }

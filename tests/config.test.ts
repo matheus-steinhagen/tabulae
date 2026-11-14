@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -159,5 +159,22 @@ test("as opções do kanban: coluna de 280 e proporção 0,5 são o padrão do B
   setKanbanOptions(view, { columnWidth: 320, image: "capa", contain: false, imageAspectRatio: 1 });
   assert.deepEqual([view.columnWidth, view.image, view.imageAspectRatio], [320, "capa", 1]);
   const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "kanban", columnWidth: 100 } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+});
+
+test("a ordem manual dos grupos, como o Bases: desagrupar apaga, trocar a coluna esvazia (D-057)", () => {
+  const view = emptyView();
+  setGroupOrder(view, ["a"]);
+  assert.equal(view.groupOrder, undefined, "sem agrupamento não há ordem manual");
+  setGroupBy(view, { property: "estado", direction: "ASC" });
+  setGroupOrder(view, ["ouvido", null]);
+  assert.deepEqual(view.groupOrder, ["ouvido", null]);
+  setGroupBy(view, { property: "estado", direction: "DESC" });
+  assert.deepEqual(view.groupOrder, ["ouvido", null], "a mesma coluna guarda a ordem");
+  setGroupBy(view, { property: "genero", direction: "ASC" });
+  assert.deepEqual(view.groupOrder, [], "outra coluna esvazia a ordem");
+  setGroupBy(view, null);
+  assert.equal(view.groupOrder, undefined);
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "x", direction: "ASC" }, groupOrder: [1] } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });

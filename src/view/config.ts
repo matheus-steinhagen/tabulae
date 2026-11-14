@@ -35,6 +35,8 @@
  *   se algo mudou (D-040).
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
+ * - view.groupOrder: a ordem manual dos grupos (null é o sem valor; o valor
+ *   fora da lista fica escondido), só com groupBy; setGroupOrder (D-057).
  * - view.groupBy: { property, direction: "ASC" | "DESC" } e view.limit
  *   (inteiro > 0), com os nomes do Bases (DEC-55, D-052); setGroupBy e
  *   setLimit (null tira). view.rowHeight: "medium", "tall" ou "extra" (2×,
@@ -69,7 +71,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055, D-056.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -114,6 +116,11 @@ export interface ViewConfig {
   footer?: Record<string, string>;
   /** Agrupar por uma coluna (o groupBy do Bases, D-052). */
   groupBy?: GroupBy;
+  /**
+   * A ordem manual dos grupos (o groupOrder do Bases, D-057): os grupos mostrados,
+   * nessa ordem; null é o grupo sem valor. O valor fora da lista fica escondido.
+   */
+  groupOrder?: (string | null)[];
   /** Quantas linhas mostrar, no máximo (o limit do Bases, D-052). */
   limit?: number;
   /** A altura das linhas da tabela; sem ela, a baixa (o rowHeight do Bases, D-053). */
@@ -244,6 +251,8 @@ function parseView(raw: unknown): ViewConfig | null {
   if (footer !== undefined && !(isObject(footer) && Object.values(footer).every((v) => typeof v === "string"))) return null;
   const groupBy = raw.groupBy;
   if (groupBy !== undefined && !(isObject(groupBy) && typeof groupBy.property === "string" && groupBy.property !== "" && (groupBy.direction === "ASC" || groupBy.direction === "DESC"))) return null;
+  const groupOrder = raw.groupOrder;
+  if (groupOrder !== undefined && !(Array.isArray(groupOrder) && groupOrder.every((k) => k === null || typeof k === "string"))) return null;
   const limit = raw.limit;
   if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit > 0)) return null;
   const rowHeight = raw.rowHeight;
@@ -267,6 +276,7 @@ function parseView(raw: unknown): ViewConfig | null {
     filter: filter as Filter | null,
     ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
     ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
+    ...(groupBy && groupOrder !== undefined ? { groupOrder: [...(groupOrder as (string | null)[])] } : {}),
     ...(limit !== undefined ? { limit: limit as number } : {}),
     ...(rowHeight !== undefined ? { rowHeight: rowHeight as "medium" | "tall" | "extra" } : {}),
     ...(type !== undefined ? { type: type as "cards" | "list" | "kanban" } : {}),
@@ -439,10 +449,24 @@ export function removeFormula(csv: CsvConfig, name: string): void {
 }
 
 /** O rodapé de uma coluna; null o tira. */
-/** Agrupa por uma coluna, ou desagrupa com null (D-052). */
+/**
+ * Agrupa por uma coluna, ou desagrupa com null (D-052). Como o Bases (D-057):
+ * desagrupar apaga a ordem manual; trocar a coluna com a ordem manual a esvazia.
+ */
 export function setGroupBy(view: ViewConfig, groupBy: GroupBy | null): void {
-  if (groupBy) view.groupBy = { ...groupBy };
-  else delete view.groupBy;
+  if (!groupBy) {
+    delete view.groupBy;
+    delete view.groupOrder;
+    return;
+  }
+  if (view.groupOrder && view.groupBy?.property !== groupBy.property) view.groupOrder = [];
+  view.groupBy = { ...groupBy };
+}
+
+/** A ordem manual dos grupos, ou a automática com null (o groupOrder do Bases, D-057). */
+export function setGroupOrder(view: ViewConfig, order: (string | null)[] | null): void {
+  if (order && view.groupBy) view.groupOrder = [...order];
+  else delete view.groupOrder;
 }
 
 /** O limite de linhas, ou sem limite com null (D-052). */
