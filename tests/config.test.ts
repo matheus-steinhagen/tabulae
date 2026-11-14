@@ -100,3 +100,17 @@ test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro
   assert.equal(renameColumnInCsv(csv, "autor", "outro"), false, "nada cita mais a antiga");
 });
 
+test("o agrupamento e o limite com os nomes do Bases; o renomear acompanha (D-052)", () => {
+  const raw = { schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "genero", direction: "DESC" }, limit: 10 } } } }, quarantine: [] };
+  const parsed = parseConfig(raw);
+  assert.deepEqual(parsed.problems, []);
+  const view = viewConfig(parsed.config, "D.csv", "");
+  assert.deepEqual([view.groupBy, view.limit], [{ property: "genero", direction: "DESC" }, 10]);
+  const csv = parsed.config.csvs["D.csv"]!;
+  assert.ok(renameColumnInCsv(csv, "genero", "estilo"));
+  assert.equal(csv.views[""]!.groupBy!.property, "estilo");
+  const bad = parseConfig({ ...raw, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, limit: 0 } } } } });
+  assert.equal(bad.config.csvs["D.csv"]?.views[""], undefined, "o limite inválido põe a visualização de quarentena");
+  assert.equal(bad.problems.length, 1);
+});
+

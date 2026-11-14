@@ -65,6 +65,9 @@
  *   e fillSeries() preenche uma série até uma linha; os dois mostram a
  *   prévia de antes e depois e gravam um lote só, com um desfazer (D-044).
  *   A coluna de fórmula =IMAGEM(x) desenha a imagem na célula (D-051).
+ *   Agrupar, filtrar pelo texto (a busca da barra) e o limite (D-052): as
+ *   linhas da tela são as de proj.lines, com os cabeçalhos dos grupos; a
+ *   posição de uma linha de dados vem de lineOfRow.
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -106,7 +109,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051.
+ * D-045, D-047, D-049, D-050, D-051, D-052.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -177,16 +180,18 @@ import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  saveViewAs, setFilter, setFooter, setFormula, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  saveViewAs, setFilter, setFooter, setFormula, setGroupBy, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
-import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
+import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Group, type Projection } from "../view/project.js";
 import { filterFields, isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
 import type { SortKey } from "../view/sort.js";
 
 export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
+/** A espera depois da última tecla da busca, antes de refazer a projeção (D-052). */
+const SEARCH_DELAY = 150;
 const KEY_W = 180;
 const HEADER_H = 30;
 const OVERSCAN = 4;
@@ -233,6 +238,11 @@ let viewCounter = 0;
 export class GridView extends FileView {
   session: CsvSession | null = null;
   changed = new Set<string>();
+  /** Os grupos recolhidos e a busca da barra: valem só nesta tela, como no Bases (D-052). */
+  private collapsed = new Set<string>();
+  private rowSearch = "";
+  private rowSearchTimer: number | null = null;
+  private rowSearchEl: HTMLInputElement | null = null;
   private conflicts: Conflict[] = [];
   private stopListening: (() => void) | null = null;
   suspendAutoReload = false;
@@ -455,7 +465,9 @@ export class GridView extends FileView {
     if (formulas.length > 0 && !engine) void loadEngine().then(() => this.refresh());
     this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
     const view = this.readView();
-    this.proj = table ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k)) : null;
+    this.proj = table
+      ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: this.collapsed })
+      : null;
     this.footerTexts = this.computeFooters(table, view, formulas);
     this.clampActive();
     this.updateBar();
@@ -1027,7 +1039,7 @@ export class GridView extends FileView {
     const names = formulas.map((f) => f.name);
     for (const [column, formula] of Object.entries(view.footer)) {
       if (!this.proj.columns.some((c) => c.name === column)) continue;
-      const v = engine.footerValue(table, this.proj.rows, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
+      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
       out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
     }
     return out;
@@ -1352,9 +1364,43 @@ export class GridView extends FileView {
       c.addEventListener("click", () => void this.resolveConflicts());
     }
     const total = rowCount(table);
-    const shown = this.proj.rows.length;
-    bar.createSpan({ cls: "tabulae-bar-count", text: shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total }) });
+    const shown = this.proj.shown.length;
+    const matched = this.proj.matched;
+    const count = shown < matched ? t("bar.rows_limited", { shown, matched }) : shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total });
+    bar.createSpan({ cls: "tabulae-bar-count", text: count });
     const view = this.readView();
+    if (view.groupBy) {
+      bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.group", { column: view.groupBy.property, dir: view.groupBy.direction === "DESC" ? "↓" : "↑" }) });
+      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_group") } });
+      clear.addEventListener("click", () => this.clearGroup());
+    }
+    if (view.limit !== undefined) {
+      const l = bar.createEl("button", { cls: "tabulae-bar-item", text: t("bar.limit", { n: view.limit }), attr: { "aria-label": t("command.set_limit") } });
+      l.addEventListener("click", () => void this.setLimit());
+    }
+    this.rowSearchEl = bar.createEl("input", { cls: "tabulae-bar-search", type: "search", attr: { placeholder: t("bar.row_search"), "aria-label": t("bar.row_search") } });
+    this.rowSearchEl.value = this.rowSearch;
+    this.rowSearchEl.addEventListener("input", () => {
+      const value = this.rowSearchEl!.value;
+      if (this.rowSearchTimer !== null) window.clearTimeout(this.rowSearchTimer);
+      this.rowSearchTimer = window.setTimeout(() => {
+        this.rowSearchTimer = null;
+        this.rowSearch = value;
+        this.refreshKeepingRowSearch();
+      }, SEARCH_DELAY);
+    });
+    this.rowSearchEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.rowSearchEl!.value = "";
+        this.rowSearch = "";
+        this.refresh();
+        this.gridEl.focus();
+      } else if (e.key === "Enter" || e.key === "ArrowDown") {
+        e.preventDefault();
+        this.gridEl.focus();
+      }
+    });
     if (view.filter !== null) {
       const f = bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.filter", { text: filterSummary(view.filter) }) });
       const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_filter") } });
@@ -1506,12 +1552,94 @@ export class GridView extends FileView {
     return this.session?.table ?? null;
   }
 
+  /** O cabeçalho de um grupo (o groupBy do Bases): o valor e quantas linhas; o clique recolhe ou abre (D-052). */
+  private paintGroup(group: Group, index: number, line: number, left: number, width: number): void {
+    const el = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-group", attr: { role: "row", "aria-rowindex": String(line + 2), "aria-expanded": String(!group.collapsed) } });
+    el.style.top = `${HEADER_H + line * ROW_H}px`;
+    el.style.width = `${KEY_W + width}px`;
+    const label = el.createDiv({ cls: "tabulae-cell tabulae-group-label", attr: { role: "rowheader", "data-group": String(index) } });
+    label.style.left = `${left}px`;
+    label.createSpan({ cls: "tabulae-group-chevron", text: group.collapsed ? "▸" : "▾" });
+    label.createSpan({ text: group.key === "" ? t("group.empty") : this.groupLabel(group.key) });
+    label.createSpan({ cls: "tabulae-group-count", text: String(group.size) });
+  }
+
+  /** O valor do grupo como a célula o mostra (a lista em itens, não em JSON). */
+  private groupLabel(key: string): string {
+    const list = parseListText(key);
+    return list ? list.join(", ") : key;
+  }
+
+  /** Refaz a projeção sem perder o foco nem o cursor da busca (o updateBar recria a barra). */
+  private refreshKeepingRowSearch(): void {
+    const focused = this.rowSearchEl !== null && document.activeElement === this.rowSearchEl;
+    const caret = this.rowSearchEl?.selectionStart ?? null;
+    this.refresh();
+    if (focused && this.rowSearchEl) {
+      this.rowSearchEl.focus();
+      if (caret !== null) this.rowSearchEl.setSelectionRange(caret, caret);
+    }
+  }
+
+  /** Põe o foco na busca da barra (o Search do Bases: filtra as linhas, D-052). */
+  focusRowSearch(): void {
+    this.rowSearchEl?.focus();
+    this.rowSearchEl?.select();
+  }
+
+  /** Agrupa pela coluna ativa, em ordem crescente, ou inverte a ordem se já agrupa por ela (D-052). */
+  groupByColumn(): void {
+    const column = this.activeColumn();
+    if (!column) return;
+    this.editView((view) => {
+      const same = view.groupBy?.property === column.name;
+      setGroupBy(view, { property: column.name, direction: same && view.groupBy?.direction === "ASC" ? "DESC" : "ASC" });
+    });
+    this.collapsed.clear();
+  }
+
+  clearGroup(): void {
+    this.editView((view) => setGroupBy(view, null));
+    this.collapsed.clear();
+  }
+
+  /** Pede o limite de linhas; vazio tira o limite (o limit do Bases, D-052). */
+  async setLimit(): Promise<void> {
+    const view = this.readView();
+    const text = await askLines(this.app, t("limit.title"), view.limit === undefined ? "" : String(view.limit), (v) => (v.trim() === "" || /^[1-9]\d*$/.test(v.trim()) ? null : t("limit.invalid")));
+    if (text === null) return;
+    const n = text.trim() === "" ? null : Number(text.trim());
+    this.editView((v) => setViewLimit(v, n));
+  }
+
+  /** Recolhe ou abre um grupo; a escolha vale só nesta tela (D-052). */
+  toggleGroup(index: number): void {
+    const key = this.proj?.groups?.[index]?.key;
+    if (key === undefined) return;
+    if (this.collapsed.has(key)) this.collapsed.delete(key);
+    else this.collapsed.add(key);
+    this.refresh();
+  }
+
   private shownRows(): number {
     return this.proj?.rows.length ?? 0;
   }
 
   private totalRows(): number {
     return this.proj ? this.shownRows() + (this.draft ? 1 : 0) : 0;
+  }
+
+  /** As linhas da tela: as de dados, os cabeçalhos dos grupos e o rascunho (D-052). */
+  private totalLines(): number {
+    if (!this.proj) return 0;
+    return (this.proj.lines?.length ?? this.proj.rows.length) + (this.draft ? 1 : 0);
+  }
+
+  /** A linha da tela de uma posição em proj.rows (o rascunho vem depois da última). */
+  private lineOfRow(row: number): number {
+    const p = this.proj;
+    if (!p || !p.lineOf || !p.lines) return row;
+    return row < p.lineOf.length ? p.lineOf[row]! : p.lines.length;
   }
 
   private isDraftRow(row: number): boolean {
@@ -1600,11 +1728,12 @@ export class GridView extends FileView {
     this.gridEl.setAttr("aria-rowcount", String(rows + 1));
     this.gridEl.setAttr("aria-colcount", String(cols + 1));
     this.gridEl.setAttr("aria-readonly", String(this.locked));
-    this.spacerEl.style.height = `${HEADER_H + (rows + (this.footerTexts.size > 0 ? 1 : 0)) * ROW_H}px`;
+    const lineCount = this.totalLines();
+    this.spacerEl.style.height = `${HEADER_H + (lineCount + (this.footerTexts.size > 0 ? 1 : 0)) * ROW_H}px`;
     this.spacerEl.style.width = `${KEY_W + width}px`;
     const top = this.gridEl.scrollTop;
     const left = this.gridEl.scrollLeft;
-    const rRange = visibleRange(top, Math.max(0, this.gridEl.clientHeight - HEADER_H), ROW_H, rows, OVERSCAN);
+    const rRange = visibleRange(top, Math.max(0, this.gridEl.clientHeight - HEADER_H), ROW_H, lineCount, OVERSCAN);
     const cRange = visibleRangeBy(left, Math.max(0, this.gridEl.clientWidth - KEY_W), proj.prefix, 1);
 
     const header = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-header", attr: { role: "row", "aria-rowindex": "1" } });
@@ -1639,12 +1768,18 @@ export class GridView extends FileView {
       h.createDiv({ cls: "tabulae-resize", attr: { "data-resize": String(c), "aria-hidden": "true" } });
     }
 
-    for (let r = rRange.first; r <= rRange.last; r++) {
+    for (let line = rRange.first; line <= rRange.last; line++) {
+      const at = proj.lines ? (line < proj.lines.length ? proj.lines[line]! : this.shownRows()) : line;
+      if (at < 0) {
+        this.paintGroup(proj.groups![-at - 1]!, -at - 1, line, left, width);
+        continue;
+      }
+      const r = at;
       const draft = this.isDraftRow(r);
       const row = draft ? -1 : proj.rows[r]!;
       const key = draft ? "" : table.keys[row]!;
-      const rowEl = this.spacerEl.createDiv({ cls: "tabulae-row", attr: { role: "row", "aria-rowindex": String(r + 2) } });
-      rowEl.style.top = `${HEADER_H + r * ROW_H}px`;
+      const rowEl = this.spacerEl.createDiv({ cls: "tabulae-row", attr: { role: "row", "aria-rowindex": String(line + 2) } });
+      rowEl.style.top = `${HEADER_H + line * ROW_H}px`;
       rowEl.style.width = `${KEY_W + width}px`;
       const changed = !draft && this.changed.has(key);
       if (changed) rowEl.addClass("is-changed");
@@ -1688,7 +1823,7 @@ export class GridView extends FileView {
     }
     if (this.footerTexts.size > 0) {
       const footerTop = top + Math.max(HEADER_H, this.gridEl.clientHeight - ROW_H);
-      const footer = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-footer", attr: { role: "row", "aria-rowindex": String(rows + 2) } });
+      const footer = this.spacerEl.createDiv({ cls: "tabulae-row tabulae-footer", attr: { role: "row", "aria-rowindex": String(lineCount + 2) } });
       footer.style.top = `${footerTop}px`;
       footer.style.width = `${KEY_W + width}px`;
       const label = footer.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "rowheader", "aria-colindex": "1" } });
@@ -1728,7 +1863,7 @@ export class GridView extends FileView {
   private setActive(cell: Cell): void {
     this.active = cell;
     const prefix = this.proj?.prefix ?? [0];
-    this.gridEl.scrollTop = scrollToShow(cell.row, this.gridEl.scrollTop, Math.max(ROW_H, this.gridEl.clientHeight - HEADER_H), ROW_H);
+    this.gridEl.scrollTop = scrollToShow(this.lineOfRow(cell.row), this.gridEl.scrollTop, Math.max(ROW_H, this.gridEl.clientHeight - HEADER_H), ROW_H);
     this.gridEl.scrollLeft = scrollToShowBy(cell.col, this.gridEl.scrollLeft, Math.max(DEFAULT_WIDTH, this.gridEl.clientWidth - KEY_W), prefix);
     this.paintNow();
   }
@@ -1736,6 +1871,11 @@ export class GridView extends FileView {
   // ----- mouse e teclado -----
 
   private onClick(e: MouseEvent): void {
+    const group = (e.target as HTMLElement).closest("[data-group]");
+    if (group instanceof HTMLElement) {
+      this.toggleGroup(Number(group.dataset.group));
+      return;
+    }
     const cell = cellAt(e);
     if (!cell) return;
     this.setActive(cell);
@@ -1897,6 +2037,11 @@ export class GridView extends FileView {
         ["command.clear_filter", "filter-x", () => this.clearFilter()],
       ],
       [
+        ["command.group_by", "group", () => this.groupByColumn()],
+        ["command.clear_group", "ungroup", () => this.clearGroup()],
+        ["command.set_limit", "list-end", () => this.setLimit()],
+      ],
+      [
         ["command.move_column_left", "arrow-left", () => this.moveColumnBy(-1)],
         ["command.move_column_right", "arrow-right", () => this.moveColumnBy(1)],
         ["command.widen_column", "unfold-horizontal", () => this.resizeColumnBy(WIDTH_STEP)],
@@ -1934,7 +2079,7 @@ export class GridView extends FileView {
     const current = draft ? "" : (this.inflight.get(cellId(key, column.name)) ?? this.cellSourceAt(tableRow, column));
     const input = createEl("input", { cls: "tabulae-editor", attr: { type: "text", "aria-label": t(list ? "editor.label_list" : "editor.label", { column: column.name, key: label }) } });
     input.value = initial ?? current;
-    input.style.top = `${HEADER_H + row * ROW_H}px`;
+    input.style.top = `${HEADER_H + this.lineOfRow(row) * ROW_H}px`;
     input.style.left = `${KEY_W + proj.prefix[col]!}px`;
     input.style.width = `${column.width}px`;
     this.editorEl = input;

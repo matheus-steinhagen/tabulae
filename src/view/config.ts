@@ -31,10 +31,13 @@
  * - renameColumnInCsv(csv, de, para) troca a coluna de pela para em toda a
  *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
  *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
- *   rodapé), nas colunas de fórmula (o nome e a fórmula) e nas intenções; devolve
+ *   rodapé, e o agrupamento), nas colunas de fórmula (o nome e a fórmula) e nas intenções; devolve
  *   se algo mudou (D-040).
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
+ * - view.groupBy: { property, direction: "ASC" | "DESC" } e view.limit
+ *   (inteiro > 0), com os nomes do Bases (DEC-55, D-052); setGroupBy e
+ *   setLimit (null tira).
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
@@ -55,7 +58,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040.
+ * D-030, D-040, D-052.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -98,6 +101,15 @@ export interface ViewConfig {
   sort: SortKey[];
   filter: Filter | null;
   footer?: Record<string, string>;
+  /** Agrupar por uma coluna (o groupBy do Bases, D-052). */
+  groupBy?: GroupBy;
+  /** Quantas linhas mostrar, no máximo (o limit do Bases, D-052). */
+  limit?: number;
+}
+
+export interface GroupBy {
+  property: string;
+  direction: "ASC" | "DESC";
 }
 
 export interface FormulaColumn {
@@ -150,6 +162,10 @@ function parseView(raw: unknown): ViewConfig | null {
   if (filter !== null && !isValidFilter(filter)) return null;
   const footer = raw.footer;
   if (footer !== undefined && !(isObject(footer) && Object.values(footer).every((v) => typeof v === "string"))) return null;
+  const groupBy = raw.groupBy;
+  if (groupBy !== undefined && !(isObject(groupBy) && typeof groupBy.property === "string" && groupBy.property !== "" && (groupBy.direction === "ASC" || groupBy.direction === "DESC"))) return null;
+  const limit = raw.limit;
+  if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit > 0)) return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -159,6 +175,8 @@ function parseView(raw: unknown): ViewConfig | null {
     sort: sort.map((k: SortKey) => ({ column: k.column, ...(k.desc ? { desc: true } : {}), ...(k.values ? { values: [...k.values] } : {}) })),
     filter: filter as Filter | null,
     ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
+    ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
+    ...(limit !== undefined ? { limit: limit as number } : {}),
   };
 }
 
@@ -320,6 +338,18 @@ export function removeFormula(csv: CsvConfig, name: string): void {
 }
 
 /** O rodapé de uma coluna; null o tira. */
+/** Agrupa por uma coluna, ou desagrupa com null (D-052). */
+export function setGroupBy(view: ViewConfig, groupBy: GroupBy | null): void {
+  if (groupBy) view.groupBy = { ...groupBy };
+  else delete view.groupBy;
+}
+
+/** O limite de linhas, ou sem limite com null (D-052). */
+export function setLimit(view: ViewConfig, limit: number | null): void {
+  if (limit !== null && Number.isInteger(limit) && limit > 0) view.limit = limit;
+  else delete view.limit;
+}
+
 export function setFooter(view: ViewConfig, column: string, formula: string | null): void {
   const footer = { ...(view.footer ?? {}) };
   if (formula === null) delete footer[column];
@@ -348,6 +378,7 @@ export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boo
     view.sort = view.sort.map((k) => ({ ...k, column: name(k.column) }));
     if (view.filter) view.filter = renameFilter(view.filter);
     if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [name(c), renameReference(f, from, to)]));
+    if (view.groupBy) view.groupBy = { ...view.groupBy, property: name(view.groupBy.property) };
   }
   if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ name: name(f.name), formula: renameReference(f.formula, from, to) }));
   csv.intents = csv.intents.map(name);

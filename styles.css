@@ -91,3 +91,26 @@
   object-fit: contain;
   vertical-align: middle;
 }
+
+/* Os grupos (D-052): o cabeçalho ocupa uma linha da grade, preso à esquerda. */
+.tabulae-group {
+  background: var(--background-secondary);
+  font-weight: var(--font-semibold);
+}
+.tabulae-group .tabulae-group-label {
+  position: absolute;
+  width: max-content;
+  min-width: 100%;
+  cursor: pointer;
+  display: flex;
+  gap: var(--size-4-2);
+  align-items: center;
+}
+.tabulae-group .tabulae-group-count {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+.tabulae-bar-search {
+  margin-inline-start: auto;
+  max-width: 14em;
+}

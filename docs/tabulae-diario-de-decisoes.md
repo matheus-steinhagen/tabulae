@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.13 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.14 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -276,6 +276,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-54 | **A imagem se comporta exatamente como no Bases**, sem nada inventado: o mesmo jeito de achar a imagem a partir do valor da célula e as mesmas opções de mostrar. A imagem de uma URL da internet também é carregada. Decisão do Stein, 2026-11-14 |
 | DEC-55 | **A configuração das visualizações fica no `data.json`** (DEC-11), com os nomes de opção do Bases. Decisão do Stein, 2026-11-14 |
 | DEC-56 | **Nenhuma coluna tem valores únicos, como em nenhum editor de planilha** (a não ser por configuração): a regra do nome único é do incisa, do ecossistema do Alfred, e o tabulae, agnóstico a ecossistemas, nem deveria saber dela; só sabe porque ainda está acoplado ao incisa, e o desacoplamento vem em breve (DEC-49). Até lá, **colar além do fim num CSV com nomes cria as linhas novas sem nome**, e a pessoa dá o nome depois. Decisão do Stein, 2026-11-14 |
+| DEC-57 | **O `@` das referências fica:** `[@coluna]` é a célula da mesma linha e `[coluna]` a coluna inteira, como no Excel e no LibreOffice; é o que distingue `=[@valor]/SOMA([valor])`. Confirma a decisão do juiz da seção 11. Decisão do Stein, 2026-11-14 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -719,3 +720,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.11 | 2026-11-12 | DEC-50: a escolha da coluna quando o cabeçalho mudou por fora |
 | 1.12 | 2026-11-12 | DEC-51: no rodapé, SOMA conta todas as linhas e SUBTOTAL só as visíveis |
 | 1.13 | 2026-11-14 | DEC-52 a DEC-56: as visualizações do Bases sem o mapa, o tabulae agnóstico, a janela da linha, a imagem como no Bases, a configuração no data.json, nenhuma coluna de valores únicos |
+| 1.14 | 2026-11-14 | DEC-57: o `@` das referências estruturadas fica |

@@ -43,3 +43,33 @@ test("colunas novas e sumidas", () => {
   view.sort = [{ column: "x" }];
   assert.deepEqual(citedColumns(view, ["y"]), ["x", "y"]);
 });
+
+test("busca, limite e grupos, como no Bases (D-052)", () => {
+  const t = buildTable("/v/D.csv", ["genero", "ano"], [
+    { ref: "/v/D.csv/Mar", hash: "1", fields: { genero: "rock", ano: "1994" } },
+    { ref: "/v/D.csv/Noite", hash: "2", fields: { genero: "jazz", ano: "2001" } },
+    { ref: "/v/D.csv/Trilhos", hash: "3", fields: { genero: "rock", ano: "1997" } },
+    { ref: "/v/D.csv/Sem", hash: "4", fields: { genero: "", ano: "1980" } },
+    { ref: "/v/D.csv/Serra", hash: "5", fields: { genero: "mpb", ano: "1988" } },
+  ]);
+  const keys = (rows: number[]) => rows.map((r) => t.keys[r]);
+  const view = emptyView();
+  view.sort = [{ column: "ano" }];
+  assert.deepEqual(keys(project(t, view, [], [], () => "", { search: "ROCK" }).rows), ["Mar", "Trilhos"], "sem maiúsculas");
+  assert.deepEqual(keys(project(t, view, [], [], () => "", { search: "serra" }).rows), ["Serra"], "o nome também é buscado");
+  view.limit = 3;
+  const limited = project(t, view, []);
+  assert.deepEqual([keys(limited.rows), limited.matched], [["Sem", "Serra", "Mar"], 5]);
+  delete view.limit;
+  view.groupBy = { property: "genero", direction: "ASC" };
+  const g = project(t, view, []);
+  assert.deepEqual(g.groups!.map((x) => [x.key, x.size]), [["jazz", 1], ["mpb", 1], ["rock", 2], ["", 1]], "o grupo sem valor por último");
+  assert.deepEqual(keys(g.rows), ["Noite", "Serra", "Mar", "Trilhos", "Sem"], "dentro do grupo, a ordem da visualização");
+  assert.deepEqual(g.lines, [-1, 0, -2, 1, -3, 2, 3, -4, 4]);
+  assert.deepEqual(g.lineOf, [1, 3, 5, 6, 8]);
+  view.groupBy.direction = "DESC";
+  const c = project(t, view, [], [], () => "", { collapsed: new Set(["rock"]) });
+  assert.deepEqual(c.groups!.map((x) => [x.key, x.collapsed]), [["rock", true], ["mpb", false], ["jazz", false], ["", false]]);
+  assert.deepEqual(keys(c.rows), ["Serra", "Noite", "Sem"], "o grupo recolhido sai da navegação");
+  assert.equal(c.shown.length, 5, "mas fica no que a visualização mostra (o SUBTOTAL do rodapé)");
+});

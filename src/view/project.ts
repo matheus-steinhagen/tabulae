@@ -12,9 +12,16 @@
  * ordena por conta própria (FRO-04, D-023).
  *
  * CONTRATO
- * - project(table, view, intents, fórmulas, textoDaFórmula) devolve
- *   { rows, columns, prefix }: rows são os índices de linha da tabela que
- *   passam no filtro, na ordem da visualização; columns são as colunas
+ * - project(table, view, intents, fórmulas, textoDaFórmula, opções) devolve
+ *   { rows, columns, prefix, shown, matched, groups, lines, lineOf }: rows
+ *   são os índices de linha da tabela que passam no filtro e na busca
+ *   (opções.search, sem acentos nem maiúsculas, no nome e em qualquer coluna mostrada:
+ *   o Search do Bases), na ordem da visualização, até o limite (view.limit),
+ *   sem as dos grupos recolhidos (opções.collapsed); shown tem também essas;
+ *   matched é quantas passaram antes do limite. Com view.groupBy, groups são
+ *   os grupos na ordem do valor (a regra da ordenação; o grupo sem valor por
+ *   último), e lines é a tela com os cabeçalhos (-(g+1)) e lineOf a linha
+ *   da tela de cada item de rows (D-052); columns são as colunas
  *   mostradas ({ name, file, formula, width }: file -1 fora do arquivo;
  *   formula, o índice da coluna de fórmula, ou -1); prefix são as posições
  *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
@@ -40,7 +47,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030.
+ * D-030, D-052.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -70,9 +77,38 @@ export interface DisplayColumn {
 }
 
 export interface Projection {
+  /** As linhas navegáveis, na ordem da tela (sem as dos grupos recolhidos). */
   rows: number[];
   columns: DisplayColumn[];
   prefix: number[];
+  /** As linhas que a visualização mostra, também as dos grupos recolhidos (o SUBTOTAL do rodapé). */
+  shown: number[];
+  /** Quantas linhas passaram no filtro e na busca, antes do limite. */
+  matched: number;
+  /** Os grupos, na ordem da tela, ou null sem agrupamento (D-052). */
+  groups: Group[] | null;
+  /**
+   * As linhas da tela com os cabeçalhos dos grupos: cada item >= 0 é o índice em
+   * rows; -(g + 1) é o cabeçalho do grupo g. null sem agrupamento (uma linha por item de rows).
+   */
+  lines: number[] | null;
+  /** A linha da tela de cada item de rows (com os cabeçalhos), ou null sem agrupamento. */
+  lineOf: number[] | null;
+}
+
+export interface Group {
+  /** O valor do grupo, como a ordem o vê; "" é o grupo dos sem valor. */
+  key: string;
+  /** Quantas linhas o grupo tem (também recolhido). */
+  size: number;
+  collapsed: boolean;
+}
+
+export interface ProjectOptions {
+  /** A busca da barra (o Search do Bases): só as linhas com o texto numa coluna mostrada. */
+  search?: string;
+  /** Os grupos recolhidos, pela chave. */
+  collapsed?: ReadonlySet<string>;
 }
 
 export interface Position {
@@ -96,21 +132,84 @@ export function sortText(table: Table, row: number, column: string): string {
 /** O valor de uma coluna de fórmula (o texto calculado), para o filtro e a ordem. */
 export type FormulaText = (row: number, index: number) => string;
 
-export function project(table: Table, view: ViewConfig, intents: readonly string[], formulas: readonly string[] = [], formulaText: FormulaText = () => ""): Projection {
+export function project(
+  table: Table,
+  view: ViewConfig,
+  intents: readonly string[],
+  formulas: readonly string[] = [],
+  formulaText: FormulaText = () => "",
+  options: ProjectOptions = {},
+): Projection {
   const all = Array.from({ length: rowCount(table) }, (_, i) => i);
   const formulaOf = (row: number, field: string): string | undefined => {
     const k = table.columns.includes(field) ? -1 : formulas.indexOf(field);
     return k < 0 ? undefined : formulaText(row, k);
   };
   const filtered = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
-  const rows = view.sort.length === 0 ? filtered : sortRows(filtered, view.sort, (row, column) => formulaOf(row, column) ?? sortText(table, row, column));
   const columns = displayColumns(view, table.columns, intents, formulas).map((name) => {
     const file = table.columns.indexOf(name);
     return { name, file, formula: file < 0 ? formulas.indexOf(name) : -1, width: widthOf(view, name) };
   });
+  const wanted = normalize(options.search ?? "");
+  const hit = (text: string) => normalize(text).includes(wanted);
+  const searched =
+    wanted === "" ? filtered : filtered.filter((row) => (table.named && hit(table.titles[row]!)) || columns.some((c) => searchText(table, row, c, formulaText).some(hit)));
+  const textOf = (row: number, column: string) => formulaOf(row, column) ?? sortText(table, row, column);
+  const sorted = view.sort.length === 0 ? searched : sortRows(searched, view.sort, textOf);
+  const shown = view.limit !== undefined && sorted.length > view.limit ? sorted.slice(0, view.limit) : sorted;
   const prefix = [0];
   for (const c of columns) prefix.push(prefix[prefix.length - 1]! + c.width);
-  return { rows, columns, prefix };
+  const base = { columns, prefix, shown, matched: sorted.length };
+  if (!view.groupBy) return { ...base, rows: shown, groups: null, lines: null, lineOf: null };
+  return { ...base, ...grouped(shown, view.groupBy.property, view.groupBy.direction === "DESC", textOf, options.collapsed ?? new Set()) };
+}
+
+/** O texto que a busca vê numa célula mostrada: o mostrado, o do arquivo e cada item da lista. */
+function searchText(table: Table, row: number, column: DisplayColumn, formulaText: FormulaText): string[] {
+  if (column.formula >= 0) return [formulaText(row, column.formula)];
+  if (column.file < 0) return [];
+  return [table.values[column.file]![row]!, cellSource(table, row, column.file), ...(listOf(table, row, column.file) ?? [])];
+}
+
+/**
+ * Agrupa as linhas já ordenadas pelo valor de uma coluna (o groupBy do Bases):
+ * a ordem dentro do grupo é a da visualização; os grupos seguem a ordem do valor
+ * (a mesma regra da ordenação), e o grupo dos sem valor vai por último.
+ */
+function grouped(
+  shown: number[],
+  property: string,
+  desc: boolean,
+  textOf: (row: number, column: string) => string,
+  collapsed: ReadonlySet<string>,
+): Pick<Projection, "rows" | "groups" | "lines" | "lineOf"> {
+  const members = new Map<string, number[]>();
+  for (const row of shown) {
+    const key = textOf(row, property);
+    const list = members.get(key);
+    if (list) list.push(row);
+    else members.set(key, [row]);
+  }
+  const firsts = [...members].filter(([key]) => key !== "").map(([, list]) => list[0]!);
+  const order = sortRows(firsts, [{ column: property, ...(desc ? { desc: true } : {}) }], textOf).map((row) => textOf(row, property));
+  if (members.has("")) order.push("");
+  const rows: number[] = [];
+  const lines: number[] = [];
+  const lineOf: number[] = [];
+  const groups: Group[] = order.map((key, g) => {
+    const list = members.get(key)!;
+    const isCollapsed = collapsed.has(key);
+    lines.push(-(g + 1));
+    if (!isCollapsed) {
+      for (const row of list) {
+        lineOf.push(lines.length);
+        lines.push(rows.length);
+        rows.push(row);
+      }
+    }
+    return { key, size: list.length, collapsed: isCollapsed };
+  });
+  return { rows, groups, lines, lineOf };
 }
 
 function cellMatches(table: Table, row: number, file: number, wanted: string): boolean {
