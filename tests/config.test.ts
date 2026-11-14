@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -139,5 +139,15 @@ test("o tipo e as opções dos cartões com os nomes do Bases; o padrão não é
   renameColumnInCsv(csv, "capa", "foto");
   assert.equal(csv.views[""]!.image, "foto");
   const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, cardSize: 900 } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+});
+
+test("as opções da lista com os nomes e os padrões do Bases (D-055)", () => {
+  const view = emptyView();
+  setListOptions(view, { markers: "bullet", indentProperties: false, separator: ", " });
+  assert.deepEqual([view.markers, view.indentProperties, view.separator], [undefined, undefined, undefined]);
+  setListOptions(view, { markers: "number", indentProperties: true, separator: " · " });
+  assert.deepEqual([view.markers, view.indentProperties, view.separator], ["number", true, " · "]);
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, markers: "star" } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });

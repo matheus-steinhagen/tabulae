@@ -2,7 +2,8 @@
  * src/view/cards.ts
  *
  * O QUE É
- * A geometria dos cartões (a visualização Cards do Bases): quantos cartões
+ * A geometria dos cartões e da lista (as visualizações Cards e List do
+ * Bases): quantos cartões
  * cabem numa fileira, o tamanho de cada um e as faixas da tela (cabeçalhos
  * dos grupos e fileiras de cartões), para desenhar só o que aparece.
  *
@@ -23,6 +24,11 @@
  *   faixas na ordem da tela ({ kind: "group", top, group } ou { kind:
  *   "cards", top, first, count }, first e count em proj.rows), a altura total
  *   e bandOfRow (a faixa de cada item de proj.rows).
+ * - listBands(linhas da projeção, quantos, linhasDe) devolve as faixas da
+ *   lista: um item por faixa, com height (linhasDe(índice) linhas de texto)
+ *   e n (o número do item no grupo, para o marcador numerado),
+ *   e os cabeçalhos dos grupos (D-055). LIST_DEFAULTS: os padrões do Bases
+ *   (marcador, sem indentar, separador ", ").
  * - visibleBands(faixas, início, fim) dá o intervalo [first, last] das faixas
  *   que cruzam a janela, por busca binária.
  *
@@ -34,7 +40,7 @@
  * tests/cards.test.ts
  *
  * REFERÊNCIAS
- * D-054.
+ * D-054, D-055.
  *
  * NOTAS PARA IA
  * As medidas em px (o espaço entre cartões, a margem interna, a altura do
@@ -78,7 +84,39 @@ export function cardMetrics(width: number, options: CardOptions, lines: number):
   return { perRow, cardWidth, cardHeight, coverHeight };
 }
 
-export type Band = { kind: "group"; top: number; group: number } | { kind: "cards"; top: number; first: number; count: number };
+/** Uma faixa da tela: um cabeçalho de grupo, ou uma fileira de itens (na lista, um item, com a altura dele). */
+export type Band = { kind: "group"; top: number; group: number } | { kind: "cards"; top: number; first: number; count: number; height?: number; n?: number };
+
+/** As medidas do CSS da lista (styles.css, .tabulae-list*). */
+export const LIST_CSS = { pad: 12, lineHeight: 26, gap: 2 } as const;
+
+/** Os padrões das opções da lista do Bases: marcadores, propriedades indentadas, separador (D-055). */
+export const LIST_DEFAULTS = { markers: "bullet", indentProperties: false, separator: ", " } as const;
+
+/**
+ * As faixas da lista (a visualização List do Bases, D-055): um item por linha da
+ * projeção, com a altura de linesOf(índice) linhas de texto, e os cabeçalhos.
+ */
+export function listBands(lines: readonly number[] | null, rows: number, linesOf: (index: number) => number): { bands: Band[]; height: number; bandOfRow: number[] } {
+  const bands: Band[] = [];
+  const bandOfRow: number[] = [];
+  let top = LIST_CSS.pad;
+  let n = 0;
+  const items = lines ?? Array.from({ length: rows }, (_, i) => i);
+  for (const item of items) {
+    if (item < 0) {
+      bands.push({ kind: "group", top, group: -item - 1 });
+      top += CARD_CSS.groupHeight;
+      n = 0;
+      continue;
+    }
+    const height = Math.max(1, linesOf(item)) * LIST_CSS.lineHeight;
+    bandOfRow.push(bands.length);
+    bands.push({ kind: "cards", top, first: item, count: 1, height, n: ++n });
+    top += height + LIST_CSS.gap;
+  }
+  return { bands, height: top + LIST_CSS.pad, bandOfRow };
+}
 
 export function cardBands(lines: readonly number[] | null, rows: number, perRow: number, cardHeight: number): { bands: Band[]; height: number; bandOfRow: number[] } {
   const bands: Band[] = [];

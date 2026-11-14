@@ -70,7 +70,8 @@
  *   posição de uma linha de dados vem de lineOfRow. A altura das linhas é a
  *   da visualização (o rowHeight do Bases, D-053).
  *   Com type "cards", a mesma rolagem desenha os cartões (paintCards, D-054):
- *   o clique abre a janela da linha, as setas andam pelos cartões.
+ *   o clique abre a janela da linha, as setas andam pelos cartões. Com type
+ *   "list", os itens da lista (paintList, D-055), pelo mesmo teclado.
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -112,7 +113,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -170,21 +171,21 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askCardOptions, askComparison, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
+import { askCardOptions, askComparison, askListOptions, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
 import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
 import { coverImage, formulaImage, type ImageSource } from "../view/image.js";
-import { cardBands, cardMetrics, visibleBands, CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, type Band, type CardMetrics } from "../view/cards.js";
+import { cardBands, cardMetrics, listBands, visibleBands, CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, LIST_CSS, LIST_DEFAULTS, type Band, type CardMetrics } from "../view/cards.js";
 import { paintCover, renderImage } from "./image.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setFooter, setFormula, setGroupBy, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, setCardOptions, setFilter, setListOptions, setFooter, setFormula, setGroupBy, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Group, type Projection } from "../view/project.js";
@@ -1589,12 +1590,7 @@ export class GridView extends FileView {
     for (let b = range.first; b <= range.last; b++) {
       const band = bands[b]!;
       if (band.kind === "group") {
-        const g = proj.groups![band.group]!;
-        const el = this.spacerEl.createDiv({ cls: "tabulae-card-group", attr: { "data-group": String(band.group), role: "button", "aria-expanded": String(!g.collapsed) } });
-        el.style.top = `${band.top}px`;
-        el.createSpan({ cls: "tabulae-group-chevron", text: g.collapsed ? "▸" : "▾" });
-        el.createSpan({ text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) });
-        el.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
+        this.paintBandGroup(proj, band.group, band.top);
         continue;
       }
       for (let k = 0; k < band.count; k++) {
@@ -1623,6 +1619,95 @@ export class GridView extends FileView {
         }
       }
     }
+  }
+
+  /**
+   * A lista (a visualização List do Bases, D-055): cada linha é um item com o
+   * marcador (o traço, o número no grupo, ou nada) e os valores não vazios: o
+   * nome e as colunas mostradas, na mesma linha com o separador, ou, com
+   * indentProperties, o primeiro valor no item e os outros como subitens.
+   */
+  private paintList(table: Table, proj: Projection, view: ViewConfig): void {
+    const markers = view.markers ?? LIST_DEFAULTS.markers;
+    const indent = view.indentProperties === true;
+    const separator = view.separator ?? LIST_DEFAULTS.separator;
+    const parts = (row: number): { text: string; image: ImageSource | null; column: string }[] => {
+      const out: { text: string; image: ImageSource | null; column: string }[] = [];
+      if (table.named && table.titles[row] !== "") out.push({ text: table.titles[row]!, image: null, column: t("grid.key_named") });
+      for (const column of proj.columns) {
+        const image = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
+        const text = this.shownText(table, row, column);
+        if (image || text !== "") out.push({ text, image, column: column.name });
+      }
+      return out;
+    };
+    const count = (index: number) => (indent ? parts(proj.rows[index]!).length : 1);
+    const { bands, height, bandOfRow } = listBands(proj.lines, proj.rows.length, count);
+    this.cards = { bands, bandOfRow, metrics: { perRow: 1, cardWidth: 0, cardHeight: LIST_CSS.lineHeight, coverHeight: 0 } };
+    this.spacerEl.style.height = `${height}px`;
+    this.spacerEl.style.width = "100%";
+    this.gridEl.setAttr("aria-rowcount", String(proj.rows.length));
+    const top = this.gridEl.scrollTop;
+    const heightOf = (b: Band) => (b.kind === "group" ? CARD_CSS.groupHeight : (b.height ?? LIST_CSS.lineHeight) + LIST_CSS.gap);
+    const range = visibleBands(bands, top - LIST_CSS.lineHeight, top + this.gridEl.clientHeight + LIST_CSS.lineHeight, heightOf);
+    const marker = (el: HTMLElement, n: number) => {
+      if (markers === "bullet") el.createSpan({ cls: "tabulae-list-marker", text: "-" });
+      else if (markers === "number") el.createSpan({ cls: "tabulae-list-marker", text: `${n}.` });
+    };
+    for (let b = range.first; b <= range.last; b++) {
+      const band = bands[b]!;
+      if (band.kind === "group") {
+        this.paintBandGroup(proj, band.group, band.top);
+        continue;
+      }
+      const row = proj.rows[band.first]!;
+      const item = this.spacerEl.createDiv({ cls: "tabulae-list-item", attr: { "data-card": String(band.first), role: "button", "aria-label": table.titles[row]! } });
+      item.style.top = `${band.top}px`;
+      item.style.height = `${band.height}px`;
+      if (band.first === this.active.row) item.addClass("is-active");
+      if (this.changed.has(table.keys[row]!)) item.addClass("is-changed");
+      const values = parts(row);
+      const put = (el: HTMLElement, p: (typeof values)[number]) => {
+        const span = el.createSpan({ cls: "tabulae-list-value", attr: { title: p.column } });
+        if (p.image) renderImage(this.app, span, p.image, "");
+        else span.setText(p.text);
+      };
+      const first = item.createDiv({ cls: "tabulae-list-line" });
+      marker(first, band.n ?? 1);
+      if (indent) {
+        if (values[0]) put(first, values[0]);
+        for (const p of values.slice(1)) {
+          const sub = item.createDiv({ cls: "tabulae-list-line tabulae-list-sub" });
+          sub.createSpan({ cls: "tabulae-list-marker", text: "-" });
+          put(sub, p);
+        }
+      } else {
+        values.forEach((p, i) => {
+          if (i > 0) first.createSpan({ cls: "tabulae-list-separator", text: separator });
+          put(first, p);
+        });
+      }
+    }
+  }
+
+  /** O cabeçalho de um grupo nos cartões e na lista (o clique recolhe ou abre). */
+  private paintBandGroup(proj: Projection, group: number, top: number): void {
+    const g = proj.groups![group]!;
+    const el = this.spacerEl.createDiv({ cls: "tabulae-card-group", attr: { "data-group": String(group), role: "button", "aria-expanded": String(!g.collapsed) } });
+    el.style.top = `${top}px`;
+    el.createSpan({ cls: "tabulae-group-chevron", text: g.collapsed ? "▸" : "▾" });
+    el.createSpan({ text: g.key === "" ? t("group.empty") : this.groupLabel(g.key) });
+    el.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
+  }
+
+  /** As opções da lista, aplicadas ao mudar, como no Bases (D-055). */
+  async listOptions(): Promise<void> {
+    const view = this.readView();
+    await askListOptions(this.app, {
+      markers: view.markers ?? LIST_DEFAULTS.markers,
+      indentProperties: view.indentProperties === true,
+      separator: view.separator ?? LIST_DEFAULTS.separator,
+    }, (options) => this.editView((v) => setListOptions(v, options)));
   }
 
   /** Uma coluna que a visualização esconde, para a capa (a capa pode vir de uma coluna escondida, como no Bases). */
@@ -1689,7 +1774,7 @@ export class GridView extends FileView {
       ],
       [
         ["command.view_type", "layout-grid", () => this.chooseViewType()],
-        ["command.card_options", "settings-2", () => this.cardOptions()],
+        ...((this.readView().type === "list" ? [["command.list_options", "settings-2", () => this.listOptions()]] : [["command.card_options", "settings-2", () => this.cardOptions()]]) as [string, string, () => unknown][]),
         ["command.group_by_pick", "group", () => this.groupByPick()],
         ["command.clear_group", "ungroup", () => this.clearGroup()],
         ["command.set_limit", "list-end", () => this.setLimit()],
@@ -1704,7 +1789,7 @@ export class GridView extends FileView {
 
   /** Escolhe o tipo da visualização: tabela, cartões, lista, kanban (o type do Bases, D-054). */
   async chooseViewType(): Promise<void> {
-    const types = VIEW_TYPES.filter((type) => type === "table" || type === "cards");
+    const types = VIEW_TYPES.filter((type) => type !== "kanban");
     const picked = await pick(this.app, t("view_type.placeholder"), types, (type) => t(`view_type.${type}`));
     if (!picked) return;
     this.editView((v) => setViewType(v, picked));
@@ -1917,9 +2002,10 @@ export class GridView extends FileView {
     const cols = proj.columns.length;
     const width = proj.prefix[cols]!;
     const view = this.readView();
-    this.gridEl.toggleClass("is-cards", view.type === "cards");
-    if (view.type === "cards") {
-      this.paintCards(table, proj, view);
+    this.gridEl.toggleClass("is-cards", view.type === "cards" || view.type === "list");
+    if (view.type === "cards" || view.type === "list") {
+      if (view.type === "cards") this.paintCards(table, proj, view);
+      else this.paintList(table, proj, view);
       this.flushPaint();
       return;
     }
@@ -2068,7 +2154,7 @@ export class GridView extends FileView {
       const band = this.cards.bands[this.cards.bandOfRow[cell.row] ?? -1];
       if (band) {
         const top = band.top - CARD_CSS.gap;
-        const bottom = band.top + this.cards.metrics.cardHeight + CARD_CSS.gap;
+        const bottom = band.top + (band.kind === "cards" && band.height !== undefined ? band.height : this.cards.metrics.cardHeight) + CARD_CSS.gap;
         if (top < this.gridEl.scrollTop) this.gridEl.scrollTop = top;
         else if (bottom > this.gridEl.scrollTop + this.gridEl.clientHeight) this.gridEl.scrollTop = bottom - this.gridEl.clientHeight;
       }

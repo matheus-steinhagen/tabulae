@@ -241,6 +241,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 11 | **Agrupar, filtrar pelo texto e o limite** (o Group, o Search e o Results do Bases): "Agrupar por esta coluna" (de novo, inverte a ordem dos grupos), "Desagrupar", "Limite de linhas…"; a busca na barra filtra as linhas; o cabeçalho do grupo recolhe e abre; a barra mostra "Mostrando N de M" | DEC-52, DEC-55; D-052 |
 | 12 | **A altura das linhas** ("Altura das linhas…"): baixa, média (2×), alta (4×) ou extra alta (8×), na visualização, como o `rowHeight` do Bases; na mais alta, o texto quebra | DEC-52; D-053 |
 | 13 | **Os cartões** ("Tipo da visualização…", "Opções dos cartões…"): tamanho, imagem, preencher ou caber, proporção, como o Bases; o clique abre a janela da linha | DEC-52, DEC-53, DEC-54; D-054 |
+| 14 | **A lista** ("Tipo da visualização…", "Opções da lista…"): marcadores (traço, número, nenhum), indentar as propriedades, separador, como o Bases; só os valores preenchidos | DEC-52; D-055 |
 
 ### 4.3 O que não entra
 

@@ -44,6 +44,9 @@
  *   do Bases); os cartões: cardSize (50 a 800), image (a coluna da capa),
  *   imageFit ("contain"; sem a chave, cortar), imageAspectRatio (0,25 a 2,5)
  *   (D-054); setViewType e setCardOptions (o padrão do Bases tira a chave).
+ *   A lista: markers ("number" ou "none"; sem a chave, o marcador),
+ *   indentProperties (true), separator (texto; sem a chave, ", ") (D-055);
+ *   setListOptions.
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
@@ -64,7 +67,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054.
+ * D-030, D-040, D-052, D-053, D-054, D-055.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -120,6 +123,10 @@ export interface ViewConfig {
   image?: string;
   imageFit?: "contain";
   imageAspectRatio?: number;
+  /** A lista (D-055): os marcadores, as propriedades indentadas, o separador. */
+  markers?: "number" | "none";
+  indentProperties?: true;
+  separator?: string;
 }
 
 export const VIEW_TYPES: readonly ("table" | "cards" | "list" | "kanban")[] = ["table", "cards", "list", "kanban"];
@@ -147,6 +154,16 @@ export function setCardOptions(view: ViewConfig, options: { cardSize: number; im
   else delete view.imageFit;
   if (options.imageAspectRatio === 1) delete view.imageAspectRatio;
   else view.imageAspectRatio = options.imageAspectRatio;
+}
+
+/** As opções da lista; o padrão do Bases (marcador, sem indentar, ", ") tira a chave (D-055). */
+export function setListOptions(view: ViewConfig, options: { markers: "bullet" | "number" | "none"; indentProperties: boolean; separator: string }): void {
+  if (options.markers === "bullet") delete view.markers;
+  else view.markers = options.markers;
+  if (options.indentProperties) view.indentProperties = true;
+  else delete view.indentProperties;
+  if (options.separator === ", ") delete view.separator;
+  else view.separator = options.separator;
 }
 
 export function setRowHeight(view: ViewConfig, height: (typeof ROW_HEIGHTS)[number]): void {
@@ -221,6 +238,9 @@ function parseView(raw: unknown): ViewConfig | null {
   if (!inRange(raw.cardSize, 50, 800) || !inRange(raw.imageAspectRatio, 0.25, 2.5)) return null;
   if (raw.image !== undefined && (typeof raw.image !== "string" || raw.image === "")) return null;
   if (raw.imageFit !== undefined && raw.imageFit !== "contain") return null;
+  if (raw.markers !== undefined && raw.markers !== "number" && raw.markers !== "none") return null;
+  if (raw.indentProperties !== undefined && raw.indentProperties !== true) return null;
+  if (raw.separator !== undefined && typeof raw.separator !== "string") return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -238,6 +258,9 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(raw.image !== undefined ? { image: raw.image as string } : {}),
     ...(raw.imageFit !== undefined ? { imageFit: "contain" as const } : {}),
     ...(raw.imageAspectRatio !== undefined ? { imageAspectRatio: raw.imageAspectRatio as number } : {}),
+    ...(raw.markers !== undefined ? { markers: raw.markers as "number" | "none" } : {}),
+    ...(raw.indentProperties === true ? { indentProperties: true as const } : {}),
+    ...(raw.separator !== undefined ? { separator: raw.separator as string } : {}),
   };
 }
 

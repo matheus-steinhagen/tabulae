@@ -43,6 +43,8 @@
  * - askCardOptions(app, valores, colunas, limites, mudou) mostra as opções
  *   dos cartões (tamanho, capa, cortar ou caber, proporção) e chama mudou a
  *   cada mudança (D-054).
+ * - askListOptions(app, valores, mudou): as opções da lista (marcadores,
+ *   indentar, separador, escondido quando indenta), como o Bases (D-055).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -54,7 +56,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -137,6 +139,39 @@ export function askCardOptions(app: App, initial: CardOptionValues, columns: str
     new Setting(m.contentEl).setName(t("cards.ratio")).addSlider((s) =>
       s.setLimits(limits.imageAspectRatio.min, limits.imageAspectRatio.max, limits.imageAspectRatio.step).setValue(v.imageAspectRatio).setDynamicTooltip().onChange((x) => ((v.imageAspectRatio = Math.round(x * 100) / 100), apply())),
     );
+    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
+    m.open();
+  });
+}
+
+export interface ListOptionValues {
+  markers: "bullet" | "number" | "none";
+  indentProperties: boolean;
+  separator: string;
+}
+
+/** As opções da lista (as do Bases): cada mudança é aplicada na hora (D-055). */
+export function askListOptions(app: App, initial: ListOptionValues, change: (v: ListOptionValues) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("list.title"));
+    const v = { ...initial };
+    let separatorSetting: Setting | null = null;
+    const apply = () => {
+      separatorSetting?.settingEl.toggle(!v.indentProperties);
+      change({ ...v });
+    };
+    new Setting(m.contentEl).setName(t("list.markers")).addDropdown((d) =>
+      d
+        .addOption("bullet", t("list.markers_bullet"))
+        .addOption("number", t("list.markers_number"))
+        .addOption("none", t("list.markers_none"))
+        .setValue(v.markers)
+        .onChange((x) => ((v.markers = x as ListOptionValues["markers"]), apply())),
+    );
+    new Setting(m.contentEl).setName(t("list.indent")).addToggle((g) => g.setValue(v.indentProperties).onChange((x) => ((v.indentProperties = x), apply())));
+    separatorSetting = new Setting(m.contentEl).setName(t("list.separator")).addText((x) => x.setValue(v.separator).onChange((value) => ((v.separator = value), apply())));
+    separatorSetting.settingEl.toggle(!v.indentProperties);
     new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
     m.open();
   });
