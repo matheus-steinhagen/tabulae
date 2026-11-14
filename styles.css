@@ -83,3 +83,11 @@
 .tabulae-row-modal textarea[readonly] {
   color: var(--text-faint);
 }
+
+/* A imagem da coluna IMAGEM(…) (D-051): cabe na altura da linha, sem distorcer. */
+.tabulae-cell .tabulae-image {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  vertical-align: middle;
+}

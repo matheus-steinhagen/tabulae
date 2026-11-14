@@ -14,7 +14,9 @@
  * - SUPPORTED: os nomes canônicos aceitos; cada um tem caso na bateria
  *   (tests/formulaOracle.test.ts confere).
  * - unsupported(fórmula canônica) lista, sem repetir, os nomes usados que
- *   estão fora.
+ *   estão fora. IMAGE só vale como a fórmula inteira, IMAGE(…) (D-051); não
+ *   entra em SUPPORTED nem na bateria: o resultado é uma imagem na tela, não
+ *   um valor que o LibreOffice possa conferir.
  *
  * DEPENDÊNCIAS
  * Pode importar: formula/syntax
@@ -24,7 +26,7 @@
  * tests/formulaEngine.test.ts, tests/formulaOracle.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6.3. D-029.
+ * Especificação, seção 6.3. D-029, D-051.
  *
  * NOTAS PARA IA
  * Uma função entra aqui só com caso na bateria que passa contra o
@@ -34,7 +36,7 @@
  * Nenhuma decisão local.
  */
 
-import { functionNames } from "./syntax.js";
+import { functionNames, imageInner } from "./syntax.js";
 
 export const SUPPORTED: ReadonlySet<string> = new Set([
   "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD",
@@ -43,6 +45,8 @@ export const SUPPORTED: ReadonlySet<string> = new Set([
   "EDATE", "EOMONTH", "MEDIAN", "ISBLANK", "SUBTOTAL",
 ]);
 
+/** IMAGE vale só por fora, a fórmula inteira (o image() do Bases, D-051); por dentro de outra conta, é desconhecida. */
 export function unsupported(formula: string): string[] {
-  return [...new Set(functionNames(formula).filter((n) => !SUPPORTED.has(n)))];
+  const inner = imageInner(formula) ?? formula;
+  return [...new Set(functionNames(inner).filter((n) => !SUPPORTED.has(n)))];
 }

@@ -1,7 +1,7 @@
 // A tradução das fórmulas (especificação 6; FOR-03, FOR-05; D-028).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columnLetters, functionNames, ODF, references, renameReference, toA1, toCanonical, toLocalized } from "../src/formula/syntax.js";
+import { columnLetters, functionNames, imageInner, ODF, references, renameReference, toA1, toCanonical, toLocalized } from "../src/formula/syntax.js";
 
 const local = new Map([["SOMA", "SUM"], ["SE", "IF"], ["CONT.SE", "COUNTIF"]]);
 const canon = new Map([...local].map(([a, b]) => [b, a]));
@@ -36,3 +36,11 @@ test("trocar a coluna de uma referência, na mesma forma; o texto entre aspas e 
   assert.equal(renameReference("[@a]+[a]", "a", "nome @ estranho"), "[@[nome @ estranho]]+[[nome @ estranho]]");
 });
 
+
+test("imageInner: só a fórmula inteira IMAGE(…) (D-051)", () => {
+  assert.equal(imageInner("IMAGE([@capa])"), "[@capa]");
+  assert.equal(imageInner(' image ( "a)" & [@b] ) '), '"a)" & [@b]');
+  assert.equal(imageInner("IMAGE([@a])&\"x\""), null);
+  assert.equal(imageInner("IF(1;IMAGE([@a]);0)"), null);
+  assert.equal(imageInner("IMAGE([@a)b])"), "[@a)b]");
+});

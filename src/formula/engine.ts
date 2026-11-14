@@ -30,6 +30,9 @@
  *   LibreOffice com as linhas escondidas pelo filtro (R-05, D-045), com as
  *   colunas do arquivo e as de fórmula (pelo valorExtra); [@x] no rodapé
  *   é #REF!.
+ * - A coluna cuja fórmula é inteira IMAGE(x) (o image() do Bases) calcula x
+ *   e dá { kind: "image", source: texto de x }; a tela desenha a imagem
+ *   (D-051). No rodapé, IMAGE é #NAME?.
  * - display(valor, textos) é o texto mostrado: número com até 15 algarismos
  *   significativos e ponto decimal; data como AAAA-MM-DD; verdadeiro e falso
  *   do locale; o erro como o LibreOffice o escreve (Err:522 no ciclo).
@@ -47,7 +50,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029, D-043, D-045.
+ * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -78,7 +81,7 @@
  */
 
 import { DetailedCellError, HyperFormula } from "hyperformula";
-import { functionNames, references, renameInside, scan, toA1, toColumnA1 } from "./syntax.js";
+import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1 } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellSource, rowCount, type Table } from "../grid/table.js";
 
@@ -92,6 +95,7 @@ export type FormulaValue =
   | { kind: "text"; value: string }
   | { kind: "bool"; value: boolean }
   | { kind: "error"; code: string }
+  | { kind: "image"; source: string }
   | { kind: "empty" };
 
 const CONFIG = {
@@ -140,11 +144,19 @@ export class FormulaSheet {
     private readonly hf: HyperFormula | null,
     private readonly firstFormula: number,
     private readonly broken: (string | null)[],
+    private readonly image: boolean[],
   ) {}
 
   static build(table: Table, formulas: readonly FormulaDef[]): FormulaSheet {
     const rows = rowCount(table);
-    if (formulas.length === 0 || rows === 0) return new FormulaSheet(null, 0, formulas.map(() => null));
+    const image = formulas.map((f) => imageInner(f.formula) !== null);
+    // A fórmula inteira IMAGE(x) calcula ""&(x): o texto de x, e a célula vazia fica
+    // vazia (a referência pura daria 0); o valor vira a imagem na leitura (D-051).
+    formulas = formulas.map((f) => {
+      const inner = imageInner(f.formula);
+      return inner === null ? f : { ...f, formula: `""&(${inner})` };
+    });
+    if (formulas.length === 0 || rows === 0) return new FormulaSheet(null, 0, formulas.map(() => null), image);
     const used = usedColumns(table, formulas.map((f) => f.formula));
     const names = [...used.map((c) => table.columns[c]!), ...formulas.map((f) => f.name)];
     const column = (name: string) => names.indexOf(name);
@@ -160,14 +172,17 @@ export class FormulaSheet {
       });
       data.push(line);
     }
-    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length, broken);
+    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length, broken, image);
   }
 
   value(row: number, index: number): FormulaValue {
     const broken = this.broken[index];
     if (broken) return { kind: "error", code: broken };
     if (!this.hf) return { kind: "empty" };
-    return read(this.hf, this.firstFormula + index, row);
+    const v = read(this.hf, this.firstFormula + index, row);
+    if (!this.image[index] || v.kind === "error" || v.kind === "empty") return v;
+    const source = display(v, { yes: "TRUE", no: "FALSE" });
+    return source === "" ? { kind: "empty" } : { kind: "image", source };
   }
 
   destroy(): void {
@@ -221,7 +236,7 @@ const VISIBLE = "\u0001";
  * linhas escondidas pelo filtro (S-13).
  */
 export function footerValue(table: Table, visible: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string): FormulaValue {
-  if (unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
+  if (imageInner(formula) !== null || unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
   const marked = renameInside(formula, "SUBTOTAL", (c) => c + VISIBLE);
   const cited = new Set(references(marked).map((r) => r.column));
   const all = [...table.columns, ...extraColumns.filter((n) => !table.columns.includes(n))];
@@ -267,6 +282,7 @@ export function display(v: FormulaValue, texts: { yes: string; no: string }): st
     case "text": return v.value;
     case "bool": return v.value ? texts.yes : texts.no;
     case "error": return v.code;
+    case "image": return v.source;
     default: return "";
   }
 }

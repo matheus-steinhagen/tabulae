@@ -332,6 +332,7 @@ Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com
 | 4 | **Só referências estruturadas:** `[@coluna]` (a célula da mesma linha), `[coluna]` (a coluna inteira), `[@[nome com espaço]]`. A que não existe mostra `#REF!`; o ciclo, `Err:522`; uma função fora do subconjunto é recusada na hora, com o nome dela | FOR-01, FOR-05, DEC-26; D-028 |
 | 5 | **O motor**, HyperFormula 3.5.0, num módulo só, e **a bateria contra o LibreOffice** (seção 6.4) | ARQ-09, GRA-09, VAL-06; D-029 |
 | 6 | **O valor completo** de uma célula de fórmula ("Valor completo da fórmula", comando e menu): o número sem o arredondamento da tela | VAL-06; D-043 |
+| 7 | **A imagem na tabela:** a coluna de fórmula `=IMAGEM([@capa])` desenha a imagem que o texto aponta (um caminho da vault, um link `[[…]]` ou uma URL), com as regras do `image()` do Bases; `IMAGEM` vale só como a fórmula inteira e fica fora da bateria | DEC-52, DEC-54; D-051 |
 
 ### 6.3 O subconjunto de funções
 

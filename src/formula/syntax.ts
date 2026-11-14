@@ -14,6 +14,8 @@
  * motor (ARQ-09, rodada 7).
  *
  * CONTRATO
+ * - imageInner(fórmula) dá o argumento de uma fórmula que é inteira
+ *   IMAGE(…), ou null (D-051).
  * - scan(fórmula, visitante) percorre o texto e chama o visitante para cada
  *   nome de função (seguido de "("), número e referência estruturada; o
  *   texto entre aspas nunca é tocado.
@@ -44,7 +46,7 @@
  * tests/formulaSyntax.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-040, D-045.
+ * Especificação, seção 6. D-028, D-040, D-045, D-051.
  *
  * NOTAS PARA IA
  * O separador de argumentos é ";" nas duas formas (ODF e pt-BR); um locale
@@ -160,6 +162,29 @@ export function functionNames(formula: string): string[] {
   const found: string[] = [];
   scan(formula, { fn: (n) => (found.push(n.toUpperCase()), n) });
   return found;
+}
+
+/**
+ * O argumento de uma fórmula que é inteira IMAGE(…) (o image() do Bases, D-051),
+ * ou null: a fórmula com IMAGE dentro de outra conta não é de imagem.
+ */
+export function imageInner(formula: string): string | null {
+  const text = formula.trim();
+  const head = /^IMAGE\s*\(/i.exec(text);
+  if (!head) return null;
+  let depth = 1;
+  for (let i = head[0].length; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '"') {
+      i++;
+      while (i < text.length && !(text[i] === '"' && text[i + 1] !== '"')) i += text[i] === '"' ? 2 : 1;
+    } else if (c === "[") {
+      let open = 1;
+      while (open > 0 && ++i < text.length) open += text[i] === "[" ? 1 : text[i] === "]" ? -1 : 0;
+    } else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i === text.length - 1 ? text.slice(head[0].length, i).trim() : null;
+  }
+  return null;
 }
 
 export function columnLetters(col: number): string {

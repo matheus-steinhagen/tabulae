@@ -58,3 +58,22 @@ test("o valor completo, sem o arredondamento da tela (D-043)", () => {
   assert.equal(fullText({ kind: "text", value: "a" }), null);
 });
 
+
+test("IMAGE(…) inteira dá a imagem; por dentro de outra conta e no rodapé, #NAME? (D-051)", () => {
+  const t = buildTable("/v/D.csv", ["capa", "n"], [
+    { ref: "/v/D.csv:2", hash: "a", fields: { capa: "capas/a.jpg", n: "1" } },
+    { ref: "/v/D.csv:3", hash: "b", fields: { capa: "", n: "2" } },
+  ]);
+  const s = sheetFor(t, [
+    { name: "img", formula: "IMAGE([@capa])" },
+    { name: "url", formula: 'IMAGE("https://x.org/" & [@n] & ".png")' },
+    { name: "mix", formula: "IF([@n]>1;IMAGE([@capa]);0)" },
+  ]);
+  assert.deepEqual(s.value(0, 0), { kind: "image", source: "capas/a.jpg" });
+  assert.deepEqual(s.value(1, 0), { kind: "empty" });
+  assert.deepEqual(s.value(1, 1), { kind: "image", source: "https://x.org/2.png" });
+  assert.deepEqual(s.value(0, 2), { kind: "error", code: "#NAME?" });
+  assert.deepEqual(unsupported("IMAGE([@capa])"), []);
+  assert.deepEqual(unsupported("SUM(IMAGE([@capa]))"), ["IMAGE"]);
+  assert.deepEqual(footerValue(t, [0, 1], "IMAGE([capa])", [], () => ""), { kind: "error", code: "#NAME?" });
+});

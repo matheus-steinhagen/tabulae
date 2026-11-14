@@ -12,7 +12,10 @@
  * CONTRATO
  * - node .build/bench/make-vault.js → monta uma vault nova e imprime o
  *   caminho; node .build/bench/make-vault.js <vault> só recopia os plugins
- *   de dist/ para uma vault de teste já montada (depois de um build novo).
+ *   de dist/ para uma vault de teste já montada (depois de um build novo),
+ *   e acrescenta o Discos.csv com as capas em capas/ quando ele falta.
+ * - A vault nova tem os gastos, os livros, o CSV largo e os discos (com as
+ *   capas inventadas, para a imagem e as visualizações, P-27).
  * - Os plugins entram como cópias de dist/ (rodar npm run build antes).
  * - Escreve o marcador .tabulae-vault-de-teste: com ele, o plugin guarda
  *   o estado do incisa em <vault>/.incisa-state, nunca no estado real.
@@ -43,7 +46,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { booksCsv, expensesCsv, wideCsv } from "./data.js";
+import { booksCsv, DISCS, discsCsv, expensesCsv, png, wideCsv } from "./data.js";
 
 const dist = resolve("dist");
 for (const id of ["tabulae", "tabulae-sondagem"]) {
@@ -61,11 +64,21 @@ function copyPlugins(vault: string): void {
   }
 }
 
+/** Os discos com as capas inventadas (as visualizações do Bases, P-27; a imagem, D-051). */
+function writeDiscs(vault: string): void {
+  mkdirSync(join(vault, "capas"), { recursive: true });
+  DISCS.forEach((d, i) => {
+    if (i !== 5) writeFileSync(join(vault, "capas", `${d.name.toLowerCase().replace(/ /g, "-")}.png`), png(i % 2 ? 240 : 320, i % 2 ? 320 : 240, d.color));
+  });
+  writeFileSync(join(vault, "Discos.csv"), discsCsv());
+}
+
 const existing = process.argv[2];
 if (existing) {
   if (!existsSync(join(existing, "Leia-me.md")) || !existsSync(join(existing, ".obsidian", "plugins", "tabulae"))) {
     throw new Error(`${existing} não parece uma vault de teste montada por este script`);
   }
+  if (!existsSync(join(existing, "Discos.csv"))) writeDiscs(existing);
   copyPlugins(existing);
   console.log(existing);
 } else {
@@ -73,6 +86,7 @@ if (existing) {
   for (const size of [50, 1000, 5000, 30000]) writeFileSync(join(vault, `Gastos-${size}.csv`), expensesCsv(size));
   writeFileSync(join(vault, "Livros.csv"), booksCsv());
   writeFileSync(join(vault, "Largo.csv"), wideCsv(100, 200));
+  writeDiscs(vault);
   writeFileSync(
     join(vault, "Leia-me.md"),
     [

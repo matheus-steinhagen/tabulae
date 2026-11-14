@@ -64,6 +64,7 @@
  * - paste() (Ctrl+V) cola o texto com tabulações a partir da célula ativa,
  *   e fillSeries() preenche uma série até uma linha; os dois mostram a
  *   prévia de antes e depois e gravam um lote só, com um desfazer (D-044).
+ *   A coluna de fórmula =IMAGEM(x) desenha a imagem na célula (D-051).
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -93,7 +94,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, view/config, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, view/config, view/image, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -105,7 +106,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050.
+ * D-045, D-047, D-049, D-050, D-051.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -169,6 +170,8 @@ import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
 import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
+import { formulaImage, type ImageSource } from "../view/image.js";
+import { renderImage } from "./image.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
@@ -1006,6 +1009,13 @@ export class GridView extends FileView {
     return this.sheet && engine ? engine.display(this.sheet.value(row, index), { yes: t("formula.true"), no: t("formula.false") }) : "";
   }
 
+  /** A imagem da coluna IMAGEM(…) nesta linha (D-051), ou null. */
+  private formulaImage(row: number, index: number): ImageSource | null {
+    if (!this.sheet || !loadedEngine()) return null;
+    const v = this.sheet.value(row, index);
+    return v.kind === "image" ? formulaImage(v.source) : null;
+  }
+
   private computeFooters(table: Table | null, view: ViewConfig, formulas: FormulaColumn[]): Map<string, string> {
     const out = new Map<string, string>();
     const engine = loadedEngine();
@@ -1654,7 +1664,9 @@ export class GridView extends FileView {
         cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
         cell.style.width = `${column.width}px`;
         if (column.formula >= 0) {
-          cell.setText(draft ? "" : this.formulaText(row, column.formula));
+          const image = draft ? null : this.formulaImage(row, column.formula);
+          if (image) renderImage(this.app, cell, image, "");
+          else cell.setText(draft ? "" : this.formulaText(row, column.formula));
           cell.addClass("is-formula");
         } else {
           cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));

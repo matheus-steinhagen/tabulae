@@ -202,6 +202,7 @@
   "command.find_previous": "Buscar a anterior",
   "function.sum": "SOMA",
   "function.subtotal": "SUBTOTAL",
+  "function.image": "IMAGEM",
   "function.average": "MÉDIA",
   "function.min": "MÍNIMO",
   "function.max": "MÁXIMO",
