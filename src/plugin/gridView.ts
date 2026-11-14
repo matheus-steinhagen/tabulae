@@ -76,6 +76,9 @@
  *   coluna…") grava o valor do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
+ * - Os grupos recolhidos ficam no armazenamento local do Obsidian, por CSV e
+ *   por visualização, como no Bases; "Recolher ou abrir o grupo" e "Recolher
+ *   ou abrir grupos…" fazem pelo teclado o que o clique faz (view/folds, D-060).
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -105,7 +108,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -117,7 +120,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -188,6 +191,7 @@ import {
 } from "../view/cards.js";
 import { paintCover, renderImage } from "./image.js";
 import { renderList } from "./value.js";
+import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
@@ -254,7 +258,8 @@ export class GridView extends FileView {
   session: CsvSession | null = null;
   changed = new Set<string>();
   /** Os grupos recolhidos e a busca da barra: valem só nesta tela, como no Bases (D-052). */
-  private collapsed = new Set<string>();
+  /** Os grupos recolhidos deste CSV, por visualização, guardados como no Bases (D-060). */
+  private foldStore: { path: string; byView: Record<string, Set<string>> } | null = null;
   private rowSearch = "";
   /** A altura das linhas da visualização aberta (o rowHeight do Bases, D-053). */
   private rowH = ROW_H;
@@ -508,7 +513,7 @@ export class GridView extends FileView {
     this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
     const view = this.readView();
     this.proj = table
-      ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.collapsed })
+      ? project(table, view, this.intents(), formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.folds() })
       : null;
     this.footerTexts = this.computeFooters(table, view, formulas);
     this.groupFooterCache.clear();
@@ -2113,8 +2118,8 @@ export class GridView extends FileView {
     };
     await askGroups(this.app, columns, state, (change) => {
       if (change.kind === "property") {
+        this.clearFolds();
         this.editView((v) => setGroupBy(v, change.property === null ? null : { property: change.property, direction: v.groupBy?.direction ?? "ASC" }));
-        this.collapsed.clear();
       } else if (change.kind === "mode") {
         this.editView((v) => {
           if (!v.groupBy) return;
@@ -2139,8 +2144,8 @@ export class GridView extends FileView {
     const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
     const picked = await pick(this.app, t("group.pick"), columns, (c) => c);
     if (!picked) return;
+    this.clearFolds();
     this.editView((v) => setGroupBy(v, { property: picked, direction: "ASC" }));
-    this.collapsed.clear();
   }
 
   /** O cabeçalho de um grupo (o groupBy do Bases): o valor e quantas linhas; o clique recolhe ou abre (D-052). */
@@ -2197,16 +2202,16 @@ export class GridView extends FileView {
   groupByColumn(): void {
     const column = this.activeColumn();
     if (!column) return;
+    if (this.readView().groupBy?.property !== column.name) this.clearFolds();
     this.editView((view) => {
       const same = view.groupBy?.property === column.name;
       setGroupBy(view, { property: column.name, direction: same && view.groupBy?.direction === "ASC" ? "DESC" : "ASC" });
     });
-    this.collapsed.clear();
   }
 
   clearGroup(): void {
+    this.clearFolds();
     this.editView((view) => setGroupBy(view, null));
-    this.collapsed.clear();
   }
 
   /** Escolhe a altura das linhas (o rowHeight do Bases: baixa, média, alta, extra; D-053). */
@@ -2229,8 +2234,85 @@ export class GridView extends FileView {
   toggleGroup(index: number): void {
     const key = this.proj?.groups?.[index]?.key;
     if (key === undefined) return;
-    if (this.collapsed.has(key)) this.collapsed.delete(key);
-    else this.collapsed.add(key);
+    const folds = this.folds();
+    if (folds.has(key)) folds.delete(key);
+    else folds.add(key);
+    this.saveFolds();
+    this.refresh();
+  }
+
+  /** Os grupos recolhidos da visualização aberta, lidos do armazenamento local na primeira vez (D-060). */
+  private folds(): Set<string> {
+    const path = this.file?.path ?? "";
+    if (this.foldStore?.path !== path) {
+      const names = this.file ? ["", ...viewNames(this.csv())] : [];
+      const stored = readFolds(this.app.loadLocalStorage(FOLDS_PREFIX + path), names);
+      this.foldStore = { path, byView: Object.fromEntries(Object.entries(stored).map(([n, keys]) => [n, new Set(keys)])) };
+    }
+    return (this.foldStore.byView[this.viewName] ??= new Set());
+  }
+
+  private saveFolds(): void {
+    if (!this.file || !this.foldStore) return;
+    this.app.saveLocalStorage(FOLDS_PREFIX + this.file.path, writeFolds(this.foldStore.byView));
+  }
+
+  /** Trocar a coluna do agrupamento abre todos os grupos. */
+  private clearFolds(): void {
+    this.folds().clear();
+    this.saveFolds();
+  }
+
+  /**
+   * Recolhe ou abre o grupo da linha ativa, pelo teclado (P-31, D-060). Ao
+   * recolher, a linha ativa passa à primeira linha mostrada depois do grupo
+   * (ou à última antes dele).
+   */
+  toggleActiveGroup(): void {
+    const proj = this.proj;
+    if (!proj?.lines || !proj.lineOf || this.readView().type === "kanban") return;
+    const line = proj.lineOf[this.active.row];
+    if (line === undefined) return;
+    let g = -1;
+    for (let l = line; l >= 0; l--) if (proj.lines[l]! < 0) { g = -proj.lines[l]! - 1; break; }
+    if (g < 0) return;
+    this.toggleGroup(g);
+    this.activateNearGroup(g);
+  }
+
+  /** Depois de recolher ou abrir o grupo g: a primeira linha dele, ou a mais perto. */
+  private activateNearGroup(g: number): void {
+    const lines = this.proj?.lines;
+    if (!lines) return;
+    const head = lines.indexOf(-(g + 1));
+    if (head < 0) return;
+    let row = lines.slice(head + 1).find((x) => x >= 0);
+    if (row === undefined) row = [...lines.slice(0, head)].reverse().find((x) => x >= 0);
+    if (row !== undefined) this.setActive({ row, col: this.active.col });
+  }
+
+  /** "Recolher ou abrir grupos…": a lista dos grupos, com recolher e abrir todos (P-31, D-060). */
+  async foldGroups(): Promise<void> {
+    const proj = this.proj;
+    if (!proj?.groups || this.readView().type === "kanban") return;
+    type Item = { kind: "all"; collapse: boolean } | { kind: "group"; index: number };
+    const items: Item[] = [{ kind: "all", collapse: true }, { kind: "all", collapse: false }, ...proj.groups.map((_, index) => ({ kind: "group" as const, index }))];
+    const text = (item: Item) => {
+      if (item.kind === "all") return t(item.collapse ? "group.collapse_all" : "group.expand_all");
+      const g = proj.groups![item.index]!;
+      return `${g.collapsed ? "▸" : "▾"} ${g.key === "" ? t("group.empty") : this.groupLabel(g.key)} (${g.size})`;
+    };
+    const picked = await pick(this.app, t("group.fold_pick"), items, text);
+    if (!picked) return;
+    if (picked.kind === "group") {
+      this.toggleGroup(picked.index);
+      this.activateNearGroup(picked.index);
+      return;
+    }
+    const folds = this.folds();
+    folds.clear();
+    if (picked.collapse) for (const g of proj.groups) folds.add(g.key);
+    this.saveFolds();
     this.refresh();
   }
 

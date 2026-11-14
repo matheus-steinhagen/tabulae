@@ -263,6 +263,8 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["list-options", (v) => v.listOptions()],
       ["view-options", (v) => v.viewOptions()],
       ["groups", (v) => v.groupsDialog()],
+      ["toggle-group", async (v) => v.toggleActiveGroup()],
+      ["fold-groups", (v) => v.foldGroups()],
       ["kanban-options", (v) => v.kanbanOptions()],
       ["move-to-column", (v) => v.moveToColumn()],
       ["group-by-pick", (v) => v.groupByPick()],
