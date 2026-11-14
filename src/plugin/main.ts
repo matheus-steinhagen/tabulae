@@ -257,6 +257,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["group-by", async (v) => v.groupByColumn()],
       ["clear-group", async (v) => v.clearGroup()],
       ["set-limit", (v) => v.setLimit()],
+      ["row-height", (v) => v.chooseRowHeight()],
       ["row-search", async (v) => v.focusRowSearch()],
       ["move-column-left", async (v) => v.moveColumnBy(-1)],
       ["move-column-right", async (v) => v.moveColumnBy(1)],

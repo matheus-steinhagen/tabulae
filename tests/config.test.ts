@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setRowHeight, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -114,3 +114,14 @@ test("o agrupamento e o limite com os nomes do Bases; o renomear acompanha (D-05
   assert.equal(bad.problems.length, 1);
 });
 
+
+test("a altura das linhas do Bases: baixa sem a chave, 2×, 4×, 8× (D-053)", () => {
+  const view = emptyView();
+  assert.equal(rowHeightFactor(view.rowHeight), 1);
+  setRowHeight(view, "tall");
+  assert.deepEqual([view.rowHeight, rowHeightFactor(view.rowHeight)], ["tall", 4]);
+  setRowHeight(view, "short");
+  assert.equal("rowHeight" in view, false);
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, rowHeight: "huge" } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+});

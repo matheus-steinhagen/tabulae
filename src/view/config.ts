@@ -37,7 +37,9 @@
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
  * - view.groupBy: { property, direction: "ASC" | "DESC" } e view.limit
  *   (inteiro > 0), com os nomes do Bases (DEC-55, D-052); setGroupBy e
- *   setLimit (null tira).
+ *   setLimit (null tira). view.rowHeight: "medium", "tall" ou "extra" (2×,
+ *   4×, 8× a baixa, que é sem a chave; o rowHeight do Bases, D-053);
+ *   rowHeightFactor e setRowHeight.
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
@@ -58,7 +60,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052.
+ * D-030, D-040, D-052, D-053.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -105,6 +107,20 @@ export interface ViewConfig {
   groupBy?: GroupBy;
   /** Quantas linhas mostrar, no máximo (o limit do Bases, D-052). */
   limit?: number;
+  /** A altura das linhas da tabela; sem ela, a baixa (o rowHeight do Bases, D-053). */
+  rowHeight?: "medium" | "tall" | "extra";
+}
+
+/** As alturas do Bases: baixa (sem a chave), média (2×), alta (4×) e extra (8×) (D-053). */
+export const ROW_HEIGHTS: readonly ("short" | "medium" | "tall" | "extra")[] = ["short", "medium", "tall", "extra"];
+
+export function rowHeightFactor(height: ViewConfig["rowHeight"]): number {
+  return height === "medium" ? 2 : height === "tall" ? 4 : height === "extra" ? 8 : 1;
+}
+
+export function setRowHeight(view: ViewConfig, height: (typeof ROW_HEIGHTS)[number]): void {
+  if (height === "short") delete view.rowHeight;
+  else view.rowHeight = height;
 }
 
 export interface GroupBy {
@@ -166,6 +182,8 @@ function parseView(raw: unknown): ViewConfig | null {
   if (groupBy !== undefined && !(isObject(groupBy) && typeof groupBy.property === "string" && groupBy.property !== "" && (groupBy.direction === "ASC" || groupBy.direction === "DESC"))) return null;
   const limit = raw.limit;
   if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit > 0)) return null;
+  const rowHeight = raw.rowHeight;
+  if (rowHeight !== undefined && rowHeight !== "medium" && rowHeight !== "tall" && rowHeight !== "extra") return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -177,6 +195,7 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
     ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
     ...(limit !== undefined ? { limit: limit as number } : {}),
+    ...(rowHeight !== undefined ? { rowHeight: rowHeight as "medium" | "tall" | "extra" } : {}),
   };
 }
 

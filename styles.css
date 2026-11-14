@@ -114,3 +114,9 @@
   margin-inline-start: auto;
   max-width: 14em;
 }
+
+/* As linhas mais altas (D-053): o texto quebra, como no Bases. */
+.tabulae-grid.is-tall-rows .tabulae-row:not(.tabulae-header):not(.tabulae-footer) .tabulae-cell:not(.tabulae-key) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
