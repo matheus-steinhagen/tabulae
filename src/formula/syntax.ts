@@ -14,6 +14,11 @@
  * motor (ARQ-09, rodada 7).
  *
  * CONTRATO
+ * - SYNTAX_VERSION é a versão do analisador: a gramática em que as fórmulas
+ *   guardadas estão escritas (FOR-03). Muda quando o texto guardado de uma
+ *   fórmula passar a significar outra coisa; o data.json a grava ao lado
+ *   das fórmulas (formulaSyntax), e uma versão mais nova que esta não é lida
+ *   nem regravada (D-062).
  * - imageInner(fórmula) dá o argumento de uma fórmula que é inteira
  *   IMAGE(…), ou null (D-051).
  * - scan(fórmula, visitante) percorre o texto e chama o visitante para cada
@@ -57,6 +62,9 @@
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
  */
+
+/** A versão do analisador (FOR-03, D-062). */
+export const SYNTAX_VERSION = 1;
 
 export interface Reference {
   column: string;

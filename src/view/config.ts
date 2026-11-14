@@ -19,8 +19,9 @@
  * - parseConfig(raw) devolve { config, problems, newer }: config só com as
  *   entradas válidas; problems com o caminho de cada entrada posta de
  *   quarentena; newer quando o schema é maior que SCHEMA (gravado por uma
- *   versão mais nova do plugin noutra máquina): a configuração vem vazia e
- *   não deve ser gravada.
+ *   versão mais nova do plugin noutra máquina), ou o formulaSyntax é maior
+ *   que o SYNTAX_VERSION do analisador (FOR-03, D-062): a configuração vem
+ *   vazia e não deve ser gravada. serialize grava o formulaSyntax.
  * - config.quarantine guarda as entradas inválidas como vieram; serialize
  *   as devolve ao arquivo.
  * - A chave "" das visualizações é a visualização padrão; um nome de visualização não é vazio.
@@ -72,7 +73,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -97,7 +98,7 @@
 
 import { isValidFilter, type Filter } from "./match.js";
 import { isValidSortKey, type SortKey } from "./sort.js";
-import { renameReference } from "../formula/syntax.js";
+import { renameReference, SYNTAX_VERSION } from "../formula/syntax.js";
 
 export const SCHEMA = 1;
 export const DEFAULT_WIDTH = 160;
@@ -313,6 +314,8 @@ export function parseConfig(raw: unknown): ParseResult {
     return { config, problems: [""], newer: false };
   }
   if (typeof raw.schema === "number" && raw.schema > SCHEMA) return { config, problems, newer: true };
+  // As fórmulas escritas por um analisador mais novo não são lidas nem regravadas (FOR-03, D-062).
+  if (typeof raw.formulaSyntax === "number" && raw.formulaSyntax > SYNTAX_VERSION) return { config, problems, newer: true };
   if (Array.isArray(raw.quarantine)) {
     for (const q of raw.quarantine) if (isObject(q) && typeof q.path === "string") config.quarantine.push({ path: q.path, value: q.value });
   }
@@ -358,7 +361,7 @@ export function serialize(config: PluginConfig): Record<string, unknown> {
     if (csv.intents.length === 0 && formulas.length === 0 && Object.keys(csv.views).length === 0) continue;
     csvs[path] = { intents: csv.intents, ...(formulas.length > 0 ? { formulas } : {}), views: csv.views };
   }
-  return { schema: SCHEMA, csvs, ...(config.quarantine.length > 0 ? { quarantine: config.quarantine } : {}) };
+  return { schema: SCHEMA, formulaSyntax: SYNTAX_VERSION, csvs, ...(config.quarantine.length > 0 ? { quarantine: config.quarantine } : {}) };
 }
 
 export function csvConfig(config: PluginConfig, path: string): CsvConfig {

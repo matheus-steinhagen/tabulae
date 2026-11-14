@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "formulaSyntax": 1,
   "csvs": {
     "Pasta/Livros.csv": {
       "intents": [

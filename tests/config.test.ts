@@ -32,6 +32,8 @@ test("o exemplo inválido abre sem as entradas estragadas, e elas voltam ao arqu
 
 test("schema mais novo não é lido nem gravado; lixo vira quarentena", () => {
   assert.equal(parseConfig({ schema: SCHEMA + 1, csvs: {} }).newer, true);
+  assert.equal(parseConfig({ schema: SCHEMA, formulaSyntax: 2, csvs: {} }).newer, true, "fórmulas de um analisador mais novo (D-062)");
+  assert.equal(parseConfig({ schema: SCHEMA, formulaSyntax: 1, csvs: {} }).newer, false);
   assert.deepEqual(parseConfig(null).problems, []);
   assert.equal(parseConfig("lixo").config.quarantine.length, 1);
 });
