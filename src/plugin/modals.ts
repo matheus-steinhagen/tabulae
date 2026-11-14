@@ -40,6 +40,9 @@
  *   editáveis (o de leitura só mostra), e o nome quando há (null: sem
  *   nome; editable false: só mostra); devolve { name, values } com o que
  *   está nos campos ao gravar, ou null (DEC-53, D-050).
+ * - askCardOptions(app, valores, colunas, limites, mudou) mostra as opções
+ *   dos cartões (tamanho, capa, cortar ou caber, proporção) e chama mudou a
+ *   cada mudança (D-054).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -51,7 +54,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050.
+ * e 4). D-025, D-035, D-042, D-050, D-054.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -101,6 +104,41 @@ export function askText(app: App, title: string, initial: string): Promise<strin
     m.open();
     input.focus();
     input.select();
+  });
+}
+
+export interface CardOptionValues {
+  cardSize: number;
+  image: string | null;
+  contain: boolean;
+  imageAspectRatio: number;
+}
+
+type Limits = { cardSize: { min: number; max: number; step: number }; imageAspectRatio: { min: number; max: number; step: number } };
+
+/** As opções dos cartões (as do Bases): cada mudança é aplicada na hora, pelo change (D-054). */
+export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("cards.title"));
+    const v = { ...initial };
+    const apply = () => change({ ...v });
+    new Setting(m.contentEl).setName(t("cards.size")).addSlider((s) =>
+      s.setLimits(limits.cardSize.min, limits.cardSize.max, limits.cardSize.step).setValue(v.cardSize).setDynamicTooltip().onChange((x) => ((v.cardSize = x), apply())),
+    );
+    new Setting(m.contentEl).setName(t("cards.image")).addDropdown((d) => {
+      d.addOption("", t("cards.no_image"));
+      for (const c of columns) d.addOption(c, c);
+      d.setValue(v.image ?? "").onChange((x) => ((v.image = x === "" ? null : x), apply()));
+    });
+    new Setting(m.contentEl).setName(t("cards.fit")).addDropdown((d) =>
+      d.addOption("", t("cards.fit_cover")).addOption("contain", t("cards.fit_contain")).setValue(v.contain ? "contain" : "").onChange((x) => ((v.contain = x === "contain"), apply())),
+    );
+    new Setting(m.contentEl).setName(t("cards.ratio")).addSlider((s) =>
+      s.setLimits(limits.imageAspectRatio.min, limits.imageAspectRatio.max, limits.imageAspectRatio.step).setValue(v.imageAspectRatio).setDynamicTooltip().onChange((x) => ((v.imageAspectRatio = Math.round(x * 100) / 100), apply())),
+    );
+    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
+    m.open();
   });
 }
 

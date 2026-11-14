@@ -6,7 +6,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
-  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setRowHeight, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -123,5 +123,21 @@ test("a altura das linhas do Bases: baixa sem a chave, 2×, 4×, 8× (D-053)", (
   setRowHeight(view, "short");
   assert.equal("rowHeight" in view, false);
   const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, rowHeight: "huge" } } } }, quarantine: [] });
+  assert.equal(bad.problems.length, 1);
+});
+
+test("o tipo e as opções dos cartões com os nomes do Bases; o padrão não é gravado (D-054)", () => {
+  const view = emptyView();
+  setViewType(view, "cards");
+  setCardOptions(view, { cardSize: 200, image: "capa", contain: true, imageAspectRatio: 1 });
+  assert.deepEqual([view.type, view.cardSize, view.image, view.imageFit, view.imageAspectRatio], ["cards", undefined, "capa", "contain", undefined]);
+  setViewType(view, "table");
+  assert.equal("type" in view, false);
+  const ok = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "cards", cardSize: 300, image: "capa", imageAspectRatio: 0.5 } } } }, quarantine: [] });
+  assert.deepEqual(ok.problems, []);
+  const csv = ok.config.csvs["D.csv"]!;
+  renameColumnInCsv(csv, "capa", "foto");
+  assert.equal(csv.views[""]!.image, "foto");
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, cardSize: 900 } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });

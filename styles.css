@@ -120,3 +120,50 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Os cartões (D-054). As medidas casam com CARD_CSS de src/view/cards.ts: pad 12, gap 8,
+   margem interna 8, título e cada propriedade com 24 px, cabeçalho do grupo com 36 px. */
+.tabulae-grid.is-cards { background: var(--background-primary); }
+.tabulae-card {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--border-width, 1px) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .tabulae-card:hover { box-shadow: 0 0 0 1px var(--background-modifier-border-hover); }
+}
+.tabulae-card.is-active { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.tabulae-card.is-changed { border-color: var(--text-accent); }
+.tabulae-card-cover {
+  background-color: var(--background-primary-alt);
+  background-repeat: no-repeat;
+  background-position: center center;
+}
+.tabulae-card-body { padding: 8px; }
+.tabulae-card-title,
+.tabulae-card-prop {
+  height: 24px;
+  line-height: 24px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tabulae-card-title { font-weight: var(--font-semibold); }
+.tabulae-card-prop { font-size: var(--font-smaller); color: var(--text-muted); }
+.tabulae-card-prop .tabulae-image { max-height: 22px; vertical-align: middle; }
+.tabulae-card-group {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 36px;
+  display: flex;
+  gap: var(--size-4-2);
+  align-items: center;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+.tabulae-card-group .tabulae-group-count { color: var(--text-muted); font-weight: normal; }

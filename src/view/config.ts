@@ -40,6 +40,10 @@
  *   setLimit (null tira). view.rowHeight: "medium", "tall" ou "extra" (2×,
  *   4×, 8× a baixa, que é sem a chave; o rowHeight do Bases, D-053);
  *   rowHeightFactor e setRowHeight.
+ * - view.type: "cards", "list" ou "kanban" (sem a chave, a tabela; o type
+ *   do Bases); os cartões: cardSize (50 a 800), image (a coluna da capa),
+ *   imageFit ("contain"; sem a chave, cortar), imageAspectRatio (0,25 a 2,5)
+ *   (D-054); setViewType e setCardOptions (o padrão do Bases tira a chave).
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
@@ -60,7 +64,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053.
+ * D-030, D-040, D-052, D-053, D-054.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -109,13 +113,40 @@ export interface ViewConfig {
   limit?: number;
   /** A altura das linhas da tabela; sem ela, a baixa (o rowHeight do Bases, D-053). */
   rowHeight?: "medium" | "tall" | "extra";
+  /** O tipo da visualização (o type do Bases); sem ele, a tabela (D-054). */
+  type?: "cards" | "list" | "kanban";
+  /** Os cartões (D-054): a largura desejada, a coluna da capa, caber em vez de cortar, a proporção. */
+  cardSize?: number;
+  image?: string;
+  imageFit?: "contain";
+  imageAspectRatio?: number;
 }
+
+export const VIEW_TYPES: readonly ("table" | "cards" | "list" | "kanban")[] = ["table", "cards", "list", "kanban"];
 
 /** As alturas do Bases: baixa (sem a chave), média (2×), alta (4×) e extra (8×) (D-053). */
 export const ROW_HEIGHTS: readonly ("short" | "medium" | "tall" | "extra")[] = ["short", "medium", "tall", "extra"];
 
 export function rowHeightFactor(height: ViewConfig["rowHeight"]): number {
   return height === "medium" ? 2 : height === "tall" ? 4 : height === "extra" ? 8 : 1;
+}
+
+/** Troca o tipo da visualização; "table" tira a chave (D-054). */
+export function setViewType(view: ViewConfig, type: (typeof VIEW_TYPES)[number]): void {
+  if (type === "table") delete view.type;
+  else view.type = type;
+}
+
+/** As opções dos cartões; o valor igual ao padrão do Bases tira a chave (D-054). */
+export function setCardOptions(view: ViewConfig, options: { cardSize: number; image: string | null; contain: boolean; imageAspectRatio: number }): void {
+  if (options.cardSize === 200) delete view.cardSize;
+  else view.cardSize = options.cardSize;
+  if (options.image) view.image = options.image;
+  else delete view.image;
+  if (options.contain) view.imageFit = "contain";
+  else delete view.imageFit;
+  if (options.imageAspectRatio === 1) delete view.imageAspectRatio;
+  else view.imageAspectRatio = options.imageAspectRatio;
 }
 
 export function setRowHeight(view: ViewConfig, height: (typeof ROW_HEIGHTS)[number]): void {
@@ -184,6 +215,12 @@ function parseView(raw: unknown): ViewConfig | null {
   if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit > 0)) return null;
   const rowHeight = raw.rowHeight;
   if (rowHeight !== undefined && rowHeight !== "medium" && rowHeight !== "tall" && rowHeight !== "extra") return null;
+  const type = raw.type;
+  if (type !== undefined && type !== "cards" && type !== "list" && type !== "kanban") return null;
+  const inRange = (v: unknown, min: number, max: number) => v === undefined || (typeof v === "number" && v >= min && v <= max);
+  if (!inRange(raw.cardSize, 50, 800) || !inRange(raw.imageAspectRatio, 0.25, 2.5)) return null;
+  if (raw.image !== undefined && (typeof raw.image !== "string" || raw.image === "")) return null;
+  if (raw.imageFit !== undefined && raw.imageFit !== "contain") return null;
   return {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
@@ -196,6 +233,11 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
     ...(limit !== undefined ? { limit: limit as number } : {}),
     ...(rowHeight !== undefined ? { rowHeight: rowHeight as "medium" | "tall" | "extra" } : {}),
+    ...(type !== undefined ? { type: type as "cards" | "list" | "kanban" } : {}),
+    ...(raw.cardSize !== undefined ? { cardSize: raw.cardSize as number } : {}),
+    ...(raw.image !== undefined ? { image: raw.image as string } : {}),
+    ...(raw.imageFit !== undefined ? { imageFit: "contain" as const } : {}),
+    ...(raw.imageAspectRatio !== undefined ? { imageAspectRatio: raw.imageAspectRatio as number } : {}),
   };
 }
 
@@ -398,6 +440,7 @@ export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boo
     if (view.filter) view.filter = renameFilter(view.filter);
     if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [name(c), renameReference(f, from, to)]));
     if (view.groupBy) view.groupBy = { ...view.groupBy, property: name(view.groupBy.property) };
+    if (view.image) view.image = name(view.image);
   }
   if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ name: name(f.name), formula: renameReference(f.formula, from, to) }));
   csv.intents = csv.intents.map(name);
