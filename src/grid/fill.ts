@@ -23,7 +23,10 @@
  *   passo, com as casas do maior entre início e passo; data AAAA-MM-DD:
  *   soma o passo em dias; com diasÚteis, conta só de segunda a sexta (como
  *   a série de dias da semana do LibreOffice; feriado é domínio e fica de
- *   fora). O passo é um número (inteiro numa data).
+ *   fora). O passo é um número (inteiro numa data). Com nomes (as listas do
+ *   locale: meses e dias da semana, por extenso e abreviados), um início que
+ *   é um desses nomes, sem maiúsculas e sem acento, anda na lista pelo passo
+ *   inteiro, dando a volta, e escreve como o início (D-063).
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -33,12 +36,12 @@
  * tests/fill.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 3. D-044.
+ * Especificação, seção 3. D-044, D-063.
  *
  * NOTAS PARA IA
  * O texto colado vai ao incisa como veio, célula a célula: a conversão pelo
  * locale (ValueCodec, R-04) ainda não existe, como na edição de uma célula.
- * Os meses e dias por extenso da GRD-05 ficam para depois (P-14).
+ * As listas dos nomes vêm do locale (series.*), nunca do código (R-10).
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
@@ -105,9 +108,11 @@ function decimals(text: string): number {
 }
 
 /** Os valores da série depois do início (GRD-05, DEC-13); null se o início não é número nem data. */
-export function series(start: string, step: string, count: number, weekdays = false): string[] | null {
+export function series(start: string, step: string, count: number, weekdays = false, names: readonly (readonly string[])[] = []): string[] | null {
   if (!NUMBER.test(step)) return null;
   const out: string[] = [];
+  const named = nameSeries(start, step, count, names);
+  if (named) return named;
   if (NUMBER.test(start)) {
     const places = Math.max(decimals(start), decimals(step));
     const scale = 10 ** places;
@@ -133,6 +138,32 @@ export function series(start: string, step: string, count: number, weekdays = fa
     out.push(day.toISOString().slice(0, 10));
   }
   return out;
+}
+
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * A série por extenso (GRD-05): o início é um nome de uma das listas do
+ * locale (os meses, os dias, por extenso ou abreviados), sem maiúsculas e
+ * sem acento; a série anda pelo passo na lista, em volta, e escreve como o
+ * início (tudo maiúsculo, a primeira maiúscula ou como a lista), como o
+ * LibreOffice (D-063).
+ */
+function nameSeries(start: string, step: string, count: number, names: readonly (readonly string[])[]): string[] | null {
+  const key = fold(start.trim());
+  if (key === "" || !Number.isInteger(Number(step))) return null;
+  for (const list of names) {
+    const at = list.findIndex((n) => fold(n) === key);
+    if (at < 0) continue;
+    const word = start.trim();
+    const shape = (n: string) =>
+      word === word.toUpperCase() && word !== word.toLowerCase() ? n.toUpperCase() : word[0] === word[0]!.toUpperCase() && word[0] !== word[0]!.toLowerCase() ? n[0]!.toUpperCase() + n.slice(1) : n;
+    const out: string[] = [];
+    const len = list.length;
+    for (let k = 1; k <= count; k++) out.push(shape(list[(((at + k * Number(step)) % len) + len) % len]!));
+    return out;
+  }
+  return null;
 }
 
 function isWeekend(day: Date): boolean {

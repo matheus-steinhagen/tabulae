@@ -24,3 +24,17 @@ test("a série: números com as casas, datas por dia e por dia útil; texto não
   assert.equal(series("2026-01-01", "0.5", 2), null, "passo de data é inteiro");
   assert.equal(series("1", "x", 2), null);
 });
+
+test("a série por extenso anda na lista do locale, dá a volta e escreve como o início (D-063)", () => {
+  const months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const days = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const short = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const names = [months, days, short];
+  assert.deepEqual(series("novembro", "1", 3, false, names), ["dezembro", "janeiro", "fevereiro"]);
+  assert.deepEqual(series("Marco", "2", 2, false, names), ["Maio", "Julho"], "sem acento, e a maiúscula do início");
+  assert.deepEqual(series("SEX", "1", 2, false, names), ["SÁB", "DOM"]);
+  assert.deepEqual(series("segunda-feira", "-1", 1, false, names), ["domingo"]);
+  assert.equal(series("março", "0.5", 1, false, names), null, "passo inteiro só");
+  assert.equal(series("abacaxi", "1", 1, false, names), null);
+  assert.deepEqual(series("3", "1", 1, false, names), ["4"], "o número continua número");
+});

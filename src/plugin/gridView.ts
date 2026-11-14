@@ -122,7 +122,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -209,6 +209,8 @@ import type { SortKey } from "../view/sort.js";
 export const VIEW_TYPE = "tabulae-grid";
 
 const ROW_H = 28;
+/** As listas do locale para a série por extenso (GRD-05, D-063). */
+const SERIES_KEYS = ["series.months", "series.months_short", "series.days", "series.days_short"] as const;
 /** Quantos pixels do fim ainda contam como "no fim", para o seguir (D-061). */
 const FOLLOW_SLACK = 8;
 /** O ícone de cada tipo de visualização na barra (D-058). */
@@ -810,8 +812,8 @@ export class GridView extends FileView {
 
   /**
    * Preenche uma série a partir da célula ativa até uma linha (GRD-05,
-   * DEC-13): número pelo passo, data por dia ou por dia útil; nunca numa
-   * coluna de texto; com prévia, num lote só (D-044).
+   * DEC-13): número pelo passo, data por dia ou por dia útil, mês ou dia da
+   * semana por extenso (D-063); com prévia, num lote só (D-044).
    */
   async fillSeries(): Promise<void> {
     const table = this.table();
@@ -824,7 +826,8 @@ export class GridView extends FileView {
       return;
     }
     const first = this.cellSourceAt(start, column);
-    if (series(first, "1", 1) === null) {
+    const names = SERIES_KEYS.map((k) => t(k).split(","));
+    if (series(first, "1", 1, false, names) === null) {
       this.showBanner(t("fill.not_series", { value: first }));
       return;
     }
@@ -845,7 +848,7 @@ export class GridView extends FileView {
       if (unit === null) return;
       weekdays = unit === 1;
     }
-    const values = series(first, step, last - this.active.row - 1, weekdays);
+    const values = series(first, step, last - this.active.row - 1, weekdays, names);
     if (values === null) {
       this.showBanner(t("fill.bad_step", { step }));
       return;
