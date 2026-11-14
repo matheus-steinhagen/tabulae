@@ -238,3 +238,8 @@
 /* A barra (DEC-59): o tipo, a visualização, as opções e os grupos, nessa ordem. */
 .tabulae-bar-type { display: inline-flex; gap: var(--size-2-2); align-items: center; }
 .tabulae-bar-icon { display: inline-flex; align-items: center; }
+/* A lista como o Bases (D-059): os itens numa linha só, o link clicável, "—" na vazia. */
+.tabulae-value-list { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabulae-value-gap { color: var(--text-faint); }
+.tabulae-value-empty { color: var(--text-faint); }
+.tabulae-cell.is-list .tabulae-value-item { color: var(--text-normal); }

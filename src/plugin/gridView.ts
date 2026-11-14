@@ -74,6 +74,8 @@
  *   "list", os itens da lista (paintList, D-055), pelo mesmo teclado. Com
  *   type "kanban", as colunas por grupo; arrastar um cartão (ou "Mover para a
  *   coluna…") grava o valor do grupo (paintKanban, D-056).
+ * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
+ *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
  *   "Editar esta linha" abre a janela com todos os campos da linha; grava
  *   as células num lote e o nome pelo record.rename (DEC-53, D-050).
  *   O bloco colado que passa da última linha cria as linhas novas, sem nome
@@ -103,7 +105,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, view/config, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -115,7 +117,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -185,6 +187,7 @@ import {
   type Band, type CardMetrics, type KanbanColumn,
 } from "../view/cards.js";
 import { paintCover, renderImage } from "./image.js";
+import { renderList } from "./value.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
@@ -1679,7 +1682,9 @@ export class GridView extends FileView {
         for (const column of props) {
           const line = body.createDiv({ cls: "tabulae-card-prop", attr: { title: column.name } });
           const picture = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
+          const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
           if (picture) renderImage(this.app, line, picture, "");
+          else if (items) renderList(this.app, line, items, table.csvPath);
           else line.setText(this.shownText(table, row, column));
         }
       }
@@ -1696,13 +1701,14 @@ export class GridView extends FileView {
     const markers = view.markers ?? LIST_DEFAULTS.markers;
     const indent = view.indentProperties === true;
     const separator = view.separator ?? LIST_DEFAULTS.separator;
-    const parts = (row: number): { text: string; image: ImageSource | null; column: string }[] => {
-      const out: { text: string; image: ImageSource | null; column: string }[] = [];
+    const parts = (row: number): { text: string; image: ImageSource | null; column: string; items?: string[] }[] => {
+      const out: { text: string; image: ImageSource | null; column: string; items?: string[] }[] = [];
       if (table.named && table.titles[row] !== "") out.push({ text: table.titles[row]!, image: null, column: t("grid.key_named") });
       for (const column of proj.columns) {
         const image = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
         const text = this.shownText(table, row, column);
-        if (image || text !== "") out.push({ text, image, column: column.name });
+        const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
+        if (image || (items ? items.length > 0 : text !== "")) out.push({ text, image, column: column.name, ...(items ? { items } : {}) });
       }
       return out;
     };
@@ -1735,6 +1741,7 @@ export class GridView extends FileView {
       const put = (el: HTMLElement, p: (typeof values)[number]) => {
         const span = el.createSpan({ cls: "tabulae-list-value", attr: { title: p.column } });
         if (p.image) renderImage(this.app, span, p.image, "");
+        else if (p.items) renderList(this.app, span, p.items, table.csvPath);
         else span.setText(p.text);
       };
       const first = item.createDiv({ cls: "tabulae-list-line" });
@@ -1875,7 +1882,9 @@ export class GridView extends FileView {
         for (const p of props) {
           const line = inner.createDiv({ cls: "tabulae-card-prop", attr: { title: p.name } });
           const picture = p.formula >= 0 ? this.formulaImage(row, p.formula) : null;
+          const items = p.file >= 0 ? listOf(table, row, p.file) : undefined;
           if (picture) renderImage(this.app, line, picture, "");
+          else if (items) renderList(this.app, line, items, table.csvPath);
           else line.setText(this.shownText(table, row, p));
         }
       }
@@ -2426,7 +2435,9 @@ export class GridView extends FileView {
           else cell.setText(draft ? "" : this.formulaText(row, column.formula));
           cell.addClass("is-formula");
         } else {
-          cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));
+          const items = draft || typed !== undefined || column.file < 0 ? undefined : listOf(table, row, column.file);
+          if (items) renderList(this.app, cell, items, table.csvPath);
+          else cell.setText(draft || column.file < 0 ? (typed ?? "") : (typed ?? table.values[column.file]![row]!));
           if (column.file < 0) cell.addClass("is-intent");
         }
         if (r === this.active.row && c === this.active.col) {

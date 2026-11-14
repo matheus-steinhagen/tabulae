@@ -245,6 +245,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 15 | **O kanban** ("Tipo da visualização…", "Opções do kanban…"): uma coluna por grupo; arrastar o cartão (ou "Mover para a coluna…") grava o valor do grupo, com desfazer; largura da coluna, imagem, ajuste e proporção, como o Bases | DEC-52; D-056 |
 | 16 | **Os grupos** ("Grupos…" na barra): a coluna, a ordem crescente, decrescente ou manual (marcar, esconder, subir, descer, adicionar grupo, como o `groupOrder` do Bases); com rodapé, o resumo de cada grupo, com o SUBTOTAL do grupo e o SOMA de todas as linhas | DEC-58; DEC-60; D-057 |
 | 17 | **A barra da visualização**: o tipo primeiro, a visualização, as opções do tipo, os grupos e a contagem (que abre o limite); o menu do botão direito fica com a linha e a coluna | DEC-59; D-058 |
+| 18 | **A lista como o Bases**: cada item separado, o `[[link]]` clicável, "—" na lista vazia, em todo tipo de visualização | DEC-61; D-059 |
 
 ### 4.3 O que não entra
 
