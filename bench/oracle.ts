@@ -25,13 +25,16 @@
  * tests/formulaOracle.test.ts usa o arquivo gerado.
  *
  * REFERÊNCIAS
- * Especificação, seção 6.4. D-029.
+ * Especificação, seção 6.4. D-029, D-064.
  *
  * NOTAS PARA IA
  * As opções do filtro CSV do LibreOffice, na ordem: separador 44, aspas 34,
  * UTF-8 76, primeira linha 1, formatos vazios, idioma 1033, texto entre
  * aspas false, números especiais true, "como mostrado" false, fórmulas
  * false, espaços false, todas as folhas -1.
+ *
+ * O nome de função vai ao arquivo pelo toOdfNames (XLOOKUP é
+ * COM.MICROSOFT.XLOOKUP no ODF; sem a troca, o LibreOffice dá #NAME?, D-064).
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
@@ -42,7 +45,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { BATTERY, type BatteryCase } from "./formulaBattery.js";
-import { ODF, toA1 } from "../src/formula/syntax.js";
+import { ODF, toA1, toOdfNames } from "../src/formula/syntax.js";
 import { cellInput } from "../src/formula/engine.js";
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -55,7 +58,7 @@ function dataCell(text: string): string {
   return `<table:table-cell office:value-type="string"><text:p>${xml(v.slice(1))}</text:p></table:table-cell>`;
 }
 
-const formulaCell = (formula: string | null) => (formula === null ? "<table:table-cell/>" : `<table:table-cell table:formula="${xml(`of:=${formula}`)}"/>`);
+const formulaCell = (formula: string | null) => (formula === null ? "<table:table-cell/>" : `<table:table-cell table:formula="${xml(`of:=${toOdfNames(formula)}`)}"/>`);
 
 function sheet(c: BatteryCase, index: number): string {
   const names = [...c.columns, ...c.formulas.map((f) => f.name)];

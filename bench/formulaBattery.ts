@@ -27,7 +27,7 @@
  * tests/formulaOracle.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6.4. D-029.
+ * Especificação, seção 6.4. D-029, D-064.
  *
  * NOTAS PARA IA
  * Mudou a bateria, rode npm run oracle (precisa do LibreOffice do Flatpak)
@@ -94,6 +94,16 @@ export const BATTERY: BatteryCase[] = [
       "SUBTOTAL(4;[n])", "SUBTOTAL(5;[n])", "SUM([n])-SUBTOTAL(9;[n])", "SUBTOTAL(9;[f0])", "COUNTA([t])",
     ],
     hidden: [1],
+  },
+  {
+    id: "busca",
+    columns: ["chave", "valor", "q"],
+    rows: [["ana", "10", "bia"], ["Bia", "20", "zé"], ["caio", "30", "ANA"], ["", "40", ""]],
+    formulas: [
+      "XLOOKUP([@q];[chave];[valor])", "XLOOKUP([@q];[chave];[valor];\"nada\")", "MATCH([@q];[chave];0)",
+      "INDEX([valor];MATCH([@q];[chave];0))", "INDEX([valor];2)",
+    ].map(f),
+    footers: ["XLOOKUP(\"caio\";[chave];[valor])", "MATCH(25;[valor];1)", "INDEX([chave];3)", "SUM([f4])"],
   },
   {
     id: "ciclo",

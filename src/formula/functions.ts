@@ -26,7 +26,7 @@
  * tests/formulaEngine.test.ts, tests/formulaOracle.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6.3. D-029, D-051.
+ * Especificação, seção 6.3. D-029, D-051, D-064.
  *
  * NOTAS PARA IA
  * Uma função entra aqui só com caso na bateria que passa contra o
@@ -42,7 +42,7 @@ export const SUPPORTED: ReadonlySet<string> = new Set([
   "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD",
   "POWER", "SQRT", "IF", "IFERROR", "AND", "OR", "NOT", "SUMIF", "COUNTIF", "AVERAGEIF", "SUMPRODUCT",
   "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "UPPER", "LOWER", "TRIM", "DATE", "YEAR", "MONTH", "DAY", "WEEKDAY",
-  "EDATE", "EOMONTH", "MEDIAN", "ISBLANK", "SUBTOTAL",
+  "EDATE", "EOMONTH", "MEDIAN", "ISBLANK", "SUBTOTAL", "XLOOKUP", "MATCH", "INDEX",
 ]);
 
 /** IMAGE vale só por fora, a fórmula inteira (o image() do Bases, D-051); por dentro de outra conta, é desconhecida. */

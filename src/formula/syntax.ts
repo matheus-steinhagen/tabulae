@@ -27,6 +27,8 @@
  * - toCanonical(texto, nomes) e toLocalized(texto, nomes): nomes é o mapa
  *   de um lado para o outro (maiúsculas); o número troca o separador
  *   decimal ("," no locale, "." na canônica).
+ * - toOdfNames(fórmula) troca os nomes que o arquivo ODF escreve de outro
+ *   jeito (XLOOKUP é COM.MICROSOFT.XLOOKUP no .ods; D-064).
  * - references(fórmula) lista as referências: { column, row } (row é true em
  *   [@x], a célula da mesma linha; false em [x], a coluna inteira).
  * - functionNames(fórmula) lista os nomes de função usados.
@@ -51,7 +53,7 @@
  * tests/formulaSyntax.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-040, D-045, D-051.
+ * Especificação, seção 6. D-028, D-040, D-045, D-051, D-062, D-064.
  *
  * NOTAS PARA IA
  * O separador de argumentos é ";" nas duas formas (ODF e pt-BR); um locale
@@ -158,6 +160,17 @@ export function toLocalized(text: string, canonicalToLocal: ReadonlyMap<string, 
     fn: (name) => canonicalToLocal.get(name.toUpperCase()) ?? name,
     num: (n) => n.replace(".", ","),
   });
+}
+
+/**
+ * Os nomes que o ODF escreve diferente do nome da interface: as funções que o
+ * LibreOffice tomou do Excel levam o prefixo COM.MICROSOFT. no arquivo (D-064).
+ */
+const ODF_NAMES: ReadonlyMap<string, string> = new Map([["XLOOKUP", "COM.MICROSOFT.XLOOKUP"]]);
+
+/** A fórmula com os nomes do arquivo ODF (a bateria e a exportação, D-064). */
+export function toOdfNames(text: string): string {
+  return scan(text, { fn: (name) => ODF_NAMES.get(name.toUpperCase()) ?? name });
 }
 
 export function references(formula: string): Reference[] {
