@@ -76,6 +76,8 @@
  *   coluna…") grava o valor do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
+ * - "Exportar com as fórmulas (.fods)" grava o derivado ao lado do CSV, com
+ *   as fórmulas em A1 (formula/fods, D-065).
  * - Seguir (view.follow): a visualização abre no fim e, no fim, acompanha as
  *   linhas novas; rolar para cima ou editar pausa (shouldFollow, D-061).
  * - Os grupos recolhidos ficam no armazenamento local do Obsidian, por CSV e
@@ -110,7 +112,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -122,7 +124,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063, D-065.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -194,6 +196,7 @@ import {
 import { paintCover, renderImage } from "./image.js";
 import { renderList } from "./value.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
+import { exportFods } from "../formula/fods.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
@@ -1145,6 +1148,35 @@ export class GridView extends FileView {
     const rows = proj.rows.map((row) => [table.titles[row]!, ...proj.columns.map((c) => this.shownText(table, row, c))]);
     await navigator.clipboard.writeText(markdownTable(header, rows));
     new Notice(tn("copy.done", rows.length, { n: rows.length }));
+  }
+
+  /**
+   * Exporta com as fórmulas vivas num .fods ao lado do CSV (FOR-05, DEC-68,
+   * D-065): os valores na ordem do arquivo, as fórmulas em A1, as linhas fora
+   * da visualização escondidas pelo filtro e o rodapé dela.
+   */
+  async exportFods(): Promise<void> {
+    const table = this.table();
+    const proj = this.proj;
+    const file = this.file;
+    if (!table || !proj || !file) return;
+    const path = `${file.parent && file.parent.path !== "/" ? `${file.parent.path}/` : ""}${file.basename}.fods`;
+    const existing = this.app.vault.getAbstractFileByPath(path);
+    if (existing && !(await confirm(this.app, t("export.title"), [t("export.overwrite", { path })], t("export.overwrite_action")))) return;
+    const shown = new Set(proj.shown);
+    const n = rowCount(table);
+    const rows = Array.from({ length: n }, (_, r) => table.columns.map((_, c) => (listOf(table, r, c)?.join(", ") ?? table.values[c]![r]!)));
+    const doc = exportFods({
+      name: file.basename,
+      ...(table.named ? { titles: { label: t("grid.key_named"), values: [...table.titles] } } : {}),
+      header: [...table.columns],
+      rows,
+      formulas: this.formulas(),
+      footers: { ...(this.readView().footer ?? {}) },
+      hidden: new Set(Array.from({ length: n }, (_, r) => r).filter((r) => !shown.has(r))),
+    });
+    await this.app.vault.adapter.write(path, doc);
+    new Notice(t("export.done", { path }));
   }
 
   /** O histórico do arquivo pelo op.history (GRA-01): quem, quando, a operação. */

@@ -17,8 +17,8 @@
  * - Uma fórmula com função fora do subconjunto (formula/functions) dá
  *   #NAME?, como o LibreOffice para uma função que não conhece (a tela já a
  *   recusa ao digitar); com coluna que não existe, #REF! (FOR-01).
- * - cellInput(texto) é como um valor do CSV entra no motor (e no arquivo da
- *   bateria): vazio é célula vazia; ^-?\d+(\.\d+)?$ é número; AAAA-MM-DD é
+ * - cellInput(texto) (de formula/fods, D-065) é como um valor do CSV entra
+ *   no motor (e no arquivo exportado e no da bateria): vazio é célula vazia; ^-?\d+(\.\d+)?$ é número; AAAA-MM-DD é
  *   data; o resto é texto, nunca interpretado (nem "=", nem "TRUE", nem
  *   "R$ 5").
  * - sheetFor(tabela, fórmulas) devolve a planilha calculada, guardada por
@@ -42,7 +42,7 @@
  *   (VAL-06, D-043).
  *
  * DEPENDÊNCIAS
- * Pode importar: formula/syntax, formula/functions, grid/table
+ * Pode importar: formula/syntax, formula/functions, formula/fods, grid/table
  * Não pode importar: obsidian, incisa/transport
  *
  * TESTES
@@ -50,7 +50,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051.
+ * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051, D-065.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -83,6 +83,7 @@
 import { DetailedCellError, HyperFormula } from "hyperformula";
 import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1 } from "./syntax.js";
 import { unsupported } from "./functions.js";
+import { cellInput } from "./fods.js";
 import { cellSource, rowCount, type Table } from "../grid/table.js";
 
 export interface FormulaDef {
@@ -108,8 +109,6 @@ const CONFIG = {
   precisionRounding: 15,
 };
 
-const NUMBER = /^-?\d+(\.\d+)?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const ERROR_TEXT: Record<string, string> = {
   DIV_BY_ZERO: "#DIV/0!",
@@ -121,12 +120,7 @@ const ERROR_TEXT: Record<string, string> = {
   REF: "#REF!",
 };
 
-export function cellInput(text: string): string | number | null {
-  if (text === "") return null;
-  if (NUMBER.test(text)) return Number(text);
-  if (DATE.test(text)) return text;
-  return `'${text}`;
-}
+export { cellInput };
 
 function read(hf: HyperFormula, col: number, row: number): FormulaValue {
   const address = { sheet: 0, col, row };

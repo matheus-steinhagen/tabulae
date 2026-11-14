@@ -18,14 +18,14 @@
  *   como MM/DD/AAAA volta para AAAA-MM-DD.
  *
  * DEPENDÊNCIAS
- * Pode importar: formula/syntax, formula/engine
+ * Pode importar: formula/syntax, formula/fods
  * Não pode importar: obsidian
  *
  * TESTES
  * tests/formulaOracle.test.ts usa o arquivo gerado.
  *
  * REFERÊNCIAS
- * Especificação, seção 6.4. D-029, D-064.
+ * Especificação, seção 6.4. D-029, D-064, D-065.
  *
  * NOTAS PARA IA
  * As opções do filtro CSV do LibreOffice, na ordem: separador 44, aspas 34,
@@ -45,20 +45,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { BATTERY, type BatteryCase } from "./formulaBattery.js";
-import { ODF, toA1, toOdfNames } from "../src/formula/syntax.js";
-import { cellInput } from "../src/formula/engine.js";
-
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function dataCell(text: string): string {
-  const v = cellInput(text);
-  if (v === null) return "<table:table-cell/>";
-  if (typeof v === "number") return `<table:table-cell office:value-type="float" office:value="${v}"/>`;
-  if (!v.startsWith("'")) return `<table:table-cell office:value-type="date" office:date-value="${v}"/>`;
-  return `<table:table-cell office:value-type="string"><text:p>${xml(v.slice(1))}</text:p></table:table-cell>`;
-}
-
-const formulaCell = (formula: string | null) => (formula === null ? "<table:table-cell/>" : `<table:table-cell table:formula="${xml(`of:=${toOdfNames(formula)}`)}"/>`);
+import { ODF, toA1 } from "../src/formula/syntax.js";
+import { dataCell, fodsDocument, formulaCell } from "../src/formula/fods.js";
 
 function sheet(c: BatteryCase, index: number): string {
   const names = [...c.columns, ...c.formulas.map((f) => f.name)];
@@ -94,9 +82,7 @@ const cache = join(homedir(), ".cache");
 mkdirSync(cache, { recursive: true });
 const dir = mkdtempSync(join(cache, "tabulae-oraculo-"));
 try {
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
-<office:body><office:spreadsheet>${BATTERY.map(sheet).join("\n")}</office:spreadsheet></office:body></office:document>`;
+  const doc = fodsDocument(BATTERY.map(sheet));
   writeFileSync(join(dir, "b.fods"), doc);
   const app = "org.libreoffice.LibreOffice";
   execFileSync("flatpak", ["run", "--env=LC_ALL=C.UTF-8", "--env=LANG=C.UTF-8", app, "--headless", "--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,1033,false,true,false,false,false,-1", "--outdir", dir, join(dir, "b.fods")], { stdio: "ignore" });
