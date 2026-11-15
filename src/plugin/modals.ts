@@ -4,7 +4,8 @@
  * O QUE É
  * As janelas da grade: pedir um texto (o nome de uma linha), confirmar uma
  * operação, escolher um lado na mesclagem, escolher numa lista com busca
- * difusa (visualização, linha, coluna), pedir várias linhas de texto, montar uma
+ * difusa (visualização, linha, coluna), os menus das colunas e das
+ * visualizações (os do Bases), pedir várias linhas de texto, montar uma
  * comparação do filtro, a tela de novo CSV e uma tabela só para ler.
  *
  * POR QUE EXISTE
@@ -51,6 +52,13 @@
  *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
  * - askTableOptions: a altura das linhas e o seguir; o seguir (FollowOption)
  *   entra também nas opções dos cartões e da lista, não nas do kanban (D-061).
+ * - askColumns(app, estado, mudou): as colunas da visualização, como o menu
+ *   Propriedades do Bases (busca, mostrar, reordenar, esconder ou mostrar
+ *   todas), aplicadas na hora (D-067).
+ * - askViews(app, estado, ações): as visualizações, como o menu delas no
+ *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, o ⋮ com
+ *   duplicar, padrão e apagar, adicionar); askNewView pede o nome e o tipo
+ *   da nova (D-068).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -62,7 +70,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -74,7 +82,7 @@
  *   nada, porque a faixa guarda o texto. Status: ativa.
  */
 
-import { FuzzySuggestModal, Modal, Setting, type App } from "obsidian";
+import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, Setting, ToggleComponent, setIcon, type App } from "obsidian";
 import { t } from "./locale.js";
 
 class Base<T> extends Modal {
@@ -299,6 +307,218 @@ export function askGroups(app: App, columns: string[], state: () => GroupsState,
         );
     };
     render();
+    m.open();
+  });
+}
+
+/**
+ * Uma lista com busca no topo e reordenável, a dos menus do Bases (D-067,
+ * D-068): arrastar uma linha para outra, ou Alt+↑ e Alt+↓ na linha focada,
+ * leva-a para o lugar da outra na lista inteira (a busca só esconde). paint
+ * desenha o conteúdo de cada linha; render() relê items() e redesenha.
+ */
+function sortableList<T>(
+  el: HTMLElement,
+  placeholder: string,
+  initialSearch: string,
+  items: () => T[],
+  key: (item: T) => string,
+  text: (item: T) => string,
+  paint: (row: HTMLElement, item: T) => void,
+  move: (key: string, to: number) => void,
+): { render: () => void; search: HTMLInputElement } {
+  const search = el.createEl("input", { type: "search", cls: "tabulae-modal-input tabulae-sort-search", attr: { placeholder } });
+  search.value = initialSearch;
+  const list = el.createDiv({ cls: "tabulae-sort-list" });
+  let dragged: string | null = null;
+  const render = (focus?: string) => {
+    list.empty();
+    const all = items();
+    const keys = all.map(key);
+    const query = search.value.trim().toLowerCase();
+    const shown = all.filter((item) => query === "" || text(item).toLowerCase().includes(query));
+    const moveTo = (from: string, target: string) => {
+      const to = keys.indexOf(target);
+      if (from === target || to < 0) return;
+      move(from, to);
+      render(from);
+    };
+    shown.forEach((item, i) => {
+      const k = key(item);
+      const row = list.createDiv({ cls: "tabulae-sort-row", attr: { tabindex: "0", draggable: "true" } });
+      setIcon(row.createSpan({ cls: "tabulae-sort-grip" }), "grip-vertical");
+      paint(row, item);
+      row.addEventListener("dragstart", (e) => {
+        dragged = k;
+        e.dataTransfer?.setData("text/plain", k);
+        row.addClass("is-dragging");
+      });
+      row.addEventListener("dragend", () => {
+        dragged = null;
+        row.removeClass("is-dragging");
+      });
+      row.addEventListener("dragover", (e) => {
+        if (dragged !== null) e.preventDefault();
+      });
+      row.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (dragged !== null) moveTo(dragged, k);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault();
+        const neighbour = shown[i + (e.key === "ArrowUp" ? -1 : 1)];
+        if (neighbour) moveTo(k, key(neighbour));
+      });
+      if (k === focus) row.focus();
+    });
+  };
+  search.addEventListener("input", () => render());
+  return { render: () => render(), search };
+}
+
+export interface ColumnEntry {
+  name: string;
+  kind: "file" | "intent" | "formula";
+  shown: boolean;
+}
+
+export type ColumnsChange = { kind: "shown"; name: string; on: boolean } | { kind: "order"; name: string; to: number } | { kind: "all"; on: boolean };
+
+/**
+ * As colunas da visualização (o menu Propriedades do Bases, D-067): a busca,
+ * cada coluna com o interruptor de mostrar, a ordem por arrastar ou Alt+↑/↓, e
+ * "Esconder todas" ou "Mostrar todas". Cada mudança é aplicada na hora.
+ */
+export function askColumns(app: App, state: () => ColumnEntry[], change: (c: ColumnsChange) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("columns.title"));
+    let toggleAll: Setting | null = null;
+    const paintAll = () => {
+      const any = state().some((c) => c.shown);
+      toggleAll?.clear().addButton((b) => b.setButtonText(any ? t("columns.hide_all") : t("columns.show_all")).onClick(() => send({ kind: "all", on: !any })));
+    };
+    const send = (c: ColumnsChange) => {
+      change(c);
+      list.render();
+      paintAll();
+    };
+    const list = sortableList(m.contentEl, t("columns.search"), "", state, (c) => c.name, (c) => c.name, (row, c) => {
+      const label = row.createDiv({ cls: "tabulae-sort-label" });
+      label.createSpan({ text: c.name });
+      if (c.kind !== "file") label.createSpan({ cls: "tabulae-hint", text: ` ${t(`columns.kind_${c.kind}`)}` });
+      new ToggleComponent(row).setValue(c.shown).onChange((on) => send({ kind: "shown", name: c.name, on }));
+    }, (name, to) => change({ kind: "order", name, to }));
+    toggleAll = new Setting(m.contentEl);
+    list.render();
+    paintAll();
+    m.open();
+    list.search.focus();
+  });
+}
+
+export interface ViewEntry {
+  name: string;
+  label: string;
+  icon: string;
+  active: boolean;
+}
+
+export interface ViewActions {
+  open: (name: string) => void;
+  move: (name: string, to: number) => void;
+  duplicate: (name: string) => void;
+  makeDefault: (name: string) => void;
+  /** Apaga depois de confirmar; a sem nome não se apaga. */
+  remove: (name: string) => Promise<void>;
+  add: (suggested: string) => void;
+}
+
+/**
+ * As visualizações do CSV (o menu das visualizações do Bases, D-068): a busca,
+ * cada uma com o ícone do tipo e a aberta marcada; clicar abre, arrastar ou
+ * Alt+↑/↓ reordena, o ⋮ tem duplicar, tornar padrão e apagar; o fim tem
+ * "Adicionar visualização", com o texto da busca como nome sugerido.
+ */
+export function askViews(app: App, state: () => ViewEntry[], actions: ViewActions): Promise<void> {
+  return new Promise((resolve) => {
+    const m = new Base<void>(app, resolve, undefined);
+    m.titleEl.setText(t("views.title"));
+    const list = sortableList(m.contentEl, t("views.search"), "", state, (v) => v.name, (v) => v.label, (row, v) => {
+      if (v.active) row.addClass("is-active");
+      setIcon(row.createSpan({ cls: "tabulae-sort-icon" }), v.icon);
+      const label = row.createDiv({ cls: "tabulae-sort-label", text: v.label });
+      label.addEventListener("click", () => {
+        actions.open(v.name);
+        m.finish(undefined);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target === row) {
+          e.preventDefault();
+          actions.open(v.name);
+          m.finish(undefined);
+        }
+      });
+      if (v.active) setIcon(row.createSpan({ cls: "tabulae-sort-check" }), "check");
+      new ExtraButtonComponent(row).setIcon("more-vertical").setTooltip(t("views.more")).onClick(() => {
+        const menu = new Menu();
+        menu.addItem((i) => i.setTitle(t("views.duplicate")).setIcon("copy").onClick(() => (actions.duplicate(v.name), list.render())));
+        menu.addItem((i) => i.setTitle(t("views.make_default")).setIcon("star").onClick(() => (actions.makeDefault(v.name), list.render())));
+        if (v.name !== "") menu.addItem((i) => i.setTitle(t("views.delete")).setIcon("trash-2").setWarning(true).onClick(() => void actions.remove(v.name).then(() => list.render())));
+        const rect = row.getBoundingClientRect();
+        menu.showAtPosition({ x: rect.right, y: rect.bottom });
+      });
+    }, (name, to) => actions.move(name, to));
+    new Setting(m.contentEl).addButton((b) =>
+      b.setButtonText(t("views.add")).setIcon("plus").onClick(() => {
+        const suggested = list.search.value.trim();
+        m.finish(undefined);
+        actions.add(suggested);
+      }),
+    );
+    list.render();
+    m.open();
+    list.search.focus();
+  });
+}
+
+/**
+ * A visualização nova (o "Adicionar visualização" do Bases, D-068): o nome
+ * (recusado vazio ou repetido, com o aviso na janela) e o tipo. Devolve
+ * { name, type } ou null; as opções do tipo abrem em seguida, na janela dele.
+ */
+export function askNewView<T extends string>(app: App, initial: string, types: { value: T; text: string }[], taken: (name: string) => boolean): Promise<{ name: string; type: T } | null> {
+  return new Promise((resolve) => {
+    const m = new Base<{ name: string; type: T } | null>(app, resolve, null);
+    m.titleEl.setText(t("views.new_title"));
+    let name = initial;
+    let type = types[0]!.value;
+    const error = m.contentEl.createDiv({ cls: "tabulae-hint" });
+    const submit = () => {
+      const trimmed = name.trim();
+      if (trimmed === "") error.setText(t("views.name_empty"));
+      else if (taken(trimmed)) error.setText(t("view.exists", { name: trimmed }));
+      else m.finish({ name: trimmed, type });
+    };
+    new Setting(m.contentEl).setName(t("views.name")).addText((x) => {
+      x.setValue(name).onChange((v) => ((name = v), error.setText("")));
+      x.inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit();
+        }
+      });
+      window.setTimeout(() => (x.inputEl.focus(), x.inputEl.select()), 0);
+    });
+    new Setting(m.contentEl).setName(t("views.layout")).addDropdown((d) => {
+      for (const o of types) d.addOption(o.value, o.text);
+      d.setValue(type).onChange((v) => (type = v as T));
+    });
+    m.contentEl.appendChild(error);
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
+      .addButton((b) => b.setButtonText(t("views.create")).setCta().onClick(submit));
     m.open();
   });
 }

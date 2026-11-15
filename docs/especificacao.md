@@ -244,10 +244,12 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 14 | **A lista** ("Tipo da visualização…", "Opções da lista…"): marcadores (traço, número, nenhum), indentar as propriedades, separador, como o Bases; só os valores preenchidos | DEC-52; D-055 |
 | 15 | **O kanban** ("Tipo da visualização…", "Opções do kanban…"): uma coluna por grupo; arrastar o cartão (ou "Mover para a coluna…") grava o valor do grupo, com desfazer; largura da coluna, imagem, ajuste e proporção, como o Bases | DEC-52; D-056 |
 | 16 | **Os grupos** ("Grupos…" na barra): a coluna, a ordem crescente, decrescente ou manual (marcar, esconder, subir, descer, adicionar grupo, como o `groupOrder` do Bases); com rodapé, o resumo de cada grupo, com o SUBTOTAL do grupo e o SOMA de todas as linhas | DEC-58; DEC-60; D-057 |
-| 17 | **A barra da visualização**: o tipo primeiro, a visualização, as opções do tipo, os grupos e a contagem (que abre o limite); o menu do botão direito fica com a linha e a coluna | DEC-59; D-058 |
+| 17 | **A barra da visualização**: o tipo primeiro, a visualização, as opções do tipo, os grupos, as propriedades (D-067) e a contagem (que abre o limite); o menu do botão direito fica com a linha e a coluna | DEC-59; D-058 |
 | 18 | **A lista como o Bases**: cada item separado, o `[[link]]` clicável, "—" na lista vazia, em todo tipo de visualização | DEC-61; D-059 |
 | 19 | **Recolher os grupos**: o clique no cabeçalho, ou pelo teclado os comandos "Recolher ou abrir o grupo da linha" e "Recolher ou abrir grupos…"; o recolher fica lembrado neste aparelho, por visualização, como no Bases | D-060 |
 | 20 | **Seguir as linhas novas** (opção da visualização): abre no fim e, no fim, mostra sozinha as linhas que chegam; rolar para cima pausa; tabela, cartões e lista | DEC-66; D-061 |
+| 21 | **Propriedades** (botão da barra, como no Bases): a busca e as colunas da visualização, com mostrar ou esconder, a ordem por arrastar ou Alt+↑/↓, e esconder ou mostrar todas | DEC-70; D-067 |
+| 22 | **O menu das visualizações** (o botão com o nome, como no Bases): a busca, as visualizações com o ícone do tipo e a aberta marcada, a ordem por arrastar; duplicar, tornar padrão (a primeira, que abre quando o pedido não diz qual) e apagar; adicionar com o nome, o tipo e as opções do tipo | DEC-70; D-068 |
 
 ### 4.3 O que não entra
 

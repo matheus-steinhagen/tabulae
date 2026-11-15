@@ -15,6 +15,8 @@
  * CONTRATO
  * - EmbedHost: o que o plugin dá aos dois (o ReadCache, a configuração, o
  *   caminho absoluto de um arquivo da vault).
+ * - Sem visualização (o bloco sem view, o link sem #), vale a padrão do
+ *   CSV, a primeira da ordem (D-068).
  * - registerEmbeds(plugin, host) registra o processador do bloco e o
  *   ouvinte do hover-link.
  * - O bloco lê só quando aparece na tela (IntersectionObserver); se
@@ -43,7 +45,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-068.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -62,7 +64,7 @@
 import { MarkdownRenderChild, HoverPopover, Modal, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { ReadCache } from "../core/readCache.js";
 import type { Table } from "../grid/table.js";
-import { emptyView, type PluginConfig, type ViewConfig } from "../view/config.js";
+import { defaultView, emptyView, type PluginConfig, type ViewConfig } from "../view/config.js";
 import { blockFilter, linkAt, parseBlock, type Block } from "../view/embed.js";
 import type { Filter } from "../view/match.js";
 import { project } from "../view/project.js";
@@ -193,7 +195,8 @@ class EmbedChild extends MarkdownRenderChild {
       message(this.body, t("embed.unknown_view", { view: block.view, source: file.path }));
       return;
     }
-    const base = csv?.views[block.view] ?? emptyView();
+    // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
+    const base = csv?.views[block.view === "" ? defaultView(csv) : block.view] ?? emptyView();
     const combined: Filter | null = filter.filter === null ? base.filter : base.filter === null ? filter.filter : { all: [base.filter, filter.filter] };
     const view: ViewConfig = { ...base, filter: combined };
     const formulas = csv?.formulas ?? [];
@@ -222,7 +225,7 @@ function drawPreview(el: HTMLElement, host: EmbedHost, file: TFile, viewName: st
   const body = el.createDiv();
   if (!abs) return;
   const csv = host.config().csvs[file.path];
-  const view = csv?.views[viewName] ?? csv?.views[""] ?? emptyView();
+  const view = csv?.views[viewName === "" ? defaultView(csv) : viewName] ?? csv?.views[defaultView(csv)] ?? emptyView();
   const formulas = csv?.formulas ?? [];
   void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null)]).then(
     ([table, engine]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null),

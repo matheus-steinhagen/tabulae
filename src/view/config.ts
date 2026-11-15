@@ -66,6 +66,13 @@
  *
  * - rewriteExternal(config, reescrever) troca, em todas as fórmulas e rodapés,
  *   as referências a outros CSVs (a renomeação do CSV e da coluna, D-066).
+ * - columnOrder é a ordem de displayColumns com as escondidas no lugar delas;
+ *   setShown, hideAll e setColumnOrder servem o menu Propriedades (D-067).
+ * - csv.order é a ordem das visualizações ("" é a sem nome); viewOrder a
+ *   completa (as que faltam, a sem nome primeiro e as outras em ordem
+ *   alfabética), e a primeira é a padrão (defaultView). saveViewAs e addView
+ *   põem a nova no fim; renameView mantém a posição; deleteView e moveView
+ *   regravam a ordem; freeViewName dá "Base", "Base 2"… (D-068).
  *
  * DEPENDÊNCIAS
  * Pode importar: view/match, view/sort, formula/syntax
@@ -76,7 +83,8 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062, D-066.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062, D-066,
+ * D-067, D-068.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -221,6 +229,8 @@ export interface CsvConfig {
   intents: string[];
   formulas?: FormulaColumn[];
   views: Record<string, ViewConfig>;
+  /** A ordem das visualizações, com "" para a sem nome; a primeira é a padrão (D-068). */
+  order?: string[];
 }
 
 export interface Quarantined {
@@ -351,6 +361,13 @@ export function parseConfig(raw: unknown): ParseResult {
         problems.push(name === "" ? path : `${path}#${name}`);
       }
     }
+    if (isStringList(entry.order)) {
+      const order = [...new Set(entry.order)];
+      if (order.length > 0) csv.order = order;
+    } else if (entry.order !== undefined) {
+      config.quarantine.push({ path: `csvs/${path}/order`, value: entry.order });
+      problems.push(`${path} (order)`);
+    }
     config.csvs[path] = csv;
   }
   return { config, problems, newer: false };
@@ -362,7 +379,7 @@ export function serialize(config: PluginConfig): Record<string, unknown> {
   for (const [path, csv] of Object.entries(config.csvs)) {
     const formulas = csv.formulas ?? [];
     if (csv.intents.length === 0 && formulas.length === 0 && Object.keys(csv.views).length === 0) continue;
-    csvs[path] = { intents: csv.intents, ...(formulas.length > 0 ? { formulas } : {}), views: csv.views };
+    csvs[path] = { intents: csv.intents, ...(formulas.length > 0 ? { formulas } : {}), views: csv.views, ...(csv.order && csv.order.length > 0 ? { order: csv.order } : {}) };
   }
   return { schema: SCHEMA, formulaSyntax: SYNTAX_VERSION, csvs, ...(config.quarantine.length > 0 ? { quarantine: config.quarantine } : {}) };
 }
@@ -376,6 +393,12 @@ export function viewConfig(config: PluginConfig, path: string, name: string): Vi
 }
 
 export function displayColumns(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[], formulas: readonly string[] = []): string[] {
+  const hidden = new Set(view.hidden);
+  return columnOrder(view, fileColumns, intents, formulas).filter((c) => !hidden.has(c));
+}
+
+/** A ordem de todas as colunas da visualização, as escondidas no lugar delas (o menu Propriedades, D-067). */
+export function columnOrder(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[], formulas: readonly string[] = []): string[] {
   const known = new Set([...fileColumns, ...intents, ...formulas]);
   const seen = new Set<string>();
   const order: string[] = [];
@@ -389,8 +412,7 @@ export function displayColumns(view: ViewConfig, fileColumns: readonly string[],
   for (const c of fileColumns) push(c);
   for (const c of intents) push(c);
   for (const c of formulas) push(c);
-  const hidden = new Set(view.hidden);
-  return order.filter((c) => !hidden.has(c));
+  return order;
 }
 
 export function widthOf(view: ViewConfig, column: string): number {
@@ -425,6 +447,22 @@ export function hideColumn(view: ViewConfig, column: string): void {
 
 export function showAll(view: ViewConfig): void {
   view.hidden = [];
+}
+
+/** Mostra ou esconde uma coluna (o interruptor do menu Propriedades, D-067). */
+export function setShown(view: ViewConfig, column: string, on: boolean): void {
+  if (on) view.hidden = view.hidden.filter((c) => c !== column);
+  else hideColumn(view, column);
+}
+
+/** Esconde todas as colunas dadas (o "Esconder todas" do menu Propriedades, D-067). */
+export function hideAll(view: ViewConfig, columns: readonly string[]): void {
+  view.hidden = [...new Set([...view.hidden, ...columns])];
+}
+
+/** Fixa a ordem de todas as colunas, as escondidas junto (arrastar no menu Propriedades, D-067). */
+export function setColumnOrder(view: ViewConfig, order: readonly string[]): void {
+  pinOrder(view, order);
 }
 
 export function setSort(view: ViewConfig, sort: SortKey[]): void {
@@ -556,27 +594,79 @@ export function renameCsv(config: PluginConfig, oldPath: string, newPath: string
   return true;
 }
 
+/**
+ * A ordem das visualizações (D-068): a gravada em csv.order, depois as que
+ * faltam nela (a sem nome primeiro, as outras em ordem alfabética, como antes
+ * da ordem existir). A sem nome ("") está sempre na lista; a primeira é a padrão.
+ */
+export function viewOrder(csv: CsvConfig | undefined): string[] {
+  const names = new Set(["", ...Object.keys(csv?.views ?? {})]);
+  const order = [...new Set((csv?.order ?? []).filter((n) => names.has(n)))];
+  const rest = [...names].filter((n) => !order.includes(n)).sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a < b ? -1 : a > b ? 1 : 0));
+  return [...order, ...rest];
+}
+
+/** A visualização padrão: a primeira da ordem, aberta quando o pedido não diz qual (D-068). */
+export function defaultView(csv: CsvConfig | undefined): string {
+  return viewOrder(csv)[0]!;
+}
+
+/** Um nome livre: o base, ou o base com o menor número a partir de 2 que não existe (D-068). */
+export function freeViewName(csv: CsvConfig | undefined, base: string): string {
+  const taken = new Set(viewOrder(csv));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
 export function saveViewAs(csv: CsvConfig, from: string, name: string): boolean {
   if (name.trim() === "" || csv.views[name]) return false;
+  const order = viewOrder(csv);
   csv.views[name] = structuredClone(csv.views[from] ?? emptyView());
+  csv.order = [...order, name];
+  return true;
+}
+
+/** Cria uma visualização vazia do tipo dado, no fim da lista (o "Adicionar visualização" do Bases, D-068). */
+export function addView(csv: CsvConfig, name: string, type: (typeof VIEW_TYPES)[number]): boolean {
+  if (name.trim() === "" || csv.views[name]) return false;
+  const order = viewOrder(csv);
+  const view = emptyView();
+  setViewType(view, type);
+  csv.views[name] = view;
+  csv.order = [...order, name];
   return true;
 }
 
 export function renameView(csv: CsvConfig, from: string, to: string): boolean {
   if (from === "" || to.trim() === "" || !csv.views[from] || csv.views[to]) return false;
+  const order = viewOrder(csv).map((n) => (n === from ? to : n));
   csv.views[to] = csv.views[from]!;
   delete csv.views[from];
+  csv.order = order;
   return true;
 }
 
 export function deleteView(csv: CsvConfig, name: string): boolean {
   if (name === "" || !csv.views[name]) return false;
+  const order = viewOrder(csv).filter((n) => n !== name);
   delete csv.views[name];
+  csv.order = order;
   return true;
 }
 
+/** Leva a visualização para a posição dada da ordem (arrastar no menu, D-068). */
+export function moveView(csv: CsvConfig, name: string, to: number): boolean {
+  const order = viewOrder(csv);
+  const from = order.indexOf(name);
+  if (from < 0 || to < 0 || to >= order.length || from === to) return false;
+  order.splice(to, 0, order.splice(from, 1)[0]!);
+  csv.order = order;
+  return true;
+}
+
+/** As visualizações com nome, na ordem (D-068). */
 export function viewNames(csv: CsvConfig | undefined): string[] {
-  return csv ? Object.keys(csv.views).filter((n) => n !== "").sort() : [];
+  return viewOrder(csv).filter((n) => n !== "");
 }
 
 /** O exemplo da versão 1 (VIS-06), feito pelas mesmas funções do plugin. */

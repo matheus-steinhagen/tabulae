@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
   moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setFollow, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
+  addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder,
 } from "../src/view/config.js";
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
@@ -191,4 +192,45 @@ test("o seguir: ligado é follow: true, desligado sai a chave; outro valor é re
   assert.equal(bad.problems.length, 1);
   const good = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: true } } } }, quarantine: [] });
   assert.equal(good.config.csvs["D.csv"]!.views[""]!.follow, true);
+});
+
+test("a ordem das visualizações: a gravada, a padrão é a primeira, renomear mantém a posição (D-068)", () => {
+  const config = parseConfig(null).config;
+  const csv = csvConfig(config, "a.csv");
+  csv.views["Zeta"] = emptyView();
+  csv.views["2024"] = emptyView();
+  assert.deepEqual(viewOrder(csv), ["", "2024", "Zeta"], "sem ordem gravada: a sem nome, depois as outras em ordem alfabética");
+  assert.ok(addView(csv, "Alfa", "kanban"));
+  assert.equal(csv.views.Alfa!.type, "kanban");
+  assert.deepEqual(viewOrder(csv), ["", "2024", "Zeta", "Alfa"], "a nova vai para o fim");
+  assert.ok(!addView(csv, "Alfa", "table"), "nome repetido");
+  assert.ok(!addView(csv, " ", "table"), "nome vazio");
+  assert.ok(moveView(csv, "Alfa", 0));
+  assert.equal(defaultView(csv), "Alfa");
+  assert.ok(renameView(csv, "Alfa", "Beta"));
+  assert.deepEqual(viewOrder(csv), ["Beta", "", "2024", "Zeta"]);
+  assert.ok(saveViewAs(csv, "Beta", "Gama"));
+  assert.deepEqual(viewNames(csv), ["Beta", "2024", "Zeta", "Gama"]);
+  assert.ok(deleteView(csv, "Beta"));
+  assert.equal(defaultView(csv), "", "apagada a padrão, a seguinte vira a padrão");
+  assert.equal(freeViewName(csv, "Zeta"), "Zeta 2");
+  assert.equal(freeViewName(csv, "Nova"), "Nova");
+  const again = parseConfig(serialize(config)).config.csvs["a.csv"]!;
+  assert.deepEqual(viewOrder(again), viewOrder(csv), "a ordem volta do arquivo");
+  const broken = parseConfig({ schema: SCHEMA, csvs: { "b.csv": { intents: [], views: {}, order: "x" } } });
+  assert.deepEqual(broken.problems, ["b.csv (order)"]);
+});
+
+test("as colunas do menu Propriedades: ordem com as escondidas, mostrar, esconder todas (D-067)", () => {
+  const view = emptyView();
+  const file = ["a", "b", "c"];
+  setShown(view, "b", false);
+  assert.deepEqual(columnOrder(view, file, ["i"], ["f"]), ["a", "b", "c", "i", "f"]);
+  assert.deepEqual(displayColumns(view, file, ["i"], ["f"]), ["a", "c", "i", "f"]);
+  setColumnOrder(view, ["f", "b", "a", "c", "i"]);
+  assert.deepEqual(columnOrder(view, file, ["i"], ["f"]), ["f", "b", "a", "c", "i"], "a escondida guarda o lugar");
+  setShown(view, "b", true);
+  assert.deepEqual(view.hidden, []);
+  hideAll(view, columnOrder(view, file, ["i"], ["f"]));
+  assert.deepEqual(displayColumns(view, file, ["i"], ["f"]), []);
 });
