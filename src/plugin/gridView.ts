@@ -124,6 +124,8 @@
  *   esquerda; Grupos, Propriedades e a busca à direita (D-069). Grupos e
  *   Propriedades abrem menus suspensos presos ao botão; o segundo clique, um
  *   clique fora ou Esc fecham (D-070).
+ * - A contagem da barra só informa; o limite de linhas está em "Configurar
+ *   visualização"; as colunas escondidas não aparecem na barra (D-072).
  *
  * DEPENDÊNCIAS
  * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
@@ -138,7 +140,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -1052,6 +1054,8 @@ export class GridView extends FileView {
         this.setActive({ row: Math.min(this.active.row, Math.max(0, (this.proj?.rows.length ?? 1) - 1)), col: 0 });
       },
       options: (el) => this.layoutOptions(el),
+      limit: () => this.readView().limit ?? null,
+      setLimit: (n) => this.editView((v) => setViewLimit(v, n)),
       isDefault: () => defaultView(this.csv()) === this.viewName,
       makeDefault: () => this.editCsv((csv) => void moveView(csv, this.viewName, 0)),
       duplicate: () => {
@@ -1659,17 +1663,13 @@ export class GridView extends FileView {
     const shown = this.proj.shown.length;
     const matched = this.proj.matched;
     const count = shown < matched ? t("bar.rows_limited", { shown, matched }) : shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total });
-    const countEl = bar.createEl("button", { cls: "tabulae-bar-count", text: count, attr: { "aria-label": t("command.set_limit"), title: t("command.set_limit") } });
-    countEl.addEventListener("click", () => void this.setLimit());
+    // Como no Bases, a contagem só informa; o limite está em "Configurar visualização" (D-072).
+    bar.createSpan({ cls: "tabulae-bar-count", text: count });
     const view = this.readView();
     if (view.groupBy) {
       bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.group", { column: view.groupBy.property, dir: view.groupBy.direction === "DESC" ? "↓" : "↑" }) });
       const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_group") } });
       clear.addEventListener("click", () => this.clearGroup());
-    }
-    if (view.limit !== undefined) {
-      const l = bar.createEl("button", { cls: "tabulae-bar-item", text: t("bar.limit", { n: view.limit }), attr: { "aria-label": t("command.set_limit") } });
-      l.addEventListener("click", () => void this.setLimit());
     }
     bar.createDiv({ cls: "tabulae-bar-spacer" });
     // Grupos e Propriedades abrem menus suspensos presos ao botão (D-070); o botão
@@ -1717,10 +1717,6 @@ export class GridView extends FileView {
       bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.sort", { text: view.sort.map((k) => `${k.column} ${k.values ? "≡" : k.desc ? "↓" : "↑"}`).join(", ") }) });
       const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_sort") } });
       clear.addEventListener("click", () => this.clearSort());
-    }
-    if (view.hidden.length > 0) {
-      const h = bar.createEl("button", { cls: "tabulae-bar-item", text: tn("bar.hidden", view.hidden.length), attr: { "aria-label": t("command.show_all_columns") } });
-      h.addEventListener("click", () => this.showAllColumns());
     }
   }
 
@@ -2439,16 +2435,6 @@ export class GridView extends FileView {
   clearGroup(): void {
     this.clearFolds();
     this.editView((view) => setGroupBy(view, null));
-  }
-
-  /** Escolhe a altura das linhas (o rowHeight do Bases: baixa, média, alta, extra; D-053). */
-  /** Pede o limite de linhas; vazio tira o limite (o limit do Bases, D-052). */
-  async setLimit(): Promise<void> {
-    const view = this.readView();
-    const text = await askLines(this.app, t("limit.title"), view.limit === undefined ? "" : String(view.limit), (v) => (v.trim() === "" || /^[1-9]\d*$/.test(v.trim()) ? null : t("limit.invalid")));
-    if (text === null) return;
-    const n = text.trim() === "" ? null : Number(text.trim());
-    this.editView((v) => setViewLimit(v, n));
   }
 
   /** Recolhe ou abre um grupo; a escolha vale só nesta tela (D-052). */

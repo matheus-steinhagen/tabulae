@@ -129,8 +129,6 @@
   "bar.rows_filtered": "{shown} de {total} linhas",
   "bar.filter": "Filtro: {text}",
   "bar.sort": "Ordem: {text}",
-  "bar.hidden.one": "{n} coluna escondida",
-  "bar.hidden.other": "{n} colunas escondidas",
   "filter.title": "Filtrar por \"{column}\"",
   "filter.op": "Comparação",
   "filter.value": "Valor",
@@ -196,7 +194,6 @@
   "command.find_next": "Buscar a próxima",
   "command.group_by": "Agrupar por esta coluna (de novo: inverte a ordem dos grupos)",
   "command.clear_group": "Desagrupar",
-  "command.set_limit": "Limite de linhas…",
   "command.groups": "Grupos…",
   "series.months": "janeiro,fevereiro,março,abril,maio,junho,julho,agosto,setembro,outubro,novembro,dezembro",
   "series.months_short": "jan,fev,mar,abr,mai,jun,jul,ago,set,out,nov,dez",
@@ -248,11 +245,8 @@
   "command.row_search": "Filtrar as linhas pelo texto",
   "bar.rows_limited": "Mostrando {shown} de {matched}",
   "bar.group": "Grupos: {column} {dir}",
-  "bar.limit": "Limite: {n}",
   "bar.row_search": "Filtrar linhas…",
   "group.empty": "(sem valor)",
-  "limit.title": "Quantas linhas mostrar, no máximo (vazio: todas)",
-  "limit.invalid": "Escreva um número inteiro maior que zero, ou deixe vazio.",
   "command.find_previous": "Buscar a anterior",
   "function.sum": "SOMA",
   "function.subtotal": "SUBTOTAL",
@@ -424,5 +418,8 @@
   "command.columns_menu": "Propriedades…",
   "table.row_height": "Altura das linhas",
   "groups.placeholder": "Propriedade",
-  "columns.add_formula": "Adicionar fórmula"
+  "columns.add_formula": "Adicionar fórmula",
+  "limit.name": "Limitar número de linhas",
+  "limit.desc": "Vazio mostra todas.",
+  "limit.placeholder": "Todas"
 }

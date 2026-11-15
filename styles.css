@@ -289,3 +289,4 @@
 .tabulae-groupby-property:has(option[value=""]:checked) { color: var(--text-faint); }
 .tabulae-menu-modal .modal-content { padding: 0; }
 .tabulae-bar-labeled.is-active { background: var(--background-modifier-hover); }
+.tabulae-bar-count { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; user-select: none; }

@@ -51,8 +51,8 @@
  *   os marcadores, indentar e o separador da lista (D-055). O seguir
  *   (FollowOption) entra na tabela, nos cartões e na lista, não no kanban (D-061).
  * - askViewConfig(app, painel): "Configurar visualização", como a página do
- *   Bases: o nome, o leiaute e as opções do leiaute numa janela só, e o ⋮ com
- *   tornar padrão, duplicar e apagar (D-068).
+ *   Bases: o nome, o leiaute, o limite de linhas (D-072) e as opções do
+ *   leiaute numa janela só, e o ⋮ com tornar padrão, duplicar e apagar (D-068).
  * - askColumns(botão, estado, mudou, adicionar fórmula): as colunas da visualização, como o menu
  *   Propriedades do Bases (busca, caixa de mostrar, reordenar, ocultar ou
  *   mostrar tudo), aplicadas na hora (D-067). askColumns e askGroups abrem
@@ -81,7 +81,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -223,6 +223,9 @@ export interface ViewPanel {
   setType: (type: string) => void;
   /** Desenha as opções do tipo atual no elemento. */
   options: (el: HTMLElement) => void;
+  /** O limite de linhas (null: todas). */
+  limit: () => number | null;
+  setLimit: (n: number | null) => void;
   isDefault: () => boolean;
   makeDefault: () => void;
   /** Duplica; quem chama abre a configuração da cópia. */
@@ -280,6 +283,21 @@ export function askViewConfig(app: App, panel: ViewPanel, selectName = false): P
         panel.setType(v);
         options.empty();
         panel.options(options);
+      });
+    });
+    // O limite vale para todo leiaute: fica logo acima das opções dele (D-072).
+    new Setting(m.contentEl).setName(t("limit.name")).setDesc(t("limit.desc")).addText((x) => {
+      const current = panel.limit();
+      x.setPlaceholder(t("limit.placeholder")).setValue(current === null ? "" : String(current));
+      x.inputEl.type = "number";
+      x.inputEl.min = "1";
+      x.inputEl.addEventListener("change", () => {
+        const text = x.getValue().trim();
+        if (text === "") return panel.setLimit(null);
+        if (/^[1-9]\d*$/.test(text)) {
+          x.inputEl.removeClass("mod-error");
+          panel.setLimit(Number(text));
+        } else x.inputEl.addClass("mod-error");
       });
     });
     m.contentEl.appendChild(options);
