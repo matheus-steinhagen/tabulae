@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.25 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.26 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -294,6 +294,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-72 | **Grupos e Propriedades em menu suspenso, e a configuração só com o ⋮** (correções depois do teste da DEC-71): os botões "Grupos" e "Propriedades" abrem um menu suspenso preso ao botão, e não uma janela, como no Bases; a janela de editar a visualização fica só com o botão do menu (⋮), sem o de fechar, que ficava por cima dele e é dispensável, porque clicar fora já fecha. Decisão do Stein, 2026-11-14 |
 | DEC-73 | **Os menus iguais aos do Bases** (pelos prints que o Stein pôs na raiz do projeto): as bordas, a organização e a estrutura dos itens e os títulos dos menus Propriedades e Grupo ficam como os do Bases. Decisão do Stein, 2026-11-14 |
 | DEC-74 | **A barra mais limpa** (correções depois do teste da DEC-73): sai "N colunas escondidas" da barra, porque o menu Propriedades já mostra o que está oculto pelas caixas; a contagem ao lado da visualização só mostra quantas linhas a visualização exibe, como no Bases, e o limite de linhas vai para "Configurar visualização", junto da altura das linhas. Decisão do Stein, 2026-11-14 |
+| DEC-75 | **A P-07 é descartada**: o tabulae continua lendo todas as colunas do CSV pelo `record.query` e escondendo na tela as que a visualização não mostra; não se pede ao incisa só as colunas da visualização (GRD-14, PC-16). Decisão do Stein, 2026-11-14 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -749,3 +750,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.23 | 2026-11-14 | DEC-72: Grupos e Propriedades em menu suspenso; a configuração da visualização só com o ⋮ |
 | 1.24 | 2026-11-14 | DEC-73: os menus iguais aos do Bases |
 | 1.25 | 2026-11-14 | DEC-74: a contagem só informa; o limite na configuração da visualização; sem "colunas escondidas" na barra |
+| 1.26 | 2026-11-14 | DEC-75: a P-07 descartada |

@@ -254,7 +254,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 
 ### 4.3 O que não entra
 
-O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL); pedir ao incisa só as colunas da visualização (GRD-14, PC-16: fica para quando a medição mostrar o ganho; P-nn); várias visualizações do mesmo CSV compartilhando a leitura (VIS-05; feito na D-037: os painéis do mesmo CSV dividem a sessão); "apontar para outra coluna" no aviso de esquema (GRD-11; feito na D-040: a citação da coluna sumida é trocada em toda a configuração do CSV, e na edição, a D-038); os exemplos do `data.json` por versão no roteiro de release (VIS-06: entra o exemplo da versão 1, gerado pelo código, e o inválido; a migração, quando houver a versão 2).
+O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL); pedir ao incisa só as colunas da visualização (GRD-14, PC-16: descartado pelo Stein, DEC-75); várias visualizações do mesmo CSV compartilhando a leitura (VIS-05; feito na D-037: os painéis do mesmo CSV dividem a sessão); "apontar para outra coluna" no aviso de esquema (GRD-11; feito na D-040: a citação da coluna sumida é trocada em toda a configuração do CSV, e na edição, a D-038); os exemplos do `data.json` por versão no roteiro de release (VIS-06: entra o exemplo da versão 1, gerado pelo código, e o inválido; a migração, quando houver a versão 2).
 
 ### 4.4 A forma da configuração (versão 1)
 
