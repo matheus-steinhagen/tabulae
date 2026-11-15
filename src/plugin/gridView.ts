@@ -138,7 +138,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -1146,7 +1146,7 @@ export class GridView extends FileView {
         next.splice(c.to, 0, next.splice(from, 1)[0]!);
         this.editView((v) => setColumnOrder(v, next));
       }
-    });
+    }, () => void this.newFormulaColumn());
     this.gridEl.focus();
   }
 

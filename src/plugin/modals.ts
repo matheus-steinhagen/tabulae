@@ -53,12 +53,19 @@
  * - askViewConfig(app, painel): "Configurar visualização", como a página do
  *   Bases: o nome, o leiaute e as opções do leiaute numa janela só, e o ⋮ com
  *   tornar padrão, duplicar e apagar (D-068).
- * - askColumns(botão, estado, mudou): as colunas da visualização, como o menu
+ * - askColumns(botão, estado, mudou, adicionar fórmula): as colunas da visualização, como o menu
  *   Propriedades do Bases (busca, caixa de mostrar, reordenar, ocultar ou
  *   mostrar tudo), aplicadas na hora (D-067). askColumns e askGroups abrem
  *   num menu suspenso preso ao botão da barra, como no Bases: um só por vez,
  *   fechado por Esc, por um clique fora ou por closeDropdown(); openDropdownKey
  *   diz qual está aberto, pela chave data-tabulae-dropdown do botão (D-070).
+ * - Os menus têm a forma dos do Bases (D-071): a moldura do menu do Obsidian,
+ *   a busca com o ícone (SearchComponent) e a borda embaixo, os itens
+ *   compactos (caixa, ícone do tipo, nome; o oculto apagado) e o grupo de
+ *   ações com a borda em cima ("Adicionar fórmula", "Ocultar tudo"). Grupo:
+ *   o cabeçalho "Agrupar por" e uma linha com a coluna, a ordem (A → Z,
+ *   Z → A, Manual) e a lixeira; na manual, a lista dos grupos com a caixa, a
+ *   contagem e "Adicionar grupo". O menu das visualizações usa os mesmos itens.
  * - askViewConfig não tem o × de fechar: só o ⋮ (D-070).
  * - askViews(app, estado, ações): as visualizações, como o menu delas no
  *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, a seta para
@@ -74,7 +81,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -86,7 +93,7 @@
  *   nada, porque a faixa guarda o texto. Status: ativa.
  */
 
-import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, Setting, setIcon, type App } from "obsidian";
+import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, SearchComponent, Setting, setIcon, type App } from "obsidian";
 import { t } from "./locale.js";
 
 class Base<T> extends Modal {
@@ -391,64 +398,77 @@ export function askGroups(anchor: HTMLElement, columns: string[], state: () => G
     const render = () => {
       m.contentEl.empty();
       const s = state();
-      new Setting(m.contentEl).setName(t("groups.property")).addDropdown((d) => {
-        d.addOption("", t("groups.none"));
-        for (const c of columns) d.addOption(c, c);
-        d.setValue(s.property ?? "").onChange((x) => send({ kind: "property", property: x === "" ? null : x }));
-      });
-      if (s.property === null) return;
-      new Setting(m.contentEl).setName(t("groups.order")).addDropdown((d) =>
-        d
-          .addOption("ASC", t("groups.asc"))
-          .addOption("DESC", t("groups.desc"))
-          .addOption("MANUAL", t("groups.manual"))
-          .setValue(s.mode)
-          .onChange((x) => send({ kind: "mode", mode: x as GroupsState["mode"] })),
-      );
-      if (s.mode !== "MANUAL") return;
+      const section = m.contentEl.createDiv({ cls: "tabulae-menu-section" });
+      section.createDiv({ cls: "tabulae-menu-section-header", text: t("groups.property") });
+      const row = section.createDiv({ cls: "tabulae-groupby-row" });
+      const property = row.createEl("select", { cls: "dropdown tabulae-groupby-property" });
+      property.createEl("option", { value: "", text: t("groups.placeholder") }).disabled = true;
+      for (const c of columns) property.createEl("option", { value: c, text: c });
+      property.value = s.property ?? "";
+      property.addEventListener("change", () => send({ kind: "property", property: property.value === "" ? null : property.value }));
+      const direction = row.createEl("select", { cls: "dropdown tabulae-groupby-direction" });
+      for (const mode of ["ASC", "DESC", "MANUAL"] as const) direction.createEl("option", { value: mode, text: t(`groups.${mode.toLowerCase()}`) });
+      direction.value = s.mode;
+      direction.disabled = s.property === null;
+      direction.addEventListener("change", () => send({ kind: "mode", mode: direction.value as GroupsState["mode"] }));
+      new ExtraButtonComponent(row).setIcon("trash-2").setTooltip(t("command.clear_group")).setDisabled(s.property === null).onClick(() => send({ kind: "property", property: null }));
+      if (s.property === null || s.mode !== "MANUAL") return;
+      // A ordem manual (o groupOrder do Bases): a caixa mostra ou esconde, arrastar ou Alt+↑/↓ move.
       const visible = () => s.groups.filter((g) => g.visible).map((g) => g.key);
-      const all = s.groups.some((g) => g.visible);
-      new Setting(m.contentEl).addButton((b) =>
-        b.setButtonText(all ? t("groups.hide_all") : t("groups.show_all")).onClick(() => send({ kind: "order", order: all ? [] : s.groups.map((g) => g.key) })),
-      );
-      const list = m.contentEl.createDiv({ cls: "tabulae-groups-list" });
+      const list = m.contentEl.createDiv({ cls: "tabulae-menu-group tabulae-menu-scroll" });
+      let dragged: string | null = null;
+      const move = (key: string, target: string) => {
+        const keys = visible();
+        const at = keys.indexOf(key);
+        const to = keys.indexOf(target);
+        if (at < 0 || to < 0 || at === to) return;
+        keys.splice(to, 0, keys.splice(at, 1)[0]!);
+        send({ kind: "order", order: keys });
+      };
       s.groups.forEach((g, i) => {
-        const row = new Setting(list).setName(label(g.key)).setDesc(String(g.size));
-        row.addToggle((x) =>
-          x.setValue(g.visible).onChange((on) => {
-            const keys = s.groups.filter((h, j) => (j === i ? on : h.visible)).map((h) => h.key);
-            send({ kind: "order", order: keys });
-          }),
-        );
-        if (g.visible) {
-          const move = (by: number) => {
-            const keys = visible();
-            const at = keys.indexOf(g.key);
-            const to = at + by;
-            if (at < 0 || to < 0 || to >= keys.length) return;
-            keys.splice(to, 0, keys.splice(at, 1)[0]!);
-            send({ kind: "order", order: keys });
-          };
-          row.addExtraButton((b) => b.setIcon("arrow-up").setTooltip(t("groups.up")).onClick(() => move(-1)));
-          row.addExtraButton((b) => b.setIcon("arrow-down").setTooltip(t("groups.down")).onClick(() => move(1)));
-          row.settingEl.addEventListener("keydown", (e) => {
-            if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-              e.preventDefault();
-              move(e.key === "ArrowUp" ? -1 : 1);
-            }
-          });
-        }
+        const item = list.createDiv({ cls: "tabulae-menu-item", attr: { tabindex: "0", draggable: String(g.visible) } });
+        item.toggleClass("mod-hidden", !g.visible);
+        const box = item.createEl("input", { type: "checkbox" });
+        box.checked = g.visible;
+        box.addEventListener("change", () => send({ kind: "order", order: s.groups.filter((h, j) => (j === i ? box.checked : h.visible)).map((h) => h.key) }));
+        setIcon(item.createSpan({ cls: "tabulae-menu-item-icon mod-grab" }), "grip-vertical");
+        const info = item.createDiv({ cls: "tabulae-menu-item-info" });
+        info.createSpan({ cls: "tabulae-menu-item-name", text: label(g.key) });
+        item.createSpan({ cls: "tabulae-menu-item-count", text: String(g.size) });
+        if (!g.visible) return;
+        item.addEventListener("dragstart", (e) => {
+          dragged = g.key;
+          e.dataTransfer?.setData("text/plain", g.key);
+        });
+        item.addEventListener("dragover", (e) => {
+          if (dragged !== null) e.preventDefault();
+        });
+        item.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (dragged !== null) move(dragged, g.key);
+          dragged = null;
+        });
+        item.addEventListener("keydown", (e) => {
+          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+          e.preventDefault();
+          const keys = visible();
+          const target = keys[keys.indexOf(g.key) + (e.key === "ArrowUp" ? -1 : 1)];
+          if (target !== undefined) move(g.key, target);
+        });
       });
-      let added = "";
-      new Setting(m.contentEl)
-        .setName(t("groups.add"))
-        .addText((x) => x.setPlaceholder(t("groups.add_placeholder")).onChange((v) => (added = v.trim())))
-        .addButton((b) =>
-          b.setButtonText(t("groups.add_action")).onClick(() => {
-            if (added === "" || visible().includes(added)) return;
-            send({ kind: "order", order: [...visible(), added] });
-          }),
-        );
+      const add = list.createDiv({ cls: "tabulae-menu-item" });
+      setIcon(add.createSpan({ cls: "tabulae-menu-item-icon" }), "plus");
+      const input = add.createEl("input", { type: "text", cls: "tabulae-menu-inline-input", attr: { placeholder: t("groups.add") } });
+      input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const value = input.value.trim();
+        if (value === "" || visible().includes(value)) return;
+        send({ kind: "order", order: [...visible(), value] });
+      });
+      const actions = m.contentEl.createDiv({ cls: "tabulae-menu-group mod-actions" });
+      const all = s.groups.some((g) => g.visible);
+      menuAction(actions, all ? "eye-off" : "eye", all ? t("columns.hide_all") : t("columns.show_all"), () => send({ kind: "order", order: all ? [] : s.groups.map((g) => g.key) }));
     };
     render();
     m.open();
@@ -470,17 +490,15 @@ function sortableList<T>(
   text: (item: T) => string,
   paint: (row: HTMLElement, item: T) => void,
   move: (key: string, to: number) => void,
-  grip = true,
-): { render: () => void; search: HTMLInputElement } {
-  const search = el.createEl("input", { type: "search", cls: "tabulae-modal-input tabulae-sort-search", attr: { placeholder } });
-  search.value = initialSearch;
-  const list = el.createDiv({ cls: "tabulae-sort-list" });
+): { render: () => void; search: HTMLInputElement; list: HTMLElement } {
+  const search = new SearchComponent(el.createDiv({ cls: "tabulae-menu-search" })).setPlaceholder(placeholder).setValue(initialSearch);
+  const list = el.createDiv({ cls: "tabulae-menu-group tabulae-menu-scroll" });
   let dragged: string | null = null;
   const render = (focus?: string) => {
     list.empty();
     const all = items();
     const keys = all.map(key);
-    const query = search.value.trim().toLowerCase();
+    const query = search.getValue().trim().toLowerCase();
     const shown = all.filter((item) => query === "" || text(item).toLowerCase().includes(query));
     const moveTo = (from: string, target: string) => {
       const to = keys.indexOf(target);
@@ -490,8 +508,7 @@ function sortableList<T>(
     };
     shown.forEach((item, i) => {
       const k = key(item);
-      const row = list.createDiv({ cls: "tabulae-sort-row", attr: { tabindex: "0", draggable: "true" } });
-      if (grip) setIcon(row.createSpan({ cls: "tabulae-sort-grip" }), "grip-vertical");
+      const row = list.createDiv({ cls: "tabulae-menu-item", attr: { tabindex: "0", draggable: "true" } });
       paint(row, item);
       row.addEventListener("dragstart", (e) => {
         dragged = k;
@@ -518,9 +535,28 @@ function sortableList<T>(
       if (k === focus) row.focus();
     });
   };
-  search.addEventListener("input", () => render());
-  return { render: () => render(), search };
+  search.onChange(() => render());
+  return { render: () => render(), search: search.inputEl, list };
 }
+
+/** Um item de ação no fim de um menu (o grupo mod-actions do Bases): o ícone e o texto. */
+function menuAction(parent: HTMLElement, icon: string, text: string, run: () => void): HTMLElement {
+  const item = parent.createDiv({ cls: "tabulae-menu-item tabulae-menu-action", attr: { tabindex: "0" } });
+  const info = item.createDiv({ cls: "tabulae-menu-item-info" });
+  setIcon(info.createSpan({ cls: "tabulae-menu-item-icon" }), icon);
+  info.createSpan({ cls: "tabulae-menu-item-name", text });
+  item.addEventListener("click", run);
+  item.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      run();
+    }
+  });
+  return item;
+}
+
+/** O ícone de cada tipo de coluna no menu Propriedades, como o ícone do tipo da propriedade no Bases. */
+const COLUMN_ICONS = { file: "text", intent: "circle-dashed", formula: "square-function" } as const;
 
 export interface ColumnEntry {
   name: string;
@@ -535,31 +571,43 @@ export type ColumnsChange = { kind: "shown"; name: string; on: boolean } | { kin
  * cada coluna com a caixa de mostrar, a ordem por arrastar ou Alt+↑/↓, e
  * "Ocultar tudo" ou "Mostrar tudo". Cada mudança é aplicada na hora.
  */
-export function askColumns(anchor: HTMLElement, state: () => ColumnEntry[], change: (c: ColumnsChange) => void): Promise<void> {
+export function askColumns(anchor: HTMLElement, state: () => ColumnEntry[], change: (c: ColumnsChange) => void, addFormula: () => void): Promise<void> {
   return new Promise((resolve) => {
     const m = dropdown(anchor, resolve);
-    let toggleAll: Setting | null = null;
-    const paintAll = () => {
-      const any = state().some((c) => c.shown);
-      toggleAll?.clear().addButton((b) => b.setButtonText(any ? t("columns.hide_all") : t("columns.show_all")).onClick(() => send({ kind: "all", on: !any })));
-    };
+    m.el.addClass("mod-properties");
     const send = (c: ColumnsChange) => {
       change(c);
       list.render();
-      paintAll();
+      paintActions();
     };
     const list = sortableList(m.contentEl, t("columns.search"), "", state, (c) => c.name, (c) => c.name, (row, c) => {
-      const box = row.createEl("input", { type: "checkbox", cls: "tabulae-sort-check-box" });
+      row.toggleClass("mod-hidden", !c.shown);
+      const box = row.createEl("input", { type: "checkbox" });
       box.checked = c.shown;
       box.addEventListener("change", () => send({ kind: "shown", name: c.name, on: box.checked }));
-      const label = row.createDiv({ cls: "tabulae-sort-label" });
-      label.createSpan({ text: c.name });
-      if (c.kind !== "file") label.createSpan({ cls: "tabulae-hint", text: ` ${t(`columns.kind_${c.kind}`)}` });
-      label.addEventListener("click", () => send({ kind: "shown", name: c.name, on: !c.shown }));
+      const info = row.createDiv({ cls: "tabulae-menu-item-info" });
+      setIcon(info.createSpan({ cls: "tabulae-menu-item-icon mod-grab", attr: { "aria-label": t(`columns.kind_${c.kind}`) } }), COLUMN_ICONS[c.kind]);
+      info.createSpan({ cls: "tabulae-menu-item-name", text: c.name });
+      info.addEventListener("click", () => send({ kind: "shown", name: c.name, on: !c.shown }));
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target === row) {
+          e.preventDefault();
+          send({ kind: "shown", name: c.name, on: !c.shown });
+        }
+      });
     }, (name, to) => change({ kind: "order", name, to }));
-    toggleAll = new Setting(m.contentEl);
+    const actions = m.contentEl.createDiv({ cls: "tabulae-menu-group mod-actions" });
+    const paintActions = () => {
+      actions.empty();
+      menuAction(actions, "square-function", t("columns.add_formula"), () => {
+        m.finish();
+        addFormula();
+      });
+      const any = state().some((c) => c.shown);
+      menuAction(actions, any ? "eye-off" : "eye", any ? t("columns.hide_all") : t("columns.show_all"), () => send({ kind: "all", on: !any }));
+    };
     list.render();
-    paintAll();
+    paintActions();
     m.open();
     list.search.focus();
   });
@@ -590,11 +638,13 @@ export interface ViewActions {
 export function askViews(app: App, state: () => ViewEntry[], actions: ViewActions): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
+    m.modalEl.addClass("tabulae-menu-modal");
     m.titleEl.setText(t("views.title"));
     const list = sortableList(m.contentEl, t("views.search"), "", state, (v) => v.name, (v) => v.label, (row, v) => {
-      if (v.active) row.addClass("is-active");
-      setIcon(row.createSpan({ cls: "tabulae-sort-icon" }), v.icon);
-      const label = row.createDiv({ cls: "tabulae-sort-label", text: v.label });
+      row.toggleClass("mod-active", v.active);
+      const label = row.createDiv({ cls: "tabulae-menu-item-info" });
+      setIcon(label.createSpan({ cls: "tabulae-menu-item-icon mod-grab" }), v.icon);
+      label.createSpan({ cls: "tabulae-menu-item-name", text: v.label });
       label.addEventListener("click", () => {
         m.finish(undefined);
         actions.open(v.name);
@@ -615,21 +665,11 @@ export function askViews(app: App, state: () => ViewEntry[], actions: ViewAction
         }
       });
       new ExtraButtonComponent(row).setIcon("chevron-right").setTooltip(t("views.configure")).onClick(configure);
-    }, (name, to) => actions.move(name, to), false);
-    const add = m.contentEl.createDiv({ cls: "tabulae-sort-row tabulae-sort-add", attr: { tabindex: "0" } });
-    setIcon(add.createSpan({ cls: "tabulae-sort-icon" }), "plus");
-    add.createDiv({ cls: "tabulae-sort-label", text: t("views.add") });
-    const doAdd = () => {
+    }, (name, to) => actions.move(name, to));
+    menuAction(m.contentEl.createDiv({ cls: "tabulae-menu-group mod-actions" }), "plus", t("views.add"), () => {
       const suggested = list.search.value.trim();
       m.finish(undefined);
       actions.add(suggested);
-    };
-    add.addEventListener("click", doAdd);
-    add.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        doAdd();
-      }
     });
     list.render();
     m.open();

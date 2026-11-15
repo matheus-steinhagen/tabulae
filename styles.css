@@ -243,28 +243,49 @@
 .tabulae-value-empty { color: var(--text-faint); }
 .tabulae-cell.is-list .tabulae-value-item { color: var(--text-normal); }
 
-/* Os menus das colunas e das visualizações, como os do Bases (D-067, D-068). */
-.tabulae-sort-search { margin-bottom: 8px; }
-.tabulae-sort-list { display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; }
-.tabulae-sort-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius-s); outline: none; }
-.tabulae-sort-row:hover, .tabulae-sort-row:focus { background: var(--background-modifier-hover); }
-.tabulae-sort-row.is-active { color: var(--text-accent); }
-.tabulae-sort-row.is-dragging { opacity: 0.5; }
-.tabulae-sort-grip { color: var(--text-faint); cursor: grab; display: flex; }
-.tabulae-sort-icon, .tabulae-sort-check { display: flex; }
-.tabulae-sort-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .tabulae-bar-view, .tabulae-bar-labeled { display: inline-flex; align-items: center; gap: 4px; }
 .tabulae-bar-icon-span { display: flex; }
 .tabulae-bar-icon-span svg { width: 14px; height: 14px; }
 /* Como no Bases: a visualização e a contagem à esquerda, o resto à direita. */
 .tabulae-bar-spacer { flex: 1; }
 .tabulae-config-title { display: flex; align-items: center; justify-content: space-between; }
-.tabulae-sort-add { cursor: pointer; margin-top: 4px; }
 .tabulae-bar-aux { display: flex; color: var(--text-muted); }
 .tabulae-bar-aux svg { width: 14px; height: 14px; }
 
-/* Os menus suspensos da barra, como os do Bases (bases-toolbar-menu-container, D-070). */
-.tabulae-dropdown { position: fixed; z-index: var(--layer-menu); width: 320px; max-width: calc(100vw - 16px); overflow-y: auto; background: var(--background-primary); border: 1px solid var(--background-modifier-border-hover); border-radius: var(--radius-m); box-shadow: var(--shadow-s); padding: var(--size-4-2); outline: none; }
-.tabulae-dropdown .setting-item { padding: var(--size-2-3) 0; }
-.tabulae-dropdown .tabulae-sort-list { max-height: none; }
+/*
+ * Os menus da barra, como os do Bases (D-070, D-071): a moldura do menu do
+ * Obsidian (--menu-*), a busca com borda embaixo, os itens compactos (caixa,
+ * ícone, nome; o oculto apagado) e o grupo de ações com borda em cima. Os
+ * valores são os do app.css do Obsidian 1.14.5 para bases-toolbar-menu.
+ */
+.tabulae-dropdown { position: fixed; z-index: var(--layer-popover); display: flex; flex-direction: column; min-width: 220px; max-width: 300px; background-color: var(--menu-background); border: var(--menu-border-width) solid var(--menu-border-color); border-radius: var(--menu-radius); box-shadow: var(--menu-shadow); outline: none; --icon-size: var(--icon-s); --icon-stroke: var(--icon-s-stroke-width); }
+.tabulae-dropdown.mod-properties { width: 300px; }
+.tabulae-dropdown-content { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.tabulae-menu-search { margin-top: var(--size-4-1); padding-bottom: var(--size-2-1); border-bottom: var(--border-width) solid var(--background-modifier-border); --search-icon-color: var(--text-faint); }
+.tabulae-menu-search input[type=search] { border: 0; box-shadow: none; background-color: transparent; }
+.tabulae-menu-group { display: flex; flex-direction: column; padding: var(--size-2-3); }
+.tabulae-menu-scroll { flex-shrink: 1; overflow-y: auto; min-height: 0; }
+.tabulae-menu-group.mod-actions { border-top: var(--border-width) solid var(--background-modifier-border); padding: var(--size-4-1); }
+.tabulae-menu-item { display: flex; align-items: center; gap: var(--size-4-2); width: 100%; padding: var(--size-2-2); padding-inline-start: var(--size-2-3); border-radius: var(--radius-s); outline: none; cursor: var(--cursor); }
+.tabulae-menu-item:hover, .tabulae-menu-item:focus-visible { background-color: var(--background-modifier-hover); }
+.tabulae-menu-item input[type=checkbox] { flex-shrink: 0; margin: 0; }
+.tabulae-menu-item.mod-hidden { --icon-color: var(--text-faint); color: var(--text-faint); }
+.tabulae-menu-item.mod-active { --icon-color: var(--text-normal); font-weight: var(--font-medium); }
+.tabulae-menu-item.is-dragging { opacity: 0.5; }
+.tabulae-menu-item .clickable-icon { margin: calc(var(--size-2-2) * -1); padding: var(--size-2-2); }
+.tabulae-menu-item-info { display: flex; align-items: center; gap: var(--size-4-2); font-size: var(--font-ui-small); flex-grow: 1; overflow: hidden; }
+.tabulae-menu-item-icon { display: flex; align-items: center; color: var(--icon-color); user-select: none; }
+.tabulae-menu-item-icon.mod-grab { cursor: grab; }
+.tabulae-menu-item-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tabulae-menu-item-count { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; padding-inline-end: var(--size-2-2); }
+.tabulae-menu-action .tabulae-menu-item-icon { color: var(--text-muted); }
+.tabulae-menu-inline-input { flex: 1; min-width: 0; border: 0; box-shadow: none; background: transparent; font-size: var(--font-ui-small); padding: 0; height: auto; }
+.tabulae-menu-section { padding: var(--size-2-1); }
+.tabulae-menu-section-header { display: flex; align-items: center; padding: var(--size-4-2) var(--size-4-3); color: var(--text-normal); font-weight: var(--font-medium); font-size: var(--font-ui-small); }
+.tabulae-groupby-row { display: flex; align-items: center; gap: var(--size-4-1); margin: 0 var(--size-4-2) var(--size-4-2); padding-inline-end: var(--size-2-3); border-radius: var(--radius-s); background-color: var(--background-modifier-form-field); }
+.tabulae-groupby-row select { box-shadow: none; background-color: transparent; font-size: var(--font-ui-small); }
+.tabulae-groupby-property { flex-grow: 1; max-width: 14em; }
+.tabulae-groupby-direction { min-width: 5.25em; border-left: var(--border-width) solid var(--background-modifier-border); border-radius: 0; }
+.tabulae-groupby-property:has(option[value=""]:checked) { color: var(--text-faint); }
+.tabulae-menu-modal .modal-content { padding: 0; }
 .tabulae-bar-labeled.is-active { background: var(--background-modifier-hover); }
