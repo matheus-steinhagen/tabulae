@@ -2,6 +2,10 @@
 
 Este arquivo é lido no início de toda sessão. Siga-o sem exceção. Ele guarda hábitos de trabalho; **o que construir está na fonte da verdade**, abaixo.
 
+As regras comuns a todas as aplicações (usuário, regras de trabalho, cabeçalho, livros de pendências, máquinas) estão no arquivo abaixo, mantido pelo sênior, e não se repetem aqui:
+
+@~/dev/senior/ecossistema.md
+
 ## O projeto
 
 O tabulae é um plugin do Obsidian que abre, mostra e edita os CSVs da vault dentro do próprio Obsidian, como o Bases faz com as notas (DEC-05 do diário). Um CSV é uma coleção de itens sem corpo: notas que não precisam da burocracia de um `.md` cada (DEC-03). **O tabulae faz parte do ecossistema do Obsidian, não do ecossistema do Alfred**; os dois ecossistemas trabalham juntos (DEC-49). Hoje o tabulae é a **apresentação**: toda leitura e toda gravação passam pelo incisa, pelo protocolo (`incisa --protocol`) (R-02, DEC-18). Ele não é chamado pelo Alfred; é um cliente do incisa, com o `caller` `tabulae`. **Depois** (DEC-49, P-01), o estritamente necessário é reimplementado no tabulae, para ele ficar independente do incisa no desktop e no celular; até lá, a parceria serve também para melhorar o incisa, e nada de regra de CSV própria antes da hora. É de uso pessoal na v1; a loja de plugins do Obsidian e o celular ficam para a v2 (DEC-15).
@@ -16,45 +20,38 @@ O nome são as *tabulae*, as tábuas dos registros públicos que o Tabularium de
 4. Quando houver especificação (`docs/especificacao.md`), ela manda no que construir, e o diário passa a explicar a origem das decisões. As decisões de implementação irão para `docs/decisoes.md` (D-001…), em tabela, citadas nos cabeçalhos dos arquivos, como na excepta, no praeco e no speculum.
 
 - Contradição ou lacuna: **pare e pergunte** ao Stein, com opções e uma recomendação. Nunca resolva sozinho uma decisão de produto.
-- **Juiz do diário:** ao consolidar uma revisão, teste antes as objeções técnicas que forem testáveis; nunca mude uma decisão `aceito` sem o Stein; números de desempenho são **gerados** por script, nunca digitados; uma sondagem feita à mão é marcada como sondagem.
-- **Uma decisão do Stein vai para o diário na mesma entrega** em que é tomada; nunca fica no livro de pendências como "levar ao diário".
 
-## Quem é o usuário e como ele trabalha
+## Como o Stein quer a conversa aqui
 
-- Responda em **português**. Chame o usuário de **Stein** ou "você", nunca com pronome de gênero.
-- **Só vai para um documento o que o Stein afirmou como certo.** Uma discussão em andamento fica na conversa; uma proposta vai com o status `proposto`, e uma ideia do Stein ainda sem decisão vai marcada como ideia dele.
-- **Dê opinião de sênior e sustente-a**, sem narrativa quando ele pedir só a opinião. Mude de posição só diante de um argumento novo, e diga qual foi.
-- **Simplifique primeiro:** antes de propor uma forma nova, confira se o que já existe faz o trabalho (no Obsidian, no Bases, no incisa). Nas perguntas, dê exemplos concretos.
 - **Estimule a discussão:** além de propor, levante as perguntas que o assunto abre, os pontos fracos e os pontos cegos.
-- **O Stein decide o negócio; você decide a técnica (DEC-25).** O Stein fica nas regras de negócio, no que o cliente quer e nas regras invioláveis. Escolhas técnicas (ferramentas, testes, arquitetura, estratégias) são suas: o mais fácil, o mais leve e o que melhor atenda, registradas no diário como `decidido (juiz)`, sem devolvê-las a ele. O seu foco é o desempenho, as estratégias de implementação, a resolução dos pontos fracos e cegos, o que não está sendo discutido e, **acima de tudo, as ferramentas e possibilidades que vêm de graça com o que já está sendo feito**.
-- Pergunte só o que é ambíguo de verdade no negócio. O que decorre das decisões, ou é a opção que você recomendaria, escolha e liste em "Decisões tomadas sem consulta".
+- **O foco técnico (DEC-25):** o desempenho, as estratégias de implementação, a resolução dos pontos fracos e cegos, o que não está sendo discutido e, **acima de tudo, as ferramentas e possibilidades que vêm de graça com o que já está sendo feito**. As escolhas técnicas vão para o diário como `decidido (juiz)`.
 
 ## Regras de trabalho
 
-1. **Uma etapa por vez.** Nada fora da etapa atual sem o "pode implementar" do Stein.
-2. **Sem duplicação.** Uma regra vive num lugar só. **O tabulae não tem regra própria de CSV** (R-02): a forma do arquivo, as aspas, o separador, a gravação, o undo e o histórico são do incisa. Nada da fonte da verdade é copiado para outro documento: aponte.
+Os números são estáveis, porque o código e os documentos os citam. Uma regra marcada com § está em `~/dev/senior/ecossistema.md`, nessa seção, e não se repete aqui.
+
+1. **Uma etapa por vez.** §3.1.
+2. **Sem duplicação.** §3.2. **O tabulae não tem regra própria de CSV** (R-02): a forma do arquivo, as aspas, o separador, a gravação, o undo e o histórico são do incisa.
 3. **A fronteira** (DEC-18): tudo o que grava o arquivo é do incisa, mesmo que só o tabulae precise; tudo o que só lê ou mostra é do tabulae, a menos que o Alfred também precise.
-4. **Nada do tabulae altera outra aplicação.** O que ele precisa do incisa, do Alfred ou de outra aplicação vira pendência no livro geral.
+4. **Nada desta aplicação altera outra**; o que ela precisa de outra vira pendência no livro geral. §3.3.
 5. **O Obsidian é soberano** nas regras dele (links, propriedades, nomes de arquivo). O tabulae pode fazer mais que o Obsidian, nunca contradizê-lo.
-6. **Sem gambiarras.** Corrija na causa. **Código morto é removido.**
-7. **Idiomas.** Código, identificadores, chaves de configuração e nomes de arquivo em **inglês**; docstrings, comentários e documentação em **português**. Nenhuma palavra de idioma humano presa ao código (R-10 do Alfred): os textos da interface, os nomes das funções de fórmula (`SOMA`/`SUM`), os meses e os dias da semana das séries vêm de arquivos de locale.
-8. **Ao alterar um arquivo, atualize o cabeçalho dele na mesma entrega.** O cabeçalho explica o porquê e cita a decisão de onde vem.
-9. **Privacidade:** nunca leia nem teste contra a vault real nem a configuração real do Alfred. Monte uma vault de teste com dados inventados, numa pasta de `mktemp -d`. Nomes reais de pessoas que apareçam numa conversa nunca vão para testes, documentos ou exemplos.
-10. **Testes feitos à mão rodam só numa pasta de `mktemp -d`**, com caminhos absolutos e `set -e`.
-11. **Antes de instalar software** (o `npm`, pacotes, o próprio plugin numa vault), peça permissão.
-12. **Commit só quando o Stein pedir.** Mensagens em português.
-13. **Procure os pontos fracos e cegos do sistema inteiro** a cada rodada, e não só do item em mãos.
-14. **Todo resumo final** tem a seção "Documentação" (o que foi atualizado e por quê; ou, para cada documento não alterado, por que não precisava mudar) e, quando houver, "Decisões tomadas sem consulta".
+6. **Sem gambiarras; código morto é removido.** §3.4.
+7. **Idiomas.** §3.5. Os textos da interface, os nomes das funções de fórmula (`SOMA`/`SUM`), os meses e os dias da semana das séries vêm de arquivos de locale (R-10 do Alfred).
+8. **Ao alterar um arquivo, atualize o cabeçalho dele na mesma entrega**, citando a decisão de onde vem. §3.6.
+9. **Nunca dados reais; sandbox com dados inventados.** §3.8.
+10. **Testes feitos à mão** só numa pasta de `mktemp -d -p "$HOME/.cache"`, com `set -e`. §3.9.
+11. **Antes de instalar software ou baixar modelos, peça permissão**; compare ferramenta de agente com o que já está instalado. §3.12. Vale para o `npm`, os pacotes e o próprio plugin numa vault.
+12. **Commit só quando o Stein pedir.** §3.13.
+13. **Procure os pontos fracos e cegos do sistema inteiro.** §3.14.
+14. **Todo resumo final** tem "Documentação" e "Decisões tomadas sem consulta". §3.15.
 
-## Cabeçalho obrigatório de todo arquivo de código
+## Cabeçalho obrigatório
 
-O mesmo padrão do incisa, da excepta, do praeco e do speculum, adaptado ao TypeScript: um bloco `/** … */` no topo de cada `.ts`, com exatamente estas seções, nesta ordem, cada título sozinho na linha: caminho relativo do arquivo; `O QUE É`; `POR QUE EXISTE`; `CONTRATO`; `DEPENDÊNCIAS` (`Pode importar:` e `Não pode importar:`, com módulos de `src/`); `TESTES`; `REFERÊNCIAS` (seções da especificação e IDs D-xxx, nunca uma decisão revogada); `NOTAS PARA IA`; `DIÁRIO DE DECISÕES` (decisões locais `L-01`…, com data, "Por quê:" e status). Um teste de cabeçalhos confere tudo isso desde o primeiro módulo, inclusive os imports reais contra as dependências declaradas. A forma exata do teste é decidida na especificação.
+O padrão está em `~/dev/senior/ecossistema.md`, seção 6, no bloco `/** … */` do topo de cada `.ts`, com `DEPENDÊNCIAS` em módulos de `src/`. A forma exata do teste é decidida na especificação.
 
-## Livros de pendências
+## Livro próprio
 
-- **Livro próprio:** `docs/pendencias.md` (IDs `P-nn`). Toda pendência do tabulae, inclusive o que o Stein deixa para versões posteriores, é registrada aqui, na hora, na seção da prioridade dela e na posição do mais simples ao mais complexo (ordem do Stein, 2026-11-12); os IDs nunca mudam.
-- **Livro geral:** `~/dev/pendencias-gerais.md`. Uma pendência de **outra** aplicação (inclusive do incisa e do Alfred) encontrada aqui vai para lá, na seção dela, com o próximo `G-nn`. Nunca escreva no livro próprio de outra aplicação.
-- **Ao retomar:** leia a seção do tabulae no livro geral; traga cada pendência para o livro próprio, sem duplicar; apague-a do livro geral; peça ao Stein que reordene o livro próprio.
+`docs/pendencias.md` (IDs `P-nn`), inclusive o que o Stein deixa para versões posteriores, na seção da prioridade dela e na posição do mais simples ao mais complexo (ordem do Stein, 2026-11-12); os IDs nunca mudam.
 
 ## Ambiente
 
