@@ -41,7 +41,7 @@
  *   editáveis (o de leitura só mostra), e o nome quando há (null: sem
  *   nome; editable false: só mostra); devolve { name, values } com o que
  *   está nos campos ao gravar, ou null (DEC-53, D-050).
- * - askGroups(app, colunas, estado, mudou, rótulo): os grupos (a coluna, a
+ * - askGroups(botão, colunas, estado, mudou, rótulo): os grupos (a coluna, a
  *   ordem crescente, decrescente ou manual e, na manual, a lista dos grupos),
  *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
  * - tableSettings, cardSettings e listSettings desenham as opções de cada
@@ -53,9 +53,13 @@
  * - askViewConfig(app, painel): "Configurar visualização", como a página do
  *   Bases: o nome, o leiaute e as opções do leiaute numa janela só, e o ⋮ com
  *   tornar padrão, duplicar e apagar (D-068).
- * - askColumns(app, estado, mudou): as colunas da visualização, como o menu
+ * - askColumns(botão, estado, mudou): as colunas da visualização, como o menu
  *   Propriedades do Bases (busca, caixa de mostrar, reordenar, ocultar ou
- *   mostrar tudo), aplicadas na hora (D-067).
+ *   mostrar tudo), aplicadas na hora (D-067). askColumns e askGroups abrem
+ *   num menu suspenso preso ao botão da barra, como no Bases: um só por vez,
+ *   fechado por Esc, por um clique fora ou por closeDropdown(); openDropdownKey
+ *   diz qual está aberto, pela chave data-tabulae-dropdown do botão (D-070).
+ * - askViewConfig não tem o × de fechar: só o ⋮ (D-070).
  * - askViews(app, estado, ações): as visualizações, como o menu delas no
  *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, a seta para
  *   configurar, adicionar) (D-068).
@@ -70,7 +74,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -228,6 +232,8 @@ export interface ViewPanel {
 export function askViewConfig(app: App, panel: ViewPanel, selectName = false): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
+    // Só o ⋮ no título, como no Bases: clicar fora ou Esc fecha, e o × ficava sob o ⋮.
+    m.modalEl.querySelector(".modal-close-button")?.remove();
     m.titleEl.addClass("tabulae-config-title");
     m.titleEl.createSpan({ text: t("views.configure") });
     new ExtraButtonComponent(m.titleEl).setIcon("more-vertical").setTooltip(t("views.more")).onClick(() => {
@@ -275,6 +281,89 @@ export function askViewConfig(app: App, panel: ViewPanel, selectName = false): P
   });
 }
 
+/**
+ * Um menu suspenso preso a um botão, como os da barra do Bases
+ * (bases-toolbar-menu-container): abre logo abaixo do botão, cabe na janela, e
+ * fecha com Esc, com um clique fora ou com close(). Tem a mesma forma da Base
+ * (contentEl, open, finish), para o conteúdo ser o mesmo de uma janela.
+ */
+class Dropdown {
+  readonly titleEl = createDiv();
+  readonly el: HTMLElement;
+  readonly contentEl: HTMLElement;
+  private done = false;
+  private readonly outside = (e: MouseEvent) => {
+    const target = e.target as Node | null;
+    if (target && this.el.contains(target)) return;
+    // O botão do menu (mesmo redesenhado) fica com o clique: ele fecha o menu.
+    if (target instanceof Element && target.closest(`[data-tabulae-dropdown="${this.key}"]`)) return;
+    // Os menus do Obsidian abertos de dentro (um Menu) ficam fora do elemento.
+    if (target instanceof HTMLElement && target.closest(".menu")) return;
+    this.finish();
+  };
+  readonly key: string;
+  constructor(private readonly anchor: HTMLElement, private readonly resolve: () => void) {
+    this.key = anchor.dataset.tabulaeDropdown ?? "";
+    this.el = anchor.doc.body.createDiv({ cls: "tabulae-dropdown", attr: { tabindex: "-1" } });
+    this.contentEl = this.el.createDiv({ cls: "tabulae-dropdown-content" });
+    this.el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.finish();
+      }
+    });
+  }
+  open(): void {
+    const rect = this.anchor.getBoundingClientRect();
+    const win = this.anchor.win;
+    const top = rect.bottom + 4;
+    this.el.style.top = `${top}px`;
+    this.el.style.maxHeight = `${Math.max(160, win.innerHeight - top - 16)}px`;
+    const width = this.el.offsetWidth;
+    this.el.style.left = `${Math.max(8, Math.min(rect.left, win.innerWidth - width - 8))}px`;
+    this.anchor.addClass("is-active");
+    if (!this.el.contains(this.anchor.doc.activeElement)) this.el.focus();
+    this.anchor.doc.addEventListener("mousedown", this.outside, true);
+  }
+  finish(): void {
+    if (this.done) return;
+    this.done = true;
+    this.anchor.doc.removeEventListener("mousedown", this.outside, true);
+    this.anchor.doc.querySelectorAll(`[data-tabulae-dropdown="${this.key}"]`).forEach((b) => b.removeClass("is-active"));
+    this.el.remove();
+    this.resolve();
+  }
+}
+
+/** O menu suspenso aberto por último, um só por vez, como no Bases. */
+let openDropdown: Dropdown | null = null;
+
+function dropdown(anchor: HTMLElement, resolve: () => void): Dropdown {
+  openDropdown?.finish();
+  const d = new Dropdown(anchor, () => {
+    if (openDropdown === d) openDropdown = null;
+    resolve();
+  });
+  openDropdown = d;
+  return d;
+}
+
+/** Fecha o menu suspenso aberto, se há (a grade fechou, o botão foi clicado de novo). */
+export function closeDropdown(): boolean {
+  if (!openDropdown) return false;
+  openDropdown.finish();
+  return true;
+}
+
+/**
+ * A chave (data-tabulae-dropdown do botão) do menu suspenso aberto, ou null:
+ * o segundo clique no botão fecha, e o botão redesenhado continua marcado.
+ */
+export function openDropdownKey(): string | null {
+  return openDropdown?.key ?? null;
+}
+
 export interface GroupsState {
   property: string | null;
   mode: "ASC" | "DESC" | "MANUAL";
@@ -292,10 +381,9 @@ export type GroupsChange =
  * mostrar todos, esconder todos e adicionar um grupo vazio. Cada mudança é
  * aplicada na hora; a janela relê o estado depois de cada uma.
  */
-export function askGroups(app: App, columns: string[], state: () => GroupsState, change: (c: GroupsChange) => void, label: (key: string) => string): Promise<void> {
+export function askGroups(anchor: HTMLElement, columns: string[], state: () => GroupsState, change: (c: GroupsChange) => void, label: (key: string) => string): Promise<void> {
   return new Promise((resolve) => {
-    const m = new Base<void>(app, resolve, undefined);
-    m.titleEl.setText(t("groups.title"));
+    const m = dropdown(anchor, resolve);
     const send = (c: GroupsChange) => {
       change(c);
       render();
@@ -447,10 +535,9 @@ export type ColumnsChange = { kind: "shown"; name: string; on: boolean } | { kin
  * cada coluna com a caixa de mostrar, a ordem por arrastar ou Alt+↑/↓, e
  * "Ocultar tudo" ou "Mostrar tudo". Cada mudança é aplicada na hora.
  */
-export function askColumns(app: App, state: () => ColumnEntry[], change: (c: ColumnsChange) => void): Promise<void> {
+export function askColumns(anchor: HTMLElement, state: () => ColumnEntry[], change: (c: ColumnsChange) => void): Promise<void> {
   return new Promise((resolve) => {
-    const m = new Base<void>(app, resolve, undefined);
-    m.titleEl.setText(t("columns.title"));
+    const m = dropdown(anchor, resolve);
     let toggleAll: Setting | null = null;
     const paintAll = () => {
       const any = state().some((c) => c.shown);

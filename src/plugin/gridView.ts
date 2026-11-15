@@ -121,7 +121,9 @@
  * - configureView(nome) é "Configurar visualização": o nome, o leiaute e as
  *   opções do leiaute (layoutOptions) numa janela, e o ⋮ com tornar padrão,
  *   duplicar e apagar. A barra é a do Bases: a visualização e a contagem à
- *   esquerda; Grupos, Propriedades e a busca à direita (D-069).
+ *   esquerda; Grupos, Propriedades e a busca à direita (D-069). Grupos e
+ *   Propriedades abrem menus suspensos presos ao botão; o segundo clique, um
+ *   clique fora ou Esc fecham (D-070).
  *
  * DEPENDÊNCIAS
  * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
@@ -136,7 +138,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -194,7 +196,7 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askColumns, askComparison, askGroups, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type ColumnsChange, type FollowOption, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
+import { askColumns, askComparison, askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type ColumnsChange, type FollowOption, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
@@ -509,6 +511,7 @@ export class GridView extends FileView {
   }
 
   async onClose(): Promise<void> {
+    if (openDropdownKey() !== null && this.barEl.querySelector(".is-active[data-tabulae-dropdown]")) closeDropdown();
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.dropSession();
     this.dropExternals();
@@ -1109,10 +1112,22 @@ export class GridView extends FileView {
     }
   }
 
+  /** O botão da barra de um menu suspenso (D-070); sem a barra desenhada, a própria barra. */
+  private barButton(key: "columns" | "groups"): HTMLElement {
+    return this.barEl.querySelector<HTMLElement>(`[data-tabulae-dropdown="${key}"]`) ?? this.barEl;
+  }
+
+  /** O segundo clique no botão (ou o comando de novo) fecha o menu suspenso aberto (D-070). */
+  private toggledClosed(key: string): boolean {
+    if (openDropdownKey() !== key) return false;
+    closeDropdown();
+    return true;
+  }
+
   /** O menu Propriedades (o do Bases, D-067): mostrar, esconder e reordenar as colunas. */
   async columnsMenu(): Promise<void> {
     const table = this.table();
-    if (!table) return;
+    if (!table || this.toggledClosed("columns")) return;
     const formulas = this.formulas().map((f) => f.name);
     const order = () => columnOrder(this.readView(), table.columns, this.intents(), formulas);
     const state = () => {
@@ -1121,7 +1136,7 @@ export class GridView extends FileView {
       const fx = new Set(formulas);
       return order().map((name) => ({ name, kind: (fx.has(name) ? "formula" : intents.has(name) ? "intent" : "file") as "file" | "intent" | "formula", shown: !hidden.has(name) }));
     };
-    await askColumns(this.app, state, (c: ColumnsChange) => {
+    await askColumns(this.barButton("columns"), state, (c: ColumnsChange) => {
       if (c.kind === "shown") this.editView((v) => setShown(v, c.name, c.on));
       else if (c.kind === "all") this.editView((v) => (c.on ? showAll(v) : hideAll(v, order())));
       else {
@@ -1657,11 +1672,15 @@ export class GridView extends FileView {
       l.addEventListener("click", () => void this.setLimit());
     }
     bar.createDiv({ cls: "tabulae-bar-spacer" });
-    const groups = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("command.groups") } });
+    // Grupos e Propriedades abrem menus suspensos presos ao botão (D-070); o botão
+    // redesenhado com o menu aberto continua marcado.
+    const groups = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("command.groups"), "data-tabulae-dropdown": "groups" } });
+    groups.toggleClass("is-active", openDropdownKey() === "groups");
     setIcon(groups.createSpan({ cls: "tabulae-bar-icon-span" }), "group");
     groups.createSpan({ text: t("bar.groups") });
     groups.addEventListener("click", () => void this.groupsDialog());
-    const properties = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("columns.title") } });
+    const properties = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("columns.title"), "data-tabulae-dropdown": "columns" } });
+    properties.toggleClass("is-active", openDropdownKey() === "columns");
     setIcon(properties.createSpan({ cls: "tabulae-bar-icon-span" }), "list");
     properties.createSpan({ text: t("columns.title") });
     properties.addEventListener("click", () => void this.columnsMenu());
@@ -2311,7 +2330,7 @@ export class GridView extends FileView {
    */
   async groupsDialog(): Promise<void> {
     const table = this.table();
-    if (!table) return;
+    if (!table || this.toggledClosed("groups")) return;
     const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
     const state = () => {
       const view = this.readView();
@@ -2324,7 +2343,7 @@ export class GridView extends FileView {
         groups: view.groupOrder ? [...shown, ...hidden] : shown,
       };
     };
-    await askGroups(this.app, columns, state, (change) => {
+    await askGroups(this.barButton("groups"), columns, state, (change) => {
       if (change.kind === "property") {
         this.clearFolds();
         this.editView((v) => setGroupBy(v, change.property === null ? null : { property: change.property, direction: v.groupBy?.direction ?? "ASC" }));
