@@ -30,3 +30,17 @@ test("o valor do CSV entra como número, data ou texto, nunca interpretado", () 
   assert.equal(cellInput("=1+1"), "'=1+1");
   assert.equal(cellInput(""), null);
 });
+
+test("o outro CSV citado vai numa folha a mais, e a fórmula aponta para ela (DEC-67, D-066)", () => {
+  const doc = exportFods({
+    name: "Cats",
+    header: ["nome"],
+    rows: [["mercado"]],
+    formulas: [{ name: "gasto", formula: "SUMIF(Compras[categoria];[@nome];Compras[valor])" }],
+    footers: {},
+    hidden: new Set(),
+    externals: [{ name: "Compras", header: ["categoria", "valor"], rows: [["mercado", "10"], ["luz", "3"]] }],
+  });
+  assert.match(doc, /<table:table table:name="Compras">/);
+  assert.match(doc, /of:=SUMIF\(\['Compras'\.A2:\.A3\];\[\.A2\];\['Compras'\.B2:\.B3\]\)/);
+});

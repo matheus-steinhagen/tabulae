@@ -357,7 +357,7 @@ Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `
 
 ### 6.5 O que não entra
 
-A referência a outro CSV (`Compras[categoria]`, FOR-04; P-14); a exportação em `.xlsx` (DEC-32; o `.fods` com as fórmulas em `A1` foi feito, DEC-68, D-065); o número fica com ponto decimal, na tela e na digitação (DEC-69); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
+A referência a outro CSV no bloco embutido (P-14; na grade, `Compras[categoria]` e `'Pasta/Compras'[categoria]` foram feitas, DEC-67, D-066); a exportação em `.xlsx` (DEC-32; o `.fods` com as fórmulas em `A1` foi feito, DEC-68, D-065); o número fica com ponto decimal, na tela e na digitação (DEC-69); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
 
 ### 6.6 Aceite da fase 6
 

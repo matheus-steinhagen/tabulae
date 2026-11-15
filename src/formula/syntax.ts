@@ -71,6 +71,8 @@ export const SYNTAX_VERSION = 1;
 export interface Reference {
   column: string;
   row: boolean;
+  /** O outro CSV, como está escrito (Compras, ou 'Pasta/Compras' sem os apóstrofos); sem ele, o CSV aberto (DEC-67). */
+  table?: string;
 }
 
 export interface Visitor {
@@ -83,6 +85,22 @@ export interface Visitor {
 const FN = /^[\p{L}_][\p{L}\p{N}_.]*(?=\s*\()/u;
 const NUM = /^\d+(?:[.,]\d+)?/;
 const WORD = /^[\p{L}\p{N}_.$]+/u;
+/** O nome do outro CSV logo antes da referência: Compras[x] ou 'Minhas compras'[x] (DEC-67). */
+const TABLE = /^(?:([\p{L}_][\p{L}\p{N}_.]*)|'((?:[^']|'')+)')(?=\[)/u;
+/** O fim de um texto que é o nome de um CSV (o renameInside não troca a referência dele). */
+const TABLE_END = /(?:[\p{L}_][\p{L}\p{N}_.]*|'(?:[^']|'')+')$/u;
+
+/** Como o nome de um CSV se escreve na fórmula: entre apóstrofos quando não é um nome simples (DEC-67). */
+export function tableText(name: string): string {
+  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+}
+
+/** Como a referência se escreve, na forma curta quando o nome deixa. */
+export function refText(ref: Reference): string {
+  const simple = !/[[\]@]/.test(ref.column) && ref.column.trim() === ref.column;
+  const body = ref.row ? (simple ? `[@${ref.column}]` : `[@[${ref.column}]]`) : simple ? `[${ref.column}]` : `[[${ref.column}]]`;
+  return ref.table === undefined ? body : tableText(ref.table) + body;
+}
 
 function readRef(text: string, at: number): { ref: Reference; end: number } | null {
   const rest = text.slice(at);
@@ -124,6 +142,16 @@ export function scan(formula: string, visitor: Visitor): string {
       }
     }
     const rest = formula.slice(i);
+    const table = TABLE.exec(rest);
+    if (table) {
+      const r = readRef(formula, i + table[0].length);
+      if (r) {
+        const ref = { ...r.ref, table: table[1] ?? table[2]!.replace(/''/g, "'") };
+        out += (visitor.ref ? visitor.ref(ref) : null) ?? formula.slice(i, r.end);
+        i = r.end;
+        continue;
+      }
+    }
     const fn = FN.exec(rest);
     if (fn) {
       out += visitor.fn ? visitor.fn(fn[0]) : fn[0];
@@ -226,17 +254,33 @@ export const odfRange = (col: number, first: number, last: number): string => `[
 
 export interface Addressing {
   cell(col: number, row: number): string;
-  range(col: number, first: number, last: number): string;
+  /** sheet é a folha de outro CSV, quando a planilha tem uma por arquivo (a exportação, DEC-67). */
+  range(col: number, first: number, last: number, sheet?: string): string;
 }
 
 export const A1: Addressing = { cell: a1, range: a1Range };
 export const ODF: Addressing = { cell: odf, range: odfRange };
 
+/** O intervalo de outra folha no ODF: ['Compras'.B2:.B9] (DEC-67). */
+export const odfSheetRange = (sheet: string, col: number, first: number, last: number): string => `['${sheet.replace(/'/g, "''")}'.${a1(col, first)}:.${a1(col, last)}]`;
+
 /** A fórmula com as referências em A1; null se alguma coluna não existe (#REF!). */
-export function toA1(formula: string, column: (name: string) => number, row: number, rows: number, addressing: Addressing = A1): string | null {
+/** Onde fica, na planilha, a coluna de outro CSV: a coluna e quantas linhas ela tem (DEC-67). */
+export type External = (table: string, column: string) => { col: number; rows: number; sheet?: string } | null;
+
+export function toA1(formula: string, column: (name: string) => number, row: number, rows: number, addressing: Addressing = A1, external?: External): string | null {
   let broken = false;
   const out = scan(formula, {
     ref: (r) => {
+      if (r.table !== undefined) {
+        // Do outro CSV, só a coluna inteira (FOR-04); a célula dele é para depois (P-04).
+        const e = r.row ? null : (external?.(r.table, r.column) ?? null);
+        if (!e) {
+          broken = true;
+          return "";
+        }
+        return addressing.range(e.col, 0, Math.max(0, e.rows - 1), e.sheet);
+      }
       const col = column(r.column);
       if (col < 0 || (r.row && row < 0)) {
         broken = true;
@@ -253,7 +297,7 @@ export function toColumnA1(formula: string, column: (name: string) => number, ro
   let broken = false;
   const out = scan(formula, {
     ref: (r) => {
-      const col = column(r.column);
+      const col = r.table === undefined ? column(r.column) : -1;
       if (col < 0) {
         broken = true;
         return "";
@@ -268,10 +312,26 @@ export function toColumnA1(formula: string, column: (name: string) => number, ro
 export function renameReference(formula: string, from: string, to: string): string {
   return scan(formula, {
     ref: (r) => {
-      if (r.column !== from) return null;
+      if (r.table !== undefined || r.column !== from) return null;
       const simple = !/[[\]@]/.test(to) && to.trim() === to;
       if (r.row) return simple ? `[@${to}]` : `[@[${to}]]`;
       return simple ? `[${to}]` : `[[${to}]]`;
+    },
+  });
+}
+
+/**
+ * Reescreve as referências a outro CSV (DEC-67, D-066): rename recebe a
+ * referência e devolve a nova (outro nome do CSV, outra coluna) ou null,
+ * que a deixa como está escrita. A renomeação de um CSV e a de uma coluna
+ * dele passam por aqui.
+ */
+export function renameExternal(formula: string, rename: (ref: Reference & { table: string }) => Reference | null): string {
+  return scan(formula, {
+    ref: (r) => {
+      if (r.table === undefined) return null;
+      const to = rename(r as Reference & { table: string });
+      return to === null ? null : refText(to);
     },
   });
 }
@@ -304,7 +364,8 @@ export function renameInside(formula: string, fn: string, rename: (column: strin
     if (c === "[") {
       const r = readRef(formula, i);
       if (r) {
-        const name = inside.includes(true) ? rename(r.ref.column) : null;
+        // A coluna de outro CSV não tem linhas escondidas: fica como está (DEC-67).
+        const name = inside.includes(true) && !TABLE_END.test(out) ? rename(r.ref.column) : null;
         out += name === null ? formula.slice(i, r.end) : r.ref.row ? `[@[${name}]]` : `[[${name}]]`;
         i = r.end;
         pending = null;

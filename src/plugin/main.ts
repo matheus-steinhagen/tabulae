@@ -50,7 +50,7 @@
  *   são comandos da grade.
  *
  * DEPENDÊNCIAS
- * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, plugin/configStore, plugin/modals, plugin/embed, incisa/manifest, core/csvSession, core/readCache, core/collection, view/config, view/embed
+ * Pode importar: plugin/gridView, plugin/settings, plugin/locale, plugin/measure, plugin/configStore, plugin/modals, plugin/embed, plugin/external, incisa/manifest, core/csvSession, core/readCache, core/collection, view/config, view/embed
  * Não pode importar: grid/table
  *
  * TESTES
@@ -91,9 +91,10 @@ import { convertCsv, createCsv } from "../core/collection.js";
 import { parseBlock } from "../view/embed.js";
 import { measureView } from "./measure.js";
 import { ALL_CAPABILITIES, CORE_CAPABILITIES, capabilityOf, checkManifest, readManifest } from "../incisa/manifest.js";
-import { CsvSession, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
+import { CsvSession, readTable, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
 import { ConfigStore } from "./configStore.js";
 import { renameCsv } from "../view/config.js";
+import { columnRenamed, csvRenamed } from "./external.js";
 
 const PENDING_KEY = "tabulae-pending";
 const PROBE_FILE = ".tabulae-sondagem.jsonl";
@@ -115,8 +116,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.store = new ConfigStore(this.app, this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`, () => this.refreshGrids(null));
     await this.store.load();
     this.cache = new ReadCache(async (path) => {
-      const session = new CsvSession(path, this.callBase());
-      const r = await session.load();
+      const r = await readTable(this.callBase(), path);
       if (r.kind === "ok") return r.table;
       throw new Error(errorText(r.code, r.message));
     });
@@ -141,7 +141,10 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         invalidate(file, oldPath);
-        if (file instanceof TFile && file.extension === "csv" && this.store && renameCsv(this.store.config, oldPath, file.path)) this.store.changed();
+        if (!(file instanceof TFile) || file.extension !== "csv" || !this.store) return;
+        // As fórmulas que citam o CSV pelo nome acompanham a renomeação (FOR-04, D-066).
+        const moved = renameCsv(this.store.config, oldPath, file.path);
+        if (csvRenamed(this.app, this.store.config, oldPath, file.path) || moved) this.store.changed();
       }),
     );
     const embedHost: EmbedHost = {
@@ -348,7 +351,19 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
   }
 
-  private absolutePath(file: TFile): string | null {
+  readCache(): ReadCache {
+    return this.cache!;
+  }
+
+  /** A coluna renomeada pelo tabulae: as fórmulas de outros CSVs que a citam acompanham (D-066). */
+  columnRenamed(csvPath: string, from: string, to: string): void {
+    if (this.store && columnRenamed(this.app, this.store.config, csvPath, from, to)) {
+      this.store.changed();
+      this.refreshGrids(null);
+    }
+  }
+
+  absolutePath(file: TFile): string | null {
     const base = this.basePath();
     return base === null ? null : join(base, file.path);
   }

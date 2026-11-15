@@ -64,6 +64,9 @@
  * - exampleConfig() é o exemplo da versão 1, gerado por estas funções
  *   (VIS-06); invalidExample() é o exemplo com entradas estragadas.
  *
+ * - rewriteExternal(config, reescrever) troca, em todas as fórmulas e rodapés,
+ *   as referências a outros CSVs (a renomeação do CSV e da coluna, D-066).
+ *
  * DEPENDÊNCIAS
  * Pode importar: view/match, view/sort, formula/syntax
  * Não pode importar: obsidian, incisa/transport
@@ -73,7 +76,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
- * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062.
+ * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062, D-066.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -98,7 +101,7 @@
 
 import { isValidFilter, type Filter } from "./match.js";
 import { isValidSortKey, type SortKey } from "./sort.js";
-import { renameReference, SYNTAX_VERSION } from "../formula/syntax.js";
+import { renameExternal, renameReference, SYNTAX_VERSION, type Reference } from "../formula/syntax.js";
 
 export const SCHEMA = 1;
 export const DEFAULT_WIDTH = 160;
@@ -523,6 +526,26 @@ export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boo
   if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ name: name(f.name), formula: renameReference(f.formula, from, to) }));
   csv.intents = csv.intents.map(name);
   return JSON.stringify(csv) !== before;
+}
+
+/**
+ * Reescreve as referências a outros CSVs em todas as fórmulas da vault (as
+ * colunas e os rodapés): rewrite(caminho do CSV da fórmula, referência) dá a
+ * nova ou null. A renomeação de um CSV, ou de uma coluna dele, passa por
+ * aqui (FOR-04, DEC-67, D-066).
+ */
+export function rewriteExternal(config: PluginConfig, rewrite: (csvPath: string, ref: Reference & { table: string }) => Reference | null): boolean {
+  let changed = false;
+  const apply = (path: string, formula: string) => {
+    const out = renameExternal(formula, (r) => rewrite(path, r));
+    if (out !== formula) changed = true;
+    return out;
+  };
+  for (const [path, csv] of Object.entries(config.csvs)) {
+    if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ ...f, formula: apply(path, f.formula) }));
+    for (const view of Object.values(csv.views)) if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [c, apply(path, f)]));
+  }
+  return changed;
 }
 
 export function renameCsv(config: PluginConfig, oldPath: string, newPath: string): boolean {

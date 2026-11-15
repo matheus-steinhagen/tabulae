@@ -26,6 +26,9 @@
  *   after com o prefix_hash do collection.state pedido depois da leitura
  *   anterior (D-048); o resultado traz tail: true. stateSettled() espera
  *   esse pedido (testes e medição).
+ * - readTable(call, csv) é uma leitura inteira, sem sessão: { kind: "ok",
+ *   table, hash } ou o erro; a sessão lê por ela, e a fórmula que cita outro
+ *   CSV também (D-066).
  * - onLoad(ouvinte) registra quem recebe cada resultado de leitura (os
  *   painéis do mesmo CSV, que dividem a sessão, D-037); devolve a função que
  *   desfaz o registro. load() só resolve depois que todos os ouvintes
@@ -132,6 +135,29 @@ export interface PendingEntry {
 export interface PendingStore {
   load(): PendingEntry[];
   save(entries: PendingEntry[]): void;
+}
+
+/**
+ * Uma leitura inteira de um CSV, sem sessão: o record.query e a tabela. A
+ * sessão a usa, e a fórmula que cita outro CSV também (DEC-67, D-066).
+ */
+export async function readTable(
+  call: Omit<CallOptions, "effect" | "requestId">,
+  csvPath: string,
+): Promise<{ kind: "ok"; table: Table; hash: string | null; timings: Timings; buildStart: number } | { kind: "error"; code: string; message: string }> {
+  const query = await callIncisa("record.query", { target: { collection: csvPath } }, { ...call, effect: "read" });
+  if (query.kind === "transport_error") return { kind: "error", code: query.code, message: query.stderrTail };
+  if (query.kind === "unknown_outcome") return { kind: "error", code: query.reason, message: "" };
+  if (query.response.status !== "ok") {
+    return { kind: "error", code: query.response.error?.code ?? "unexpected_status", message: query.response.error?.message ?? query.response.status };
+  }
+  const fieldList = query.response.data?.fields;
+  if (!Array.isArray(fieldList)) return { kind: "error", code: "bad_output", message: "record.query sem data.fields" };
+  const records = (query.response.data?.records ?? []) as IncisaRecord[];
+  const buildStart = performance.now();
+  const table = buildTable(csvPath, fieldList.map(String), records);
+  const fileHash = query.response.data?.hash;
+  return { kind: "ok", table, hash: typeof fileHash === "string" ? fileHash : null, timings: query.timings, buildStart };
 }
 
 export type LoadResult =
@@ -294,22 +320,10 @@ export class CsvSession {
   private async read(): Promise<LoadResult> {
     const tail = await this.readTail();
     if (tail) return tail;
-    const target = this.target();
     const start = performance.now();
-    const query = await callIncisa("record.query", { target }, { ...this.call, effect: "read" });
-    if (query.kind === "transport_error") return { kind: "error", code: query.code, message: query.stderrTail };
-    if (query.kind === "unknown_outcome") return { kind: "error", code: query.reason, message: "" };
-    if (query.response.status !== "ok") {
-      return { kind: "error", code: query.response.error?.code ?? "unexpected_status", message: query.response.error?.message ?? query.response.status };
-    }
-    const fieldList = query.response.data?.fields;
-    if (!Array.isArray(fieldList)) return { kind: "error", code: "bad_output", message: "record.query sem data.fields" };
-    const names = fieldList.map(String);
-    const records = (query.response.data?.records ?? []) as IncisaRecord[];
-    const buildStart = performance.now();
-    const table = buildTable(this.csvPath, names, records);
-    const fileHash = query.response.data?.hash;
-    return this.finish(table, typeof fileHash === "string" ? fileHash : null, query.timings, start, buildStart, false);
+    const r = await readTable(this.call, this.csvPath);
+    if (r.kind === "error") return r;
+    return this.finish(r.table, r.hash, r.timings, start, r.buildStart, false);
   }
 
   canUndo(): boolean {

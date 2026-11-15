@@ -29,7 +29,9 @@
  *   LibreOffice a deixa de fora, como o do tabulae, D-045); o rodapé, se
  *   houver, é a última linha. A fórmula que cita uma coluna que não existe
  *   vai como o texto #REF!; IMAGE(x) vai como x (o LibreOffice não tem a
- *   imagem do Bases, D-051).
+ *   imagem do Bases, D-051). Cada outro CSV citado (externals) vai numa
+ *   folha a mais, com o nome como está escrito na fórmula, e a referência
+ *   aponta a coluna dele lá (DEC-67, D-066).
  *
  * DEPENDÊNCIAS
  * Pode importar: formula/syntax
@@ -40,7 +42,7 @@
  * mesmo dataCell e formulaCell.
  *
  * REFERÊNCIAS
- * D-029, D-065.
+ * D-029, D-065, D-066.
  *
  * NOTAS PARA IA
  * Leve de propósito: o plugin o carrega sem o HyperFormula (formula/engine
@@ -50,7 +52,7 @@
  * Nenhuma decisão local.
  */
 
-import { imageInner, odf, odfRange, toA1, toOdfNames, type Addressing } from "./syntax.js";
+import { imageInner, odf, odfRange, odfSheetRange, toA1, toOdfNames, type Addressing, type External } from "./syntax.js";
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,10 +96,18 @@ export interface FodsExport {
   /** A fórmula do rodapé de cada coluna (pelo nome). */
   footers: Record<string, string>;
   hidden: ReadonlySet<number>;
+  /** Os outros CSVs que as fórmulas citam, cada um numa folha com o nome como está escrito (DEC-67). */
+  externals?: { name: string; header: string[]; rows: string[][] }[];
 }
 
 /** A linha 1 é o cabeçalho: a linha r do arquivo é a r + 2 da planilha. */
-const BELOW_HEADER: Addressing = { cell: (c, r) => odf(c, r + 1), range: (c, f, l) => odfRange(c, f + 1, l + 1) };
+const BELOW_HEADER: Addressing = {
+  cell: (c, r) => odf(c, r + 1),
+  range: (c, f, l, sheet) => (sheet === undefined ? odfRange(c, f + 1, l + 1) : odfSheetRange(sheet, c, f + 1, l + 1)),
+};
+
+const dataSheet = (name: string, header: string[], rows: string[][]) =>
+  `<table:table table:name="${xml(name)}"><table:table-row>${header.map(textCell).join("")}</table:table-row>${rows.map((row) => `<table:table-row>${row.map(dataCell).join("")}</table:table-row>`).join("")}</table:table>`;
 
 export function exportFods(e: FodsExport): string {
   const names = [...e.header, ...e.formulas.map((f) => f.name)];
@@ -106,8 +116,13 @@ export function exportFods(e: FodsExport): string {
     const i = names.indexOf(n);
     return i < 0 ? -1 : i + lead;
   };
+  const external: External = (table, name) => {
+    const x = e.externals?.find((t) => t.name === table);
+    const col = x ? x.header.indexOf(name) : -1;
+    return x && col >= 0 ? { col, rows: x.rows.length, sheet: x.name } : null;
+  };
   const live = (formula: string, row: number) => {
-    const a1 = toA1(imageInner(formula) ?? formula, column, row, e.rows.length, BELOW_HEADER);
+    const a1 = toA1(imageInner(formula) ?? formula, column, row, e.rows.length, BELOW_HEADER, external);
     return a1 === null ? textCell("#REF!") : formulaCell(a1);
   };
   const first = e.titles ? [textCell(e.titles.label)] : [];
@@ -119,5 +134,5 @@ export function exportFods(e: FodsExport): string {
   });
   const footer = [...(e.titles ? ["<table:table-cell/>"] : []), ...names.map((n) => (e.footers[n] === undefined ? "<table:table-cell/>" : live(e.footers[n]!, -1)))];
   if (Object.keys(e.footers).length > 0) lines.push(`<table:table-row>${footer.join("")}</table:table-row>`);
-  return fodsDocument([`<table:table table:name="${xml(e.name)}">${lines.join("")}</table:table>`]);
+  return fodsDocument([`<table:table table:name="${xml(e.name)}">${lines.join("")}</table:table>`, ...(e.externals ?? []).map((x) => dataSheet(x.name, x.header, x.rows))]);
 }

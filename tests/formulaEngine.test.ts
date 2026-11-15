@@ -77,3 +77,24 @@ test("IMAGE(…) inteira dá a imagem; por dentro de outra conta e no rodapé, #
   assert.deepEqual(unsupported("SUM(IMAGE([@capa]))"), ["IMAGE"]);
   assert.deepEqual(footerValue(t, [0, 1], "IMAGE([capa])", [], () => ""), { kind: "error", code: "#NAME?" });
 });
+
+test("a coluna inteira de outro CSV, por linha e no rodapé; o que não existe é #REF! (DEC-67, D-066)", () => {
+  const compras = buildTable("/v/Compras.csv", ["categoria", "valor"], [
+    { ref: "/v/Compras.csv:2", hash: "a", fields: { categoria: "mercado", valor: "10" } },
+    { ref: "/v/Compras.csv:3", hash: "b", fields: { categoria: "luz", valor: "30" } },
+    { ref: "/v/Compras.csv:4", hash: "c", fields: { categoria: "mercado", valor: "5" } },
+  ]);
+  const cats = buildTable("/v/Cats.csv", ["nome"], [{ ref: "/v/Cats.csv:2", hash: "x", fields: { nome: "mercado" } }]);
+  const externals = new Map([["Compras", compras], ["'Sumiu'", null]]);
+  const s = sheetFor(cats, [
+    { name: "gasto", formula: "SUMIF(Compras[categoria];[@nome];Compras[valor])" },
+    { name: "x", formula: "SUM(Compras[nada])" },
+    { name: "y", formula: "Compras[@valor]" },
+  ], externals);
+  assert.equal(display(s.value(0, 0), texts), "15");
+  assert.equal(display(s.value(0, 1), texts), "#REF!");
+  assert.equal(display(s.value(0, 2), texts), "#REF!", "a célula de outro CSV é para depois (P-04)");
+  assert.equal(display(footerValue(cats, [0], "SUM(Compras[valor])+COUNTA([nome])", [], () => "", externals), texts), "46");
+  assert.equal(display(footerValue(cats, [], "SUBTOTAL(9;Compras[valor])", [], () => "", externals), texts), "45", "o outro CSV não tem linha escondida");
+  assert.equal(display(footerValue(cats, [0], "SUM('Sumiu'[valor])", [], () => "", externals), texts), "#REF!");
+});

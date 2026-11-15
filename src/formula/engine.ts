@@ -81,7 +81,7 @@
  */
 
 import { DetailedCellError, HyperFormula } from "hyperformula";
-import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1 } from "./syntax.js";
+import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1, A1, type External } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellInput } from "./fods.js";
 import { cellSource, rowCount, type Table } from "../grid/table.js";
@@ -141,7 +141,7 @@ export class FormulaSheet {
     private readonly image: boolean[],
   ) {}
 
-  static build(table: Table, formulas: readonly FormulaDef[]): FormulaSheet {
+  static build(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): FormulaSheet {
     const rows = rowCount(table);
     const image = formulas.map((f) => imageInner(f.formula) !== null);
     // A fórmula inteira IMAGE(x) calcula ""&(x): o texto de x, e a célula vazia fica
@@ -152,21 +152,26 @@ export class FormulaSheet {
     });
     if (formulas.length === 0 || rows === 0) return new FormulaSheet(null, 0, formulas.map(() => null), image);
     const used = usedColumns(table, formulas.map((f) => f.formula));
-    const names = [...used.map((c) => table.columns[c]!), ...formulas.map((f) => f.name)];
-    const column = (name: string) => names.indexOf(name);
-    const broken = formulas.map((f) => (unsupported(f.formula).length > 0 ? "#NAME?" : toA1(f.formula, column, 0, rows) === null ? "#REF!" : null));
+    const ext = externalColumns(formulas.map((f) => f.formula), externals, used.length);
+    const names = [...used.map((c) => table.columns[c]!), ...ext.columns.map(() => ""), ...formulas.map((f) => f.name)];
+    const column = (name: string) => (name === "" ? -1 : names.indexOf(name));
+    const broken = formulas.map((f) => (unsupported(f.formula).length > 0 ? "#NAME?" : toA1(f.formula, column, 0, rows, A1, ext.at) === null ? "#REF!" : null));
     const asArray = formulas.map((f, k) => !broken[k] && elementwise(f.formula));
     const data: (string | number | null)[][] = [];
-    for (let r = 0; r < rows; r++) {
-      const line: (string | number | null)[] = used.map((c) => cellInput(cellSource(table, r, c)));
+    // As colunas do outro CSV ficam ao lado, com o tamanho delas (DEC-67); a planilha tem a altura da maior.
+    const height = Math.max(rows, ...ext.columns.map((c) => rowCount(c.table)));
+    for (let r = 0; r < height; r++) {
+      const own = r < rows;
+      const line: (string | number | null)[] = used.map((c) => (own ? cellInput(cellSource(table, r, c)) : null));
+      for (const c of ext.columns) line.push(r < rowCount(c.table) ? cellInput(cellSource(c.table, r, c.col)) : null);
       formulas.forEach((f, k) => {
-        if (broken[k]) line.push(null);
+        if (broken[k] || !own) line.push(null);
         else if (asArray[k]) line.push(r === 0 ? `=ARRAYFORMULA(${toColumnA1(f.formula, column, rows)})` : null);
-        else line.push(`=${toA1(f.formula, column, r, rows)}`);
+        else line.push(`=${toA1(f.formula, column, r, rows, A1, ext.at)}`);
       });
       data.push(line);
     }
-    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length, broken, image);
+    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length + ext.columns.length, broken, image);
   }
 
   value(row: number, index: number): FormulaValue {
@@ -199,14 +204,55 @@ function elementwise(formula: string): boolean {
 
 /** Os índices das colunas do arquivo citadas pelas fórmulas, na ordem do arquivo (L-02). */
 function usedColumns(table: Table, formulas: readonly string[]): number[] {
-  const cited = new Set(formulas.flatMap((f) => references(f).map((r) => r.column)));
+  const cited = new Set(formulas.flatMap((f) => references(f).filter((r) => r.table === undefined).map((r) => r.column)));
   return table.columns.map((_, c) => c).filter((c) => cited.has(table.columns[c]!));
 }
 
-const sheets = new WeakMap<Table, Map<string, FormulaSheet>>();
+/**
+ * Os outros CSVs que as fórmulas citam (DEC-67): o nome como está escrito,
+ * e a leitura dele, ou null quando o arquivo não existe ou não foi lido.
+ */
+export type Externals = ReadonlyMap<string, Table | null>;
+const NO_EXTERNALS: Externals = new Map();
 
-export function sheetFor(table: Table, formulas: readonly FormulaDef[]): FormulaSheet {
-  const key = JSON.stringify(formulas);
+/**
+ * As colunas de outros CSVs citadas, cada uma uma vez, a partir da coluna
+ * first da planilha; at é o External de toA1: só as colunas do arquivo do
+ * outro CSV contam (as de fórmula dele não, e não há ciclo entre arquivos).
+ */
+function externalColumns(formulas: readonly string[], externals: Externals, first: number): { columns: { table: Table; col: number }[]; at: External } {
+  const columns: { table: Table; col: number }[] = [];
+  const index = new Map<string, number>();
+  for (const f of formulas) {
+    for (const r of references(f)) {
+      if (r.table === undefined || r.row) continue;
+      const key = `${r.table}\u0000${r.column}`;
+      const table = externals.get(r.table);
+      const col = table ? table.columns.indexOf(r.column) : -1;
+      if (index.has(key) || !table || col < 0) continue;
+      index.set(key, columns.length);
+      columns.push({ table, col });
+    }
+  }
+  const at: External = (table, column) => {
+    const k = index.get(`${table}\u0000${column}`);
+    return k === undefined ? null : { col: first + k, rows: rowCount(columns[k]!.table) };
+  };
+  return { columns, at };
+}
+
+const sheets = new WeakMap<Table, Map<string, FormulaSheet>>();
+const tableIds = new WeakMap<Table, number>();
+let nextTableId = 1;
+const tableId = (t: Table | null) => {
+  if (!t) return 0;
+  let id = tableIds.get(t);
+  if (id === undefined) tableIds.set(t, (id = nextTableId++));
+  return id;
+};
+
+export function sheetFor(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): FormulaSheet {
+  const key = JSON.stringify([formulas, [...externals].map(([n, t]) => [n, tableId(t)])]);
   let byKey = sheets.get(table);
   if (!byKey) {
     byKey = new Map();
@@ -214,7 +260,7 @@ export function sheetFor(table: Table, formulas: readonly FormulaDef[]): Formula
   }
   let sheet = byKey.get(key);
   if (!sheet) {
-    sheet = FormulaSheet.build(table, formulas);
+    sheet = FormulaSheet.build(table, formulas, externals);
     byKey.set(key, sheet);
   }
   return sheet;
@@ -229,10 +275,10 @@ const VISIBLE = "\u0001";
  * da visualização, na ordem dela), como o SUBTOTAL do LibreOffice com as
  * linhas escondidas pelo filtro (S-13).
  */
-export function footerValue(table: Table, visible: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string): FormulaValue {
+export function footerValue(table: Table, visible: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string, externals: Externals = NO_EXTERNALS): FormulaValue {
   if (imageInner(formula) !== null || unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
   const marked = renameInside(formula, "SUBTOTAL", (c) => c + VISIBLE);
-  const cited = new Set(references(marked).map((r) => r.column));
+  const cited = new Set(references(marked).filter((r) => r.table === undefined).map((r) => r.column));
   const all = [...table.columns, ...extraColumns.filter((n) => !table.columns.includes(n))];
   const value = (r: number, name: string) => {
     const c = table.columns.indexOf(name);
@@ -242,14 +288,21 @@ export function footerValue(table: Table, visible: readonly number[], formula: s
   const shown = all.filter((n) => cited.has(n + VISIBLE));
   const names = [...plain, ...shown.map((n) => n + VISIBLE)];
   const rows = rowCount(table);
-  const height = Math.max(rows, visible.length, 1);
-  const translated = toA1(marked, (n) => names.indexOf(n), -1, height);
+  const ext = externalColumns([marked], externals, names.length);
+  // As colunas do arquivo aberto têm a altura de antes; a do outro CSV, a dela.
+  const own = Math.max(rows, visible.length, 1);
+  const height = Math.max(own, ...ext.columns.map((c) => rowCount(c.table)));
+  const translated = toA1(marked, (n) => names.indexOf(n), -1, own, A1, ext.at);
   if (translated === null) return { kind: "error", code: "#REF!" };
   const data: (string | number | null)[][] = [];
   for (let k = 0; k < height; k++) {
-    data.push([...plain.map((n) => (k < rows ? value(k, n) : null)), ...shown.map((n) => (k < visible.length ? value(visible[k]!, n) : null))]);
+    data.push([
+      ...plain.map((n) => (k < rows ? value(k, n) : null)),
+      ...shown.map((n) => (k < visible.length ? value(visible[k]!, n) : null)),
+      ...ext.columns.map((c) => (k < rowCount(c.table) ? cellInput(cellSource(c.table, k, c.col)) : null)),
+    ]);
   }
-  const width = names.length;
+  const width = names.length + ext.columns.length;
   data[0] = [...data[0]!, `=${translated}`];
   const hf = HyperFormula.buildFromArray(data, CONFIG);
   try {

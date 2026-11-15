@@ -76,6 +76,8 @@
  *   coluna…") grava o valor do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
+ * - A fórmula que cita outro CSV (Compras[valor]) recebe a leitura dele pela
+ *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
  * - "Exportar com as fórmulas (.fods)" grava o derivado ao lado do CSV, com
  *   as fórmulas em A1 (formula/fods, D-065).
  * - Seguir (view.follow): a visualização abre no fim e, no fim, acompanha as
@@ -112,7 +114,7 @@
  *   deixá-lo na faixa (Esc). Nos outros casos, mostra a faixa (D-034).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -124,7 +126,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063, D-065.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063, D-065, D-066.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -197,6 +199,8 @@ import { paintCover, renderImage } from "./image.js";
 import { renderList } from "./value.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { exportFods } from "../formula/fods.js";
+import { resolveCsv } from "./external.js";
+import type { ReadCache } from "../core/readCache.js";
 import { CALLER_ID } from "../incisa/envelope.js";
 import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict, type HistoryEntry } from "../core/collection.js";
 import type { ConfigStore } from "./configStore.js";
@@ -252,7 +256,17 @@ export interface GridHost {
   featureAvailable(feature: string): boolean;
   /** A sessão do CSV, dividida entre os painéis que o mostram (D-037); release a devolve. */
   acquireSession(csvPath: string): CsvSession;
+  /** A leitura compartilhada dos CSVs que as fórmulas citam (D-066). */
+  readCache(): ReadCache;
+  absolutePath(file: TFile): string | null;
+  columnRenamed(csvPath: string, from: string, to: string): void;
   releaseSession(session: CsvSession): void;
+}
+
+interface ExternalEntry {
+  path: string | null;
+  table: Table | null;
+  unsubscribe: () => void;
 }
 
 interface Resize {
@@ -303,6 +317,8 @@ export class GridView extends FileView {
   private gridEl!: HTMLElement;
   private spacerEl!: HTMLElement;
   private editorEl: HTMLInputElement | null = null;
+  /** Os outros CSVs que as fórmulas citam, pelo nome escrito (D-066). */
+  private readonly external = new Map<string, ExternalEntry>();
   /** Abrir uma visualização que segue leva ao fim no primeiro desenho com dados (D-061). */
   private followOnOpen = false;
   private frame = 0;
@@ -409,6 +425,7 @@ export class GridView extends FileView {
 
   async onLoadFile(file: TFile): Promise<void> {
     this.dropSession();
+    this.dropExternals();
     this.proj = null;
     this.prevColumns = null;
     this.newColumns.clear();
@@ -472,6 +489,7 @@ export class GridView extends FileView {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.reloadTimer = null;
     this.dropSession();
+    this.dropExternals();
     this.proj = null;
     this.changed.clear();
     this.host.changedCountUpdated(this);
@@ -480,6 +498,7 @@ export class GridView extends FileView {
   async onClose(): Promise<void> {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.dropSession();
+    this.dropExternals();
     this.changed.clear();
     this.host.changedCountUpdated(this);
   }
@@ -522,7 +541,7 @@ export class GridView extends FileView {
     const formulas = this.formulas();
     const engine = formulas.length > 0 ? loadedEngine() : null;
     if (formulas.length > 0 && !engine) void loadEngine().then(() => this.refresh());
-    this.sheet = table && engine ? engine.sheetFor(table, formulas) : null;
+    this.sheet = table && engine ? engine.sheetFor(table, formulas, this.externals(formulas.map((f) => f.formula))) : null;
     const view = this.readView();
     const follow = this.shouldFollow(view);
     this.proj = table
@@ -723,6 +742,8 @@ export class GridView extends FileView {
   /** A configuração e a lembrança das colunas deste painel seguem a coluna renomeada pelo tabulae (D-041). */
   private followRename(from: string, to: string): void {
     this.editCsv((csv) => void renameColumnInCsv(csv, from, to));
+    // As fórmulas de outros CSVs que citam esta coluna também (G-164, D-066).
+    if (this.session) this.host.columnRenamed(this.file!.path, from, to);
     this.prevColumns = this.prevColumns?.map((c) => (c === from ? to : c)) ?? null;
   }
 
@@ -1112,7 +1133,7 @@ export class GridView extends FileView {
       const names = this.formulas().map((f) => f.name);
       for (const [column, formula] of Object.entries(view.footer)) {
         if (!this.footerTexts.has(column)) continue;
-        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
+        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]));
         out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
       }
     }
@@ -1131,7 +1152,7 @@ export class GridView extends FileView {
     const names = formulas.map((f) => f.name);
     for (const [column, formula] of Object.entries(view.footer)) {
       if (!this.proj.columns.some((c) => c.name === column)) continue;
-      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)));
+      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]));
       out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
     }
     return out;
@@ -1166,6 +1187,11 @@ export class GridView extends FileView {
     const shown = new Set(proj.shown);
     const n = rowCount(table);
     const rows = Array.from({ length: n }, (_, r) => table.columns.map((_, c) => (listOf(table, r, c)?.join(", ") ?? table.values[c]![r]!)));
+    const view = this.readView();
+    const cited = [...this.formulas().map((f) => f.formula), ...Object.values(view.footer ?? {})];
+    const externals = [...this.externals(cited)].flatMap(([name, t2]) =>
+      t2 ? [{ name, header: [...t2.columns], rows: Array.from({ length: rowCount(t2) }, (_, r) => t2.columns.map((_, c) => listOf(t2, r, c)?.join(", ") ?? t2.values[c]![r]!)) }] : [],
+    );
     const doc = exportFods({
       name: file.basename,
       ...(table.named ? { titles: { label: t("grid.key_named"), values: [...table.titles] } } : {}),
@@ -1174,6 +1200,7 @@ export class GridView extends FileView {
       formulas: this.formulas(),
       footers: { ...(this.readView().footer ?? {}) },
       hidden: new Set(Array.from({ length: n }, (_, r) => r).filter((r) => !shown.has(r))),
+      externals,
     });
     await this.app.vault.adapter.write(path, doc);
     new Notice(t("export.done", { path }));
@@ -1452,7 +1479,7 @@ export class GridView extends FileView {
       new Notice(t("column.appeared", { column, n: filled }));
     }
     // A coluna sumida que a configuração cita (visualização, fórmulas, rodapé): oferecer a troca (D-040).
-    const formulaCited = [...(csv?.formulas ?? []).map((f) => f.formula), ...Object.values(view.footer ?? {})].flatMap((f) => references(f).map((r) => r.column));
+    const formulaCited = [...(csv?.formulas ?? []).map((f) => f.formula), ...Object.values(view.footer ?? {})].flatMap((f) => references(f).filter((r) => r.table === undefined).map((r) => r.column));
     for (const column of changes.removed) {
       const cited = changes.removedCited.includes(column) || formulaCited.includes(column);
       new Notice(t(cited ? "column.gone_cited" : "column.gone", { column }));
@@ -1872,6 +1899,49 @@ export class GridView extends FileView {
     const width = this.columnWidth();
     const column = this.kanban.columns.find((c) => x >= c.left && x <= c.left + width);
     return column ? column.group : null;
+  }
+
+  /**
+   * Os outros CSVs que as fórmulas citam (DEC-67, D-066): cada nome achado
+   * pela regra de links do Obsidian e lido pela leitura compartilhada; o
+   * que muda no outro CSV relê e recalcula. Enquanto lê, ou sem o arquivo,
+   * o nome não tem tabela (a fórmula dá #REF!).
+   */
+  private externals(formulas: readonly string[]): ReadonlyMap<string, Table | null> {
+    const out = new Map<string, Table | null>();
+    const file = this.file;
+    if (!file) return out;
+    for (const name of new Set(formulas.flatMap((f) => references(f).flatMap((r) => (r.table === undefined ? [] : [r.table]))))) {
+      const target = resolveCsv(this.app, name, file.path);
+      const path = target ? this.host.absolutePath(target) : null;
+      let entry = this.external.get(name);
+      if (!entry || entry.path !== path) {
+        entry?.unsubscribe();
+        const fresh: ExternalEntry = { path, table: null, unsubscribe: () => {} };
+        if (path) {
+          const load = () =>
+            this.host.readCache().get(path).then(
+              (t) => {
+                if (this.external.get(name) !== fresh) return;
+                fresh.table = t;
+                this.refresh();
+              },
+              () => {},
+            );
+          fresh.unsubscribe = this.host.readCache().subscribe(path, () => void load());
+          void load();
+        }
+        this.external.set(name, fresh);
+        entry = fresh;
+      }
+      out.set(name, entry.table);
+    }
+    return out;
+  }
+
+  private dropExternals(): void {
+    for (const e of this.external.values()) e.unsubscribe();
+    this.external.clear();
   }
 
   private columnWidth(): number {
