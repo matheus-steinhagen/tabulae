@@ -21,6 +21,12 @@
  * - dataCell(texto) e formulaCell(fórmulaA1 | null): as células em XML; a
  *   fórmula vai com os nomes do ODF (toOdfNames); null é uma célula vazia.
  * - fodsDocument(folhas) embrulha as folhas (<table:table>) no documento.
+ * - exportSheets(e, endereçamento) é a conta da exportação, sem o formato:
+ *   as folhas, cada linha com as células (vazia, texto, número, data ou
+ *   fórmula em A1 pelo endereçamento dado) e se vai escondida; belowHeader
+ *   desloca as linhas para baixo do cabeçalho; valueCell é o valor do CSV
+ *   como célula. O .fods e o .xlsx (formula/xlsx) escrevem as mesmas folhas
+ *   (D-073).
  * - exportFods({ name, titles?, header, rows, formulas, footers, hidden })
  *   devolve o documento: a linha 1 é o cabeçalho (o rótulo do nome, quando
  *   há titles, que fica na coluna A sem ser referência; header, as colunas
@@ -38,11 +44,11 @@
  * Não pode importar: obsidian, formula/engine
  *
  * TESTES
- * tests/fods.test.ts; a bateria (tests/formulaOracle.test.ts) passa pelo
+ * tests/fods.test.ts e tests/xlsx.test.ts; a bateria (tests/formulaOracle.test.ts) passa pelo
  * mesmo dataCell e formulaCell.
  *
  * REFERÊNCIAS
- * D-029, D-065, D-066.
+ * D-029, D-065, D-066, D-073.
  *
  * NOTAS PARA IA
  * Leve de propósito: o plugin o carrega sem o HyperFormula (formula/engine
@@ -68,11 +74,7 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const textCell = (s: string) => `<table:table-cell office:value-type="string"><text:p>${xml(s)}</text:p></table:table-cell>`;
 
 export function dataCell(text: string): string {
-  const v = cellInput(text);
-  if (v === null) return "<table:table-cell/>";
-  if (typeof v === "number") return `<table:table-cell office:value-type="float" office:value="${v}"/>`;
-  if (!v.startsWith("'")) return `<table:table-cell table:style-name="date" office:value-type="date" office:date-value="${v}"/>`;
-  return textCell(v.slice(1));
+  return odfCell(valueCell(text));
 }
 
 export const formulaCell = (formula: string | null): string =>
@@ -100,16 +102,43 @@ export interface FodsExport {
   externals?: { name: string; header: string[]; rows: string[][] }[];
 }
 
-/** A linha 1 é o cabeçalho: a linha r do arquivo é a r + 2 da planilha. */
-const BELOW_HEADER: Addressing = {
-  cell: (c, r) => odf(c, r + 1),
-  range: (c, f, l, sheet) => (sheet === undefined ? odfRange(c, f + 1, l + 1) : odfSheetRange(sheet, c, f + 1, l + 1)),
-};
+/** Uma célula da planilha exportada, antes do formato (.fods ou .xlsx, D-073). */
+export type SheetCell =
+  | { kind: "empty" }
+  | { kind: "text"; value: string }
+  | { kind: "number"; value: number }
+  | { kind: "date"; value: string }
+  | { kind: "formula"; formula: string };
 
-const dataSheet = (name: string, header: string[], rows: string[][]) =>
-  `<table:table table:name="${xml(name)}"><table:table-row>${header.map(textCell).join("")}</table:table-row>${rows.map((row) => `<table:table-row>${row.map(dataCell).join("")}</table:table-row>`).join("")}</table:table>`;
+export interface SheetRow {
+  hidden: boolean;
+  cells: SheetCell[];
+}
 
-export function exportFods(e: FodsExport): string {
+export interface Sheet {
+  name: string;
+  rows: SheetRow[];
+}
+
+/** O valor do CSV como célula: número, data ou texto, nunca interpretado (cellInput). */
+export function valueCell(text: string): SheetCell {
+  const v = cellInput(text);
+  if (v === null) return { kind: "empty" };
+  if (typeof v === "number") return { kind: "number", value: v };
+  return v.startsWith("'") ? { kind: "text", value: v.slice(1) } : { kind: "date", value: v };
+}
+
+/** Desloca as linhas uma para baixo: a linha 1 é o cabeçalho, e a linha r do arquivo é a r + 2. */
+export function belowHeader(base: Addressing): Addressing {
+  return { cell: (c, r) => base.cell(c, r + 1), range: (c, f, l, sheet) => base.range(c, f + 1, l + 1, sheet) };
+}
+
+/**
+ * As folhas da exportação (D-065, D-073): a do CSV (cabeçalho, linhas na ordem
+ * do arquivo, as fórmulas em A1 pelo addressing, o rodapé) e uma por outro CSV
+ * citado. A fórmula que cita uma coluna que não existe vira o texto #REF!.
+ */
+export function exportSheets(e: FodsExport, addressing: Addressing): Sheet[] {
   const names = [...e.header, ...e.formulas.map((f) => f.name)];
   const lead = e.titles ? 1 : 0;
   const column = (n: string) => {
@@ -121,18 +150,52 @@ export function exportFods(e: FodsExport): string {
     const col = x ? x.header.indexOf(name) : -1;
     return x && col >= 0 ? { col, rows: x.rows.length, sheet: x.name } : null;
   };
-  const live = (formula: string, row: number) => {
-    const a1 = toA1(imageInner(formula) ?? formula, column, row, e.rows.length, BELOW_HEADER, external);
-    return a1 === null ? textCell("#REF!") : formulaCell(a1);
+  const live = (formula: string, row: number): SheetCell => {
+    const a1 = toA1(imageInner(formula) ?? formula, column, row, e.rows.length, addressing, external);
+    return a1 === null ? { kind: "text", value: "#REF!" } : { kind: "formula", formula: a1 };
   };
-  const first = e.titles ? [textCell(e.titles.label)] : [];
-  const lines = [`<table:table-row>${[...first, ...names.map(textCell)].join("")}</table:table-row>`];
+  const text = (value: string): SheetCell => ({ kind: "text", value });
+  const rows: SheetRow[] = [{ hidden: false, cells: [...(e.titles ? [text(e.titles.label)] : []), ...names.map(text)] }];
   e.rows.forEach((row, r) => {
-    const hidden = e.hidden.has(r) ? ' table:visibility="filter"' : "";
-    const title = e.titles ? [textCell(e.titles.values[r] ?? "")] : [];
-    lines.push(`<table:table-row${hidden}>${[...title, ...row.map(dataCell)].join("")}${e.formulas.map((f) => live(f.formula, r)).join("")}</table:table-row>`);
+    const title = e.titles ? [text(e.titles.values[r] ?? "")] : [];
+    rows.push({ hidden: e.hidden.has(r), cells: [...title, ...row.map(valueCell), ...e.formulas.map((f) => live(f.formula, r))] });
   });
-  const footer = [...(e.titles ? ["<table:table-cell/>"] : []), ...names.map((n) => (e.footers[n] === undefined ? "<table:table-cell/>" : live(e.footers[n]!, -1)))];
-  if (Object.keys(e.footers).length > 0) lines.push(`<table:table-row>${footer.join("")}</table:table-row>`);
-  return fodsDocument([`<table:table table:name="${xml(e.name)}">${lines.join("")}</table:table>`, ...(e.externals ?? []).map((x) => dataSheet(x.name, x.header, x.rows))]);
+  if (Object.keys(e.footers).length > 0) {
+    const empty: SheetCell = { kind: "empty" };
+    rows.push({ hidden: false, cells: [...(e.titles ? [empty] : []), ...names.map((n) => (e.footers[n] === undefined ? empty : live(e.footers[n]!, -1)))] });
+  }
+  const data = (x: { name: string; header: string[]; rows: string[][] }): Sheet => ({
+    name: x.name,
+    rows: [{ hidden: false, cells: x.header.map(text) }, ...x.rows.map((row) => ({ hidden: false, cells: row.map(valueCell) }))],
+  });
+  return [{ name: e.name, rows }, ...(e.externals ?? []).map(data)];
+}
+
+/** O ODF: [.B2], [.B2:.B9] e ['Compras'.B2:.B9] (DEC-67). */
+const ODF_SHEET: Addressing = {
+  cell: odf,
+  range: (c, f, l, sheet) => (sheet === undefined ? odfRange(c, f, l) : odfSheetRange(sheet, c, f, l)),
+};
+
+function odfCell(cell: SheetCell): string {
+  switch (cell.kind) {
+    case "empty":
+      return "<table:table-cell/>";
+    case "text":
+      return textCell(cell.value);
+    case "number":
+      return `<table:table-cell office:value-type="float" office:value="${cell.value}"/>`;
+    case "date":
+      return `<table:table-cell table:style-name="date" office:value-type="date" office:date-value="${cell.value}"/>`;
+    case "formula":
+      return formulaCell(cell.formula);
+  }
+}
+
+export function exportFods(e: FodsExport): string {
+  return fodsDocument(
+    exportSheets(e, belowHeader(ODF_SHEET)).map(
+      (sheet) => `<table:table table:name="${xml(sheet.name)}">${sheet.rows.map((row) => `<table:table-row${row.hidden ? ' table:visibility="filter"' : ""}>${row.cells.map(odfCell).join("")}</table:table-row>`).join("")}</table:table>`,
+    ),
+  );
 }

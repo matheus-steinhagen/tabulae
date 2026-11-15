@@ -78,8 +78,9 @@
  *   separado, o [[link]] clicável e "—" na lista vazia (plugin/value, D-059).
  * - A fórmula que cita outro CSV (Compras[valor]) recebe a leitura dele pela
  *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
- * - "Exportar com as fórmulas (.fods)" grava o derivado ao lado do CSV, com
- *   as fórmulas em A1 (formula/fods, D-065).
+ * - "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam o derivado ao lado
+ *   do CSV, com as fórmulas em A1 (formula/fods, D-065; formula/xlsx, que
+ *   carrega a SheetJS só na hora, D-073).
  * - Seguir (view.follow): a visualização abre no fim e, no fim, acompanha as
  *   linhas novas; rolar para cima ou editar pausa (shouldFollow, D-061).
  * - Os grupos recolhidos ficam no armazenamento local do Obsidian, por CSV e
@@ -128,7 +129,7 @@
  *   visualização"; as colunas escondidas não aparecem na barra (D-072).
  *
  * DEPENDÊNCIAS
- * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
+ * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
  * Não pode importar: incisa/transport
  *
  * TESTES
@@ -140,7 +141,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -212,7 +213,7 @@ import {
 import { paintCover, renderImage } from "./image.js";
 import { renderList } from "./value.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
-import { exportFods } from "../formula/fods.js";
+import { exportFods, type FodsExport } from "../formula/fods.js";
 import { resolveCsv } from "./external.js";
 import type { ReadCache } from "../core/readCache.js";
 import { CALLER_ID } from "../incisa/envelope.js";
@@ -1314,11 +1315,24 @@ export class GridView extends FileView {
    * da visualização escondidas pelo filtro e o rodapé dela.
    */
   async exportFods(): Promise<void> {
+    await this.exportTo("fods", async (data) => exportFods(data));
+  }
+
+  /** A mesma exportação num .xlsx, pela SheetJS (DEC-32, D-073). */
+  async exportXlsx(): Promise<void> {
+    await this.exportTo("xlsx", async (data) => {
+      const { exportXlsx } = await import("../formula/xlsx.js");
+      return exportXlsx(data);
+    });
+  }
+
+  /** Grava <nome do CSV>.<extensão> ao lado do CSV, confirmando antes de regravar (D-065, D-073). */
+  private async exportTo(extension: string, write: (data: FodsExport) => Promise<string | Uint8Array>): Promise<void> {
     const table = this.table();
     const proj = this.proj;
     const file = this.file;
     if (!table || !proj || !file) return;
-    const path = `${file.parent && file.parent.path !== "/" ? `${file.parent.path}/` : ""}${file.basename}.fods`;
+    const path = `${file.parent && file.parent.path !== "/" ? `${file.parent.path}/` : ""}${file.basename}.${extension}`;
     const existing = this.app.vault.getAbstractFileByPath(path);
     if (existing && !(await confirm(this.app, t("export.title"), [t("export.overwrite", { path })], t("export.overwrite_action")))) return;
     const shown = new Set(proj.shown);
@@ -1329,17 +1343,18 @@ export class GridView extends FileView {
     const externals = [...this.externals(cited)].flatMap(([name, t2]) =>
       t2 ? [{ name, header: [...t2.columns], rows: Array.from({ length: rowCount(t2) }, (_, r) => t2.columns.map((_, c) => listOf(t2, r, c)?.join(", ") ?? t2.values[c]![r]!)) }] : [],
     );
-    const doc = exportFods({
+    const out = await write({
       name: file.basename,
       ...(table.named ? { titles: { label: t("grid.key_named"), values: [...table.titles] } } : {}),
       header: [...table.columns],
       rows,
       formulas: this.formulas(),
-      footers: { ...(this.readView().footer ?? {}) },
+      footers: { ...(view.footer ?? {}) },
       hidden: new Set(Array.from({ length: n }, (_, r) => r).filter((r) => !shown.has(r))),
       externals,
     });
-    await this.app.vault.adapter.write(path, doc);
+    if (typeof out === "string") await this.app.vault.adapter.write(path, out);
+    else await this.app.vault.adapter.writeBinary(path, out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer);
     new Notice(t("export.done", { path }));
   }
 

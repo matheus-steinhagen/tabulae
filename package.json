@@ -24,6 +24,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "hyperformula": "3.5.0"
+    "hyperformula": "3.5.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

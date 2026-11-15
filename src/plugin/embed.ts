@@ -29,6 +29,11 @@
  *   do bloco.
  * - A prévia mostra as primeiras PREVIEW_ROWS linhas da visualização
  *   padrão (ou da citada no subcaminho do link).
+ * - A fórmula que cita outro CSV (Compras[valor], 'Pasta/Compras'[valor])
+ *   calcula no bloco e na prévia como na grade: o arquivo é achado pela regra
+ *   de links a partir do CSV do bloco, lido pela leitura compartilhada, e o
+ *   bloco se redesenha quando ele muda; sem o arquivo ou a coluna, #REF!
+ *   (D-066, D-074).
  * - previewUnderCursor(app, host, editor, nota) mostra numa janela a mesma
  *   prévia do link .csv sob o cursor (a prévia pelo teclado, GRA-13,
  *   D-039); devolve false se o cursor não está num link de .csv. O link vem
@@ -37,7 +42,7 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: core/readCache, grid/table, view/config, view/embed, view/match, view/project, formula/load, plugin/locale
+ * Pode importar: core/readCache, grid/table, view/config, view/embed, view/match, view/project, formula/load, formula/syntax, plugin/external, plugin/locale
  * Não pode importar: core/csvSession, plugin/gridView
  *
  * TESTES
@@ -45,7 +50,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-068.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -69,6 +74,8 @@ import { blockFilter, linkAt, parseBlock, type Block } from "../view/embed.js";
 import type { Filter } from "../view/match.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
+import { references } from "../formula/syntax.js";
+import { resolveCsv } from "./external.js";
 import { t, tn } from "./locale.js";
 
 const PREVIEW_ROWS = 8;
@@ -91,10 +98,35 @@ function message(el: HTMLElement, text: string): void {
   el.createDiv({ cls: "tabulae-embed-message", text });
 }
 
+/**
+ * Os outros CSVs que as fórmulas citam (Compras[valor], D-066), achados pela
+ * regra de links a partir do CSV do bloco, e lidos pela leitura compartilhada;
+ * o que não se acha, ou não se lê, fica null (a fórmula dá #REF!, D-074).
+ */
+interface Externals {
+  tables: Map<string, Table | null>;
+  paths: string[];
+}
+
+async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: readonly { formula: string }[]): Promise<Externals> {
+  const names = new Set(formulas.flatMap((f) => references(f.formula).flatMap((r) => (r.table === undefined ? [] : [r.table]))));
+  const tables = new Map<string, Table | null>();
+  const paths: string[] = [];
+  await Promise.all(
+    [...names].map(async (name) => {
+      const target = resolveCsv(app, name, csv.path);
+      const path = target ? host.absolutePath(target) : null;
+      if (path) paths.push(path);
+      tables.set(name, path ? await host.readCache().get(path).catch(() => null) : null);
+    }),
+  );
+  return { tables, paths };
+}
+
 /** Desenha a tabela de uma visualização (o bloco e a prévia). */
-function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: string[], formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null): string | null {
+function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: string[], formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>): string | null {
   const usable = engine ? formulas.filter((f) => !table.columns.includes(f.name)) : [];
-  const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable) : null;
+  const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable, externals) : null;
   const texts = { yes: t("formula.true"), no: t("formula.false") };
   const formulaText = (row: number, k: number) => (sheet && engine ? engine.display(sheet.value(row, k), texts) : "");
   const proj = project(table, view, intents, usable.map((f) => f.name), formulaText);
@@ -129,6 +161,8 @@ function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: str
 class EmbedChild extends MarkdownRenderChild {
   private visible = false;
   private stop: (() => void) | null = null;
+  /** Ouvir os outros CSVs que as fórmulas citam: quando um muda, o bloco se redesenha (D-074). */
+  private stopExternals: (() => void) | null = null;
   private observer: IntersectionObserver | null = null;
   private body: HTMLElement;
   private generation = 0;
@@ -159,6 +193,7 @@ class EmbedChild extends MarkdownRenderChild {
     live.delete(this);
     this.observer?.disconnect();
     this.stop?.();
+    this.stopExternals?.();
   }
 
   private block(): Block | null {
@@ -201,10 +236,13 @@ class EmbedChild extends MarkdownRenderChild {
     const view: ViewConfig = { ...base, filter: combined };
     const formulas = csv?.formulas ?? [];
     const engine = formulas.length > 0 ? loadEngine() : Promise.resolve(null);
-    void Promise.all([this.host.readCache().get(abs), engine]).then(
-      ([table, loaded]) => {
+    void Promise.all([this.host.readCache().get(abs), engine, readExternals(this.app, this.host, file, formulas)]).then(
+      ([table, loaded, externals]) => {
         if (generation !== this.generation) return;
-        const missing = drawTable(this.body, table, view, csv?.intents ?? [], formulas, loaded, block.limit, block.columns);
+        this.stopExternals?.();
+        const stops = externals.paths.map((p) => this.host.readCache().subscribe(p, () => this.render()));
+        this.stopExternals = () => stops.forEach((stop) => stop());
+        const missing = drawTable(this.body, table, view, csv?.intents ?? [], formulas, loaded, block.limit, block.columns, externals.tables);
         if (missing !== null) message(this.body, t("embed.unknown_column", { column: missing, source: file.path }));
         else {
           const open = this.body.createEl("button", { cls: "tabulae-embed-open", text: t("embed.open") });
@@ -219,7 +257,7 @@ class EmbedChild extends MarkdownRenderChild {
 }
 
 /** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */
-function drawPreview(el: HTMLElement, host: EmbedHost, file: TFile, viewName: string): void {
+function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, viewName: string): void {
   const abs = host.absolutePath(file);
   el.createDiv({ cls: "tabulae-hover-title", text: file.basename });
   const body = el.createDiv();
@@ -227,8 +265,8 @@ function drawPreview(el: HTMLElement, host: EmbedHost, file: TFile, viewName: st
   const csv = host.config().csvs[file.path];
   const view = csv?.views[viewName === "" ? defaultView(csv) : viewName] ?? csv?.views[defaultView(csv)] ?? emptyView();
   const formulas = csv?.formulas ?? [];
-  void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null)]).then(
-    ([table, engine]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null),
+  void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
+    ([table, engine, externals]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null, externals.tables),
     (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
   );
 }
@@ -241,7 +279,7 @@ export function previewUnderCursor(app: App, host: EmbedHost, editor: Editor, no
   const file = link ? app.metadataCache.getFirstLinkpathDest(link.path, note.path) : null;
   if (!link || !(file instanceof TFile) || file.extension !== "csv") return false;
   const modal = new Modal(app);
-  drawPreview(modal.contentEl.createDiv({ cls: "tabulae-hover" }), host, file, link.subpath);
+  drawPreview(app, modal.contentEl.createDiv({ cls: "tabulae-hover" }), host, file, link.subpath);
   modal.open();
   return true;
 }
@@ -283,7 +321,7 @@ export function registerEmbeds(plugin: Plugin, host: EmbedHost): void {
       const file = app.metadataCache.getFirstLinkpathDest(path, info.sourcePath ?? "");
       if (!(file instanceof TFile) || file.extension !== "csv" || !host.absolutePath(file)) return;
       const popover = new HoverPopover(info.hoverParent, info.targetEl ?? null);
-      drawPreview(popover.hoverEl.createDiv({ cls: "tabulae-hover" }), host, file, viewName);
+      drawPreview(app, popover.hoverEl.createDiv({ cls: "tabulae-hover" }), host, file, viewName);
     }),
   );
 }

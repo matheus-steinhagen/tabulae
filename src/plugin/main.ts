@@ -282,6 +282,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["edit-footer", (v) => v.editFooter()],
       ["copy-markdown", (v) => v.copyMarkdown()],
       ["export-fods", (v) => v.exportFods()],
+      ["export-xlsx", (v) => v.exportXlsx()],
       ["history", (v) => v.showHistory()],
       ["conflicts", (v) => v.resolveConflicts()],
     ];

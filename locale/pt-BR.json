@@ -314,6 +314,7 @@
   "command.new_csv": "Novo CSV…",
   "command.copy_markdown": "Copiar a visualização como tabela Markdown",
   "command.export_fods": "Exportar com as fórmulas (.fods)",
+  "command.export_xlsx": "Exportar com as fórmulas (.xlsx)",
   "export.title": "Exportar com as fórmulas",
   "export.overwrite": "\"{path}\" já existe. Regravar com o conteúdo de agora?",
   "export.overwrite_action": "Regravar",
