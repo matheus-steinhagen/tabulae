@@ -115,9 +115,13 @@
  * - O botão Propriedades da barra (columnsMenu) mostra, esconde e reordena
  *   as colunas da visualização, como o do Bases (D-067).
  * - O botão da visualização (viewsMenu) abre o menu das visualizações, como
- *   o do Bases: abrir, reordenar, duplicar, tornar padrão, apagar e
- *   adicionar (addViewDialog: nome, tipo e, em seguida, as opções do tipo).
- *   Sem visualização pedida, abre a padrão, a primeira da ordem (D-068).
+ *   o do Bases: abrir, reordenar, configurar e adicionar (addView: uma tabela
+ *   vazia, aberta já na configuração). Sem visualização pedida, abre a
+ *   padrão, a primeira da ordem (D-068).
+ * - configureView(nome) é "Configurar visualização": o nome, o leiaute e as
+ *   opções do leiaute (layoutOptions) numa janela, e o ⋮ com tornar padrão,
+ *   duplicar e apagar. A barra é a do Bases: a visualização e a contagem à
+ *   esquerda; Grupos, Propriedades e a busca à direita (D-069).
  *
  * DEPENDÊNCIAS
  * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax
@@ -132,7 +136,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-058, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -190,7 +194,7 @@ import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askCardOptions, askColumns, askComparison, askGroups, askNewView, askViews, type ColumnsChange, askListOptions, askTableOptions, type FollowOption, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
+import { askColumns, askComparison, askGroups, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type ColumnsChange, type FollowOption, askLines, askText, chooseSide, confirm, editRow, historyTable, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
@@ -226,8 +230,10 @@ const ROW_H = 28;
 const SERIES_KEYS = ["series.months", "series.months_short", "series.days", "series.days_short"] as const;
 /** Quantos pixels do fim ainda contam como "no fim", para o seguir (D-061). */
 const FOLLOW_SLACK = 8;
-/** O ícone de cada tipo de visualização na barra (D-058). */
+/** O ícone de cada tipo de visualização na barra e no menu (D-068). */
 const TYPE_ICONS = { table: "table", cards: "layout-grid", list: "list", kanban: "square-kanban" } as const;
+/** O nome da visualização na tela: a sem nome é a "Visualização padrão", como no Bases. */
+const viewLabel = (name: string): string => (name === "" ? t("view.unnamed") : name);
 /** A espera depois da última tecla da busca, antes de refazer a projeção (D-052). */
 const SEARCH_DELAY = 150;
 const KEY_W = 180;
@@ -979,88 +985,128 @@ export class GridView extends FileView {
 
   async chooseView(): Promise<void> {
     const names = viewOrder(this.csv());
-    const name = await pick(this.app, t("view.pick"), names, (n) => (n === "" ? t("view.unnamed") : n));
+    const name = await pick(this.app, t("view.pick"), names, viewLabel);
     if (name !== null) this.openView(name, true);
     this.gridEl.focus();
   }
 
-  async saveViewAs(): Promise<void> {
-    if (!this.file) return;
-    const name = await askText(this.app, t("view.save_as_title"), "");
-    if (name === null) return;
-    if (viewNames(this.csv()).includes(name)) {
-      new Notice(t("view.exists", { name }));
-      return;
-    }
-    this.editCsv((csv) => saveViewAs(csv, this.viewName, name));
-    this.openView(name, true);
-  }
-
-  async renameView(): Promise<void> {
-    if (!this.file || this.viewName === "") {
-      new Notice(t("view.unnamed_fixed"));
-      return;
-    }
-    const from = this.viewName;
-    const name = await askText(this.app, t("view.rename_title", { name: from }), from);
-    if (name === null || name === from) return;
-    if (viewNames(this.csv()).includes(name)) {
-      new Notice(t("view.exists", { name }));
-      return;
-    }
-    this.editCsv((csv) => renameView(csv, from, name));
-    this.openView(name, true);
-  }
-
-  async deleteView(): Promise<void> {
-    if (!this.file || this.viewName === "") {
-      new Notice(t("view.unnamed_fixed"));
-      return;
-    }
-    const name = this.viewName;
-    if (!(await confirm(this.app, t("view.delete_title", { name }), [t("view.delete_line")], t("view.delete_action")))) return;
-    this.editCsv((csv) => deleteView(csv, name));
-    this.openView(defaultView(this.csv()), true);
-  }
-
   /**
-   * O menu das visualizações (o do Bases, D-068): abrir, reordenar, duplicar,
-   * tornar padrão, apagar e adicionar.
+   * O menu das visualizações (o do Bases, D-068): abrir, reordenar, configurar
+   * e adicionar.
    */
   async viewsMenu(): Promise<void> {
     if (!this.file) return;
-    const label = (n: string) => (n === "" ? t("view.unnamed") : n);
     const state = () => {
       const csv = this.csv();
-      return viewOrder(csv).map((name) => ({ name, label: label(name), icon: TYPE_ICONS[csv?.views[name]?.type ?? "table"], active: name === this.viewName }));
+      return viewOrder(csv).map((name) => ({ name, label: viewLabel(name), icon: TYPE_ICONS[csv?.views[name]?.type ?? "table"], active: name === this.viewName }));
     };
     await askViews(this.app, state, {
-      open: (name) => this.openView(name, true),
-      move: (name, to) => this.editCsv((csv) => void moveView(csv, name, to)),
-      duplicate: (name) => this.editCsv((csv) => void saveViewAs(csv, name, freeViewName(csv, label(name)))),
-      makeDefault: (name) => this.editCsv((csv) => void moveView(csv, name, 0)),
-      remove: async (name) => {
-        if (!(await confirm(this.app, t("view.delete_title", { name }), [t("view.delete_line")], t("view.delete_action")))) return;
-        const wasOpen = name === this.viewName;
-        this.editCsv((csv) => deleteView(csv, name));
-        if (wasOpen) this.openView(defaultView(this.csv()), true);
+      open: (name) => {
+        this.openView(name, true);
+        this.gridEl.focus();
       },
-      add: (suggested) => void this.addViewDialog(suggested),
+      move: (name, to) => this.editCsv((csv) => void moveView(csv, name, to)),
+      configure: (name) => void this.configureView(name),
+      add: (suggested) => void this.addView(suggested),
     });
+  }
+
+  /**
+   * Adiciona uma visualização (o "Adicionar visualização" do Bases, D-068): uma
+   * tabela vazia no fim, com o nome da busca ou "Visualização padrão" (com o
+   * número livre seguinte), aberta e já em "Configurar visualização".
+   */
+  async addView(suggested: string): Promise<void> {
+    if (!this.file) return;
+    const name = freeViewName(this.csv(), suggested !== "" ? suggested : t("view.unnamed"));
+    this.editCsv((csv) => void addView(csv, name, "table"));
+    this.openView(name, true);
+    await this.configureView(name, true);
+  }
+
+  /**
+   * Configurar visualização (a página do Bases, D-068): abre a visualização e,
+   * numa janela só, o nome, o leiaute e as opções do leiaute; o ⋮ tem tornar
+   * padrão, duplicar (que abre a configuração da cópia) e apagar.
+   */
+  async configureView(name: string = this.viewName, isNew = false): Promise<void> {
+    if (!this.file) return;
+    if (name !== this.viewName) this.openView(name, true);
+    const types = VIEW_TYPES.map((type) => ({ value: type, text: t(`view_type.${type}`) }));
+    await askViewConfig(this.app, {
+      name: () => viewLabel(this.viewName),
+      rename: (to) => {
+        if (viewOrder(this.csv()).includes(to)) return t("view.exists", { name: to });
+        const from = this.viewName;
+        this.editCsv((csv) => void renameView(csv, from, to));
+        this.openView(to, true);
+        return null;
+      },
+      types,
+      type: () => this.readView().type ?? "table",
+      setType: (type) => {
+        this.editView((v) => setViewType(v, type as (typeof VIEW_TYPES)[number]));
+        this.setActive({ row: Math.min(this.active.row, Math.max(0, (this.proj?.rows.length ?? 1) - 1)), col: 0 });
+      },
+      options: (el) => this.layoutOptions(el),
+      isDefault: () => defaultView(this.csv()) === this.viewName,
+      makeDefault: () => this.editCsv((csv) => void moveView(csv, this.viewName, 0)),
+      duplicate: () => {
+        const from = this.viewName;
+        const copy = freeViewName(this.csv(), viewLabel(from));
+        this.editCsv((csv) => void saveViewAs(csv, from, copy));
+        this.openView(copy, true);
+        void this.configureView(copy, true);
+      },
+      remove: async () => {
+        const gone = this.viewName;
+        if (viewOrder(this.csv()).length < 2) {
+          new Notice(t("view.last_one"));
+          return false;
+        }
+        if (!(await confirm(this.app, t("view.delete_title", { name: viewLabel(gone) }), [t("view.delete_line")], t("view.delete_action")))) return false;
+        const at = viewOrder(this.csv()).indexOf(gone);
+        this.editCsv((csv) => void deleteView(csv, gone));
+        // Como o Bases: abre a anterior da lista (ou a primeira).
+        const order = viewOrder(this.csv());
+        this.openView(order[Math.max(0, at - 1)] ?? defaultView(this.csv()), true);
+        return true;
+      },
+    }, isNew);
     this.gridEl.focus();
   }
 
-  /** Cria uma visualização vazia, abre-a e mostra as opções do tipo dela (D-068). */
-  async addViewDialog(suggested: string): Promise<void> {
-    if (!this.file) return;
-    const initial = suggested !== "" ? suggested : freeViewName(this.csv(), t("views.default_name"));
-    const types = VIEW_TYPES.map((type) => ({ value: type, text: t(`view_type.${type}`) }));
-    const picked = await askNewView(this.app, initial, types, (name) => viewOrder(this.csv()).includes(name));
-    if (!picked) return;
-    this.editCsv((csv) => void addView(csv, picked.name, picked.type));
-    this.openView(picked.name, true);
-    await this.viewOptions();
-    this.gridEl.focus();
+  /** As opções do leiaute aberto, desenhadas na configuração da visualização (D-053 a D-056, D-061). */
+  private layoutOptions(el: HTMLElement): void {
+    const table = this.table();
+    const view = this.readView();
+    const columns = table ? [...table.columns, ...this.formulas().map((f) => f.name)] : [];
+    if (view.type === "cards") {
+      cardSettings(el, {
+        cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize,
+        image: view.image ?? null,
+        contain: view.imageFit === "contain",
+        imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio,
+      }, columns, CARD_LIMITS, (options) => this.editView((v) => setCardOptions(v, options)), undefined, this.followOption());
+    } else if (view.type === "list") {
+      listSettings(el, {
+        markers: view.markers ?? LIST_DEFAULTS.markers,
+        indentProperties: view.indentProperties === true,
+        separator: view.separator ?? LIST_DEFAULTS.separator,
+      }, (options) => this.editView((v) => setListOptions(v, options)), this.followOption());
+    } else if (view.type === "kanban") {
+      cardSettings(
+        el,
+        { cardSize: view.columnWidth ?? KANBAN_DEFAULTS.columnWidth, image: view.image ?? null, contain: view.imageFit === "contain", imageAspectRatio: view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio },
+        columns,
+        { cardSize: KANBAN_LIMITS.columnWidth, imageAspectRatio: KANBAN_LIMITS.imageAspectRatio },
+        (o) => this.editView((v) => setKanbanOptions(v, { columnWidth: o.cardSize, image: o.image, contain: o.contain, imageAspectRatio: o.imageAspectRatio })),
+        t("kanban.width"),
+      );
+    } else {
+      const heights = ROW_HEIGHTS.map((h) => ({ value: h, text: t(`row_height.${h}`) }));
+      tableSettings(el, heights, view.rowHeight ?? "short", (h) => this.editView((v) => setRowHeight(v, h as (typeof ROW_HEIGHTS)[number])), this.followOption());
+    }
   }
 
   /** O menu Propriedades (o do Bases, D-067): mostrar, esconder e reordenar as colunas. */
@@ -1577,27 +1623,19 @@ export class GridView extends FileView {
     bar.empty();
     const table = this.table();
     if (!table || !this.proj) return;
-    // A barra é da visualização (D-058): o tipo primeiro, depois a visualização, as
-    // opções do tipo, os grupos e o limite; o menu do botão direito é da linha e da coluna.
-    const view0 = this.readView();
-    const type = view0.type ?? "table";
-    const typeButton = bar.createEl("button", { cls: "tabulae-bar-type", attr: { "aria-label": t("command.view_type"), title: t("command.view_type") } });
-    setIcon(typeButton.createSpan(), TYPE_ICONS[type]);
-    typeButton.createSpan({ text: t(`view_type.${type}`) });
-    typeButton.addEventListener("click", () => void this.chooseViewType());
+    // A barra como a do Bases (D-069): à esquerda a visualização (o ícone do
+    // tipo, o nome; o botão direito configura) e a contagem; à direita os grupos,
+    // as propriedades e a busca. O menu do botão direito da grade é da linha e da coluna.
+    const type = this.readView().type ?? "table";
     const name = bar.createEl("button", { cls: "tabulae-bar-view", attr: { "aria-label": t("views.title") } });
-    name.createSpan({ text: this.viewName || t("view.unnamed") });
+    setIcon(name.createSpan({ cls: "tabulae-bar-icon-span" }), TYPE_ICONS[type]);
+    name.createSpan({ text: viewLabel(this.viewName) });
     setIcon(name.createSpan({ cls: "tabulae-bar-aux" }), "chevrons-up-down");
     name.addEventListener("click", () => void this.viewsMenu());
-    const options = bar.createEl("button", { cls: "tabulae-bar-icon", attr: { "aria-label": t("command.view_options"), title: t("command.view_options") } });
-    setIcon(options, "settings-2");
-    options.addEventListener("click", () => void this.viewOptions());
-    const groups = bar.createEl("button", { cls: "tabulae-bar-icon", attr: { "aria-label": t("command.groups"), title: t("command.groups") } });
-    setIcon(groups, "group");
-    groups.addEventListener("click", () => void this.groupsDialog());
-    const properties = bar.createEl("button", { cls: "tabulae-bar-icon", attr: { "aria-label": t("columns.title"), title: t("columns.title") } });
-    setIcon(properties, "list");
-    properties.addEventListener("click", () => void this.columnsMenu());
+    name.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      void this.configureView();
+    });
     if (this.conflicts.length > 0) {
       const c = bar.createEl("button", { cls: "tabulae-bar-item tabulae-bar-conflict", text: tn("bar.conflicts", this.conflicts.length), attr: { "aria-label": t("command.conflicts") } });
       c.addEventListener("click", () => void this.resolveConflicts());
@@ -1618,6 +1656,15 @@ export class GridView extends FileView {
       const l = bar.createEl("button", { cls: "tabulae-bar-item", text: t("bar.limit", { n: view.limit }), attr: { "aria-label": t("command.set_limit") } });
       l.addEventListener("click", () => void this.setLimit());
     }
+    bar.createDiv({ cls: "tabulae-bar-spacer" });
+    const groups = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("command.groups") } });
+    setIcon(groups.createSpan({ cls: "tabulae-bar-icon-span" }), "group");
+    groups.createSpan({ text: t("bar.groups") });
+    groups.addEventListener("click", () => void this.groupsDialog());
+    const properties = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("columns.title") } });
+    setIcon(properties.createSpan({ cls: "tabulae-bar-icon-span" }), "list");
+    properties.createSpan({ text: t("columns.title") });
+    properties.addEventListener("click", () => void this.columnsMenu());
     this.rowSearchEl = bar.createEl("input", { cls: "tabulae-bar-search", type: "search", attr: { placeholder: t("bar.row_search"), "aria-label": t("bar.row_search") } });
     this.rowSearchEl.value = this.rowSearch;
     this.rowSearchEl.addEventListener("input", () => {
@@ -1929,16 +1976,6 @@ export class GridView extends FileView {
     el.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
   }
 
-  /** As opções da lista, aplicadas ao mudar, como no Bases (D-055). */
-  async listOptions(): Promise<void> {
-    const view = this.readView();
-    await askListOptions(this.app, {
-      markers: view.markers ?? LIST_DEFAULTS.markers,
-      indentProperties: view.indentProperties === true,
-      separator: view.separator ?? LIST_DEFAULTS.separator,
-    }, (options) => this.editView((v) => setListOptions(v, options)), this.followOption());
-  }
-
   /** O seguir nas janelas de opções (D-061): ligar já leva ao fim. */
   private followOption(): FollowOption {
     return {
@@ -1948,12 +1985,6 @@ export class GridView extends FileView {
         this.editView((v) => setFollow(v, on));
       },
     };
-  }
-
-  /** As opções da tabela: a altura das linhas e o seguir (D-061). */
-  async tableOptions(): Promise<void> {
-    const heights = ROW_HEIGHTS.map((h) => ({ value: h, text: t(`row_height.${h}`) }));
-    await askTableOptions(this.app, heights, this.readView().rowHeight ?? "short", (h) => this.editView((v) => setRowHeight(v, h as (typeof ROW_HEIGHTS)[number])), this.followOption());
   }
 
   /**
@@ -2203,22 +2234,6 @@ export class GridView extends FileView {
     e.stopPropagation();
   }
 
-  /** As opções do kanban, aplicadas ao mudar, como no Bases (D-056). */
-  async kanbanOptions(): Promise<void> {
-    const table = this.table();
-    if (!table) return;
-    const view = this.readView();
-    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
-    await askCardOptions(
-      this.app,
-      { cardSize: view.columnWidth ?? KANBAN_DEFAULTS.columnWidth, image: view.image ?? null, contain: view.imageFit === "contain", imageAspectRatio: view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio },
-      columns,
-      { cardSize: KANBAN_LIMITS.columnWidth, imageAspectRatio: KANBAN_LIMITS.imageAspectRatio },
-      (o) => this.editView((v) => setKanbanOptions(v, { columnWidth: o.cardSize, image: o.image, contain: o.contain, imageAspectRatio: o.imageAspectRatio })),
-      t("kanban.width"),
-    );
-  }
-
   /** Uma coluna que a visualização esconde, para a capa (a capa pode vir de uma coluna escondida, como no Bases). */
   private anyColumn(name: string): DisplayColumn | null {
     const table = this.table();
@@ -2288,38 +2303,6 @@ export class GridView extends FileView {
         ["command.redo", "redo-2", () => this.redo()],
       ],
     ]);
-  }
-
-  /** Escolhe o tipo da visualização: tabela, cartões, lista, kanban (o type do Bases, D-054). */
-  async chooseViewType(): Promise<void> {
-    const types = [...VIEW_TYPES];
-    const picked = await pick(this.app, t("view_type.placeholder"), types, (type) => t(`view_type.${type}`));
-    if (!picked) return;
-    this.editView((v) => setViewType(v, picked));
-    this.setActive({ row: Math.min(this.active.row, Math.max(0, (this.proj?.rows.length ?? 1) - 1)), col: 0 });
-  }
-
-  /** As opções dos cartões, aplicadas ao mudar, como no Bases (D-054). */
-  async cardOptions(): Promise<void> {
-    const table = this.table();
-    if (!table) return;
-    const view = this.readView();
-    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
-    await askCardOptions(this.app, {
-      cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize,
-      image: view.image ?? null,
-      contain: view.imageFit === "contain",
-      imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio,
-    }, columns, CARD_LIMITS, (options) => this.editView((v) => setCardOptions(v, options)), undefined, this.followOption());
-  }
-
-  /** As opções do tipo aberto: a altura das linhas, ou as dos cartões, da lista ou do kanban (D-058). */
-  async viewOptions(): Promise<void> {
-    const type = this.readView().type;
-    if (type === "cards") await this.cardOptions();
-    else if (type === "list") await this.listOptions();
-    else if (type === "kanban") await this.kanbanOptions();
-    else await this.tableOptions();
   }
 
   /**
@@ -2440,12 +2423,6 @@ export class GridView extends FileView {
   }
 
   /** Escolhe a altura das linhas (o rowHeight do Bases: baixa, média, alta, extra; D-053). */
-  async chooseRowHeight(): Promise<void> {
-    const options = ROW_HEIGHTS.map((h) => ({ h, text: t(`row_height.${h}`) }));
-    const picked = await pick(this.app, t("row_height.placeholder"), options, (o) => o.text);
-    if (picked) this.editView((v) => setRowHeight(v, picked.h));
-  }
-
   /** Pede o limite de linhas; vazio tira o limite (o limit do Bases, D-052). */
   async setLimit(): Promise<void> {
     const view = this.readView();

@@ -1,7 +1,8 @@
 /* A grade do tabulae (especificação 2.5). Cores pelas variáveis do tema do Obsidian. */
 .tabulae-view { display: flex; flex-direction: column; padding: 0 !important; }
 .tabulae-banner { padding: 6px 12px; background: var(--background-modifier-error); color: var(--text-normal); border-bottom: 1px solid var(--background-modifier-border); }
-.tabulae-grid { position: relative; flex: 1; overflow: auto; outline: none; font-variant-numeric: tabular-nums; }
+/* A fonte da tabela do Bases (--bases-table-font-size: var(--font-smaller)). */
+.tabulae-grid { position: relative; flex: 1; overflow: auto; outline: none; font-variant-numeric: tabular-nums; font-size: var(--font-smaller); }
 .tabulae-grid:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
 .tabulae-spacer { position: relative; }
 .tabulae-row { position: absolute; left: 0; right: 0; height: 28px; }
@@ -33,7 +34,7 @@
 /* A visualização (especificação 4.2). */
 .tabulae-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); color: var(--text-muted); }
 .tabulae-bar button { padding: 2px 8px; height: auto; font-size: var(--font-ui-small); }
-.tabulae-bar-view { font-weight: var(--font-semibold); }
+.tabulae-bar-view { font-weight: var(--font-semibold); color: var(--text-normal); }
 .tabulae-bar-item { cursor: pointer; }
 .tabulae-bar-clear { box-shadow: none; background: transparent; }
 .tabulae-search { padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
@@ -236,8 +237,6 @@
 .tabulae-kanban-header .tabulae-kanban-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabulae-kanban-action { padding: 2px; }
 /* A barra (DEC-59): o tipo, a visualização, as opções e os grupos, nessa ordem. */
-.tabulae-bar-type { display: inline-flex; gap: var(--size-2-2); align-items: center; }
-.tabulae-bar-icon { display: inline-flex; align-items: center; }
 /* A lista como o Bases (D-059): os itens numa linha só, o link clicável, "—" na vazia. */
 .tabulae-value-list { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabulae-value-gap { color: var(--text-faint); }
@@ -254,6 +253,12 @@
 .tabulae-sort-grip { color: var(--text-faint); cursor: grab; display: flex; }
 .tabulae-sort-icon, .tabulae-sort-check { display: flex; }
 .tabulae-sort-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.tabulae-bar-view { display: inline-flex; align-items: center; gap: 4px; }
+.tabulae-bar-view, .tabulae-bar-labeled { display: inline-flex; align-items: center; gap: 4px; }
+.tabulae-bar-icon-span { display: flex; }
+.tabulae-bar-icon-span svg { width: 14px; height: 14px; }
+/* Como no Bases: a visualização e a contagem à esquerda, o resto à direita. */
+.tabulae-bar-spacer { flex: 1; }
+.tabulae-config-title { display: flex; align-items: center; justify-content: space-between; }
+.tabulae-sort-add { cursor: pointer; margin-top: 4px; }
 .tabulae-bar-aux { display: flex; color: var(--text-muted); }
 .tabulae-bar-aux svg { width: 14px; height: 14px; }

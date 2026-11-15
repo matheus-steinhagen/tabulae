@@ -72,7 +72,8 @@
  *   completa (as que faltam, a sem nome primeiro e as outras em ordem
  *   alfabética), e a primeira é a padrão (defaultView). saveViewAs e addView
  *   põem a nova no fim; renameView mantém a posição; deleteView e moveView
- *   regravam a ordem; freeViewName dá "Base", "Base 2"… (D-068).
+ *   regravam a ordem; freeViewName dá "Base", "Base 2"…; a sem nome se renomeia
+ *   e se apaga como as outras, e só a última que sobra não se apaga (D-068).
  *
  * DEPENDÊNCIAS
  * Pode importar: view/match, view/sort, formula/syntax
@@ -597,10 +598,14 @@ export function renameCsv(config: PluginConfig, oldPath: string, newPath: string
 /**
  * A ordem das visualizações (D-068): a gravada em csv.order, depois as que
  * faltam nela (a sem nome primeiro, as outras em ordem alfabética, como antes
- * da ordem existir). A sem nome ("") está sempre na lista; a primeira é a padrão.
+ * da ordem existir). A sem nome ("") está na lista enquanto não foi renomeada
+ * nem apagada: sem ordem gravada, quando está na ordem ou nas visualizações, ou
+ * quando não sobra outra. A primeira é a padrão.
  */
 export function viewOrder(csv: CsvConfig | undefined): string[] {
-  const names = new Set(["", ...Object.keys(csv?.views ?? {})]);
+  const keys = Object.keys(csv?.views ?? {});
+  const unnamed = !csv?.order || csv.order.includes("") || keys.includes("") || keys.length === 0;
+  const names = new Set([...(unnamed ? [""] : []), ...keys]);
   const order = [...new Set((csv?.order ?? []).filter((n) => names.has(n)))];
   const rest = [...names].filter((n) => !order.includes(n)).sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a < b ? -1 : a > b ? 1 : 0));
   return [...order, ...rest];
@@ -637,18 +642,22 @@ export function addView(csv: CsvConfig, name: string, type: (typeof VIEW_TYPES)[
   return true;
 }
 
+/** Renomeia mantendo o lugar; a sem nome também se renomeia e passa a ter nome (D-068). */
 export function renameView(csv: CsvConfig, from: string, to: string): boolean {
-  if (from === "" || to.trim() === "" || !csv.views[from] || csv.views[to]) return false;
-  const order = viewOrder(csv).map((n) => (n === from ? to : n));
-  csv.views[to] = csv.views[from]!;
+  const order0 = viewOrder(csv);
+  if (to.trim() === "" || !order0.includes(from) || order0.includes(to)) return false;
+  const order = order0.map((n) => (n === from ? to : n));
+  csv.views[to] = csv.views[from] ?? emptyView();
   delete csv.views[from];
   csv.order = order;
   return true;
 }
 
+/** Apaga qualquer visualização, menos a última que sobra (como o Bases, D-068). */
 export function deleteView(csv: CsvConfig, name: string): boolean {
-  if (name === "" || !csv.views[name]) return false;
-  const order = viewOrder(csv).filter((n) => n !== name);
+  const order0 = viewOrder(csv);
+  if (!order0.includes(name) || order0.length < 2) return false;
+  const order = order0.filter((n) => n !== name);
   delete csv.views[name];
   csv.order = order;
   return true;

@@ -41,24 +41,24 @@
  *   editáveis (o de leitura só mostra), e o nome quando há (null: sem
  *   nome; editable false: só mostra); devolve { name, values } com o que
  *   está nos campos ao gravar, ou null (DEC-53, D-050).
- * - askCardOptions(app, valores, colunas, limites, mudou) mostra as opções
- *   dos cartões (tamanho, capa, cortar ou caber, proporção) e chama mudou a
- *   cada mudança (D-054); o kanban usa a mesma janela, com a largura da
- *   coluna no lugar do tamanho (sizeLabel, D-056).
- * - askListOptions(app, valores, mudou): as opções da lista (marcadores,
- *   indentar, separador, escondido quando indenta), como o Bases (D-055).
  * - askGroups(app, colunas, estado, mudou, rótulo): os grupos (a coluna, a
  *   ordem crescente, decrescente ou manual e, na manual, a lista dos grupos),
  *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
- * - askTableOptions: a altura das linhas e o seguir; o seguir (FollowOption)
- *   entra também nas opções dos cartões e da lista, não nas do kanban (D-061).
+ * - tableSettings, cardSettings e listSettings desenham as opções de cada
+ *   leiaute num elemento e chamam mudou a cada mudança: a altura das linhas;
+ *   o tamanho, a capa, cortar ou caber e a proporção dos cartões (D-054; o
+ *   kanban usa as mesmas, com a largura da coluna no lugar do tamanho, D-056);
+ *   os marcadores, indentar e o separador da lista (D-055). O seguir
+ *   (FollowOption) entra na tabela, nos cartões e na lista, não no kanban (D-061).
+ * - askViewConfig(app, painel): "Configurar visualização", como a página do
+ *   Bases: o nome, o leiaute e as opções do leiaute numa janela só, e o ⋮ com
+ *   tornar padrão, duplicar e apagar (D-068).
  * - askColumns(app, estado, mudou): as colunas da visualização, como o menu
- *   Propriedades do Bases (busca, mostrar, reordenar, esconder ou mostrar
- *   todas), aplicadas na hora (D-067).
+ *   Propriedades do Bases (busca, caixa de mostrar, reordenar, ocultar ou
+ *   mostrar tudo), aplicadas na hora (D-067).
  * - askViews(app, estado, ações): as visualizações, como o menu delas no
- *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, o ⋮ com
- *   duplicar, padrão e apagar, adicionar); askNewView pede o nome e o tipo
- *   da nova (D-068).
+ *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, a seta para
+ *   configurar, adicionar) (D-068).
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
@@ -70,7 +70,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068.
+ * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -82,7 +82,7 @@
  *   nada, porque a faixa guarda o texto. Status: ativa.
  */
 
-import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, Setting, ToggleComponent, setIcon, type App } from "obsidian";
+import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, Setting, setIcon, type App } from "obsidian";
 import { t } from "./locale.js";
 
 class Base<T> extends Modal {
@@ -145,44 +145,33 @@ function addFollow(el: HTMLElement, follow: FollowOption | undefined): void {
 }
 
 /** As opções da tabela: a altura das linhas e o seguir (D-053, D-061). */
-export function askTableOptions(app: App, heights: { value: string; text: string }[], height: string, change: (height: string) => void, follow: FollowOption): Promise<void> {
-  return new Promise((resolve) => {
-    const m = new Base<void>(app, resolve, undefined);
-    m.titleEl.setText(t("table_options.title"));
-    new Setting(m.contentEl).setName(t("command.row_height")).addDropdown((d) => {
-      for (const h of heights) d.addOption(h.value, h.text);
-      d.setValue(height).onChange(change);
-    });
-    addFollow(m.contentEl, follow);
-    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
-    m.open();
+export function tableSettings(el: HTMLElement, heights: { value: string; text: string }[], height: string, change: (height: string) => void, follow: FollowOption): void {
+  new Setting(el).setName(t("table.row_height")).addDropdown((d) => {
+    for (const h of heights) d.addOption(h.value, h.text);
+    d.setValue(height).onChange(change);
   });
+  addFollow(el, follow);
 }
 
-export function askCardOptions(app: App, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void, sizeLabel?: string, follow?: FollowOption): Promise<void> {
-  return new Promise((resolve) => {
-    const m = new Base<void>(app, resolve, undefined);
-    m.titleEl.setText(t("cards.title"));
-    const v = { ...initial };
-    const apply = () => change({ ...v });
-    new Setting(m.contentEl).setName(sizeLabel ?? t("cards.size")).addSlider((s) =>
-      s.setLimits(limits.cardSize.min, limits.cardSize.max, limits.cardSize.step).setValue(v.cardSize).setDynamicTooltip().onChange((x) => ((v.cardSize = x), apply())),
-    );
-    new Setting(m.contentEl).setName(t("cards.image")).addDropdown((d) => {
-      d.addOption("", t("cards.no_image"));
-      for (const c of columns) d.addOption(c, c);
-      d.setValue(v.image ?? "").onChange((x) => ((v.image = x === "" ? null : x), apply()));
-    });
-    new Setting(m.contentEl).setName(t("cards.fit")).addDropdown((d) =>
-      d.addOption("", t("cards.fit_cover")).addOption("contain", t("cards.fit_contain")).setValue(v.contain ? "contain" : "").onChange((x) => ((v.contain = x === "contain"), apply())),
-    );
-    new Setting(m.contentEl).setName(t("cards.ratio")).addSlider((s) =>
-      s.setLimits(limits.imageAspectRatio.min, limits.imageAspectRatio.max, limits.imageAspectRatio.step).setValue(v.imageAspectRatio).setDynamicTooltip().onChange((x) => ((v.imageAspectRatio = Math.round(x * 100) / 100), apply())),
-    );
-    addFollow(m.contentEl, follow);
-    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
-    m.open();
+/** As opções dos cartões e do kanban (as do Bases): cada mudança é aplicada na hora (D-054, D-056). */
+export function cardSettings(el: HTMLElement, initial: CardOptionValues, columns: string[], limits: Limits, change: (v: CardOptionValues) => void, sizeLabel?: string, follow?: FollowOption): void {
+  const v = { ...initial };
+  const apply = () => change({ ...v });
+  new Setting(el).setName(sizeLabel ?? t("cards.size")).addSlider((s) =>
+    s.setLimits(limits.cardSize.min, limits.cardSize.max, limits.cardSize.step).setValue(v.cardSize).setDynamicTooltip().onChange((x) => ((v.cardSize = x), apply())),
+  );
+  new Setting(el).setName(t("cards.image")).addDropdown((d) => {
+    d.addOption("", t("cards.no_image"));
+    for (const c of columns) d.addOption(c, c);
+    d.setValue(v.image ?? "").onChange((x) => ((v.image = x === "" ? null : x), apply()));
   });
+  new Setting(el).setName(t("cards.fit")).addDropdown((d) =>
+    d.addOption("", t("cards.fit_cover")).addOption("contain", t("cards.fit_contain")).setValue(v.contain ? "contain" : "").onChange((x) => ((v.contain = x === "contain"), apply())),
+  );
+  new Setting(el).setName(t("cards.ratio")).addSlider((s) =>
+    s.setLimits(limits.imageAspectRatio.min, limits.imageAspectRatio.max, limits.imageAspectRatio.step).setValue(v.imageAspectRatio).setDynamicTooltip().onChange((x) => ((v.imageAspectRatio = Math.round(x * 100) / 100), apply())),
+  );
+  addFollow(el, follow);
 }
 
 export interface ListOptionValues {
@@ -192,29 +181,96 @@ export interface ListOptionValues {
 }
 
 /** As opções da lista (as do Bases): cada mudança é aplicada na hora (D-055). */
-export function askListOptions(app: App, initial: ListOptionValues, change: (v: ListOptionValues) => void, follow?: FollowOption): Promise<void> {
+export function listSettings(el: HTMLElement, initial: ListOptionValues, change: (v: ListOptionValues) => void, follow?: FollowOption): void {
+  const v = { ...initial };
+  let separatorSetting: Setting | null = null;
+  const apply = () => {
+    separatorSetting?.settingEl.toggle(!v.indentProperties);
+    change({ ...v });
+  };
+  new Setting(el).setName(t("list.markers")).addDropdown((d) =>
+    d
+      .addOption("bullet", t("list.markers_bullet"))
+      .addOption("number", t("list.markers_number"))
+      .addOption("none", t("list.markers_none"))
+      .setValue(v.markers)
+      .onChange((x) => ((v.markers = x as ListOptionValues["markers"]), apply())),
+  );
+  new Setting(el).setName(t("list.indent")).addToggle((g) => g.setValue(v.indentProperties).onChange((x) => ((v.indentProperties = x), apply())));
+  separatorSetting = new Setting(el).setName(t("list.separator")).addText((x) => x.setValue(v.separator).onChange((value) => ((v.separator = value), apply())));
+  separatorSetting.settingEl.toggle(!v.indentProperties);
+  addFollow(el, follow);
+}
+
+export interface ViewPanel {
+  /** O nome que aparece no campo. */
+  name: () => string;
+  /** Renomeia; devolve a mensagem de erro, ou null quando aplicou. */
+  rename: (to: string) => string | null;
+  types: { value: string; text: string }[];
+  type: () => string;
+  setType: (type: string) => void;
+  /** Desenha as opções do tipo atual no elemento. */
+  options: (el: HTMLElement) => void;
+  isDefault: () => boolean;
+  makeDefault: () => void;
+  /** Duplica; quem chama abre a configuração da cópia. */
+  duplicate: () => void;
+  remove: () => Promise<boolean>;
+}
+
+/**
+ * Configurar visualização (a página do Bases, D-068): o nome, o leiaute e as
+ * opções do leiaute numa janela só; o ⋮ do título tem tornar padrão (marcado
+ * na padrão), duplicar e apagar. O nome vale ao sair do campo ou com Enter; as
+ * outras mudanças, na hora.
+ */
+export function askViewConfig(app: App, panel: ViewPanel, selectName = false): Promise<void> {
   return new Promise((resolve) => {
     const m = new Base<void>(app, resolve, undefined);
-    m.titleEl.setText(t("list.title"));
-    const v = { ...initial };
-    let separatorSetting: Setting | null = null;
-    const apply = () => {
-      separatorSetting?.settingEl.toggle(!v.indentProperties);
-      change({ ...v });
-    };
-    new Setting(m.contentEl).setName(t("list.markers")).addDropdown((d) =>
-      d
-        .addOption("bullet", t("list.markers_bullet"))
-        .addOption("number", t("list.markers_number"))
-        .addOption("none", t("list.markers_none"))
-        .setValue(v.markers)
-        .onChange((x) => ((v.markers = x as ListOptionValues["markers"]), apply())),
-    );
-    new Setting(m.contentEl).setName(t("list.indent")).addToggle((g) => g.setValue(v.indentProperties).onChange((x) => ((v.indentProperties = x), apply())));
-    separatorSetting = new Setting(m.contentEl).setName(t("list.separator")).addText((x) => x.setValue(v.separator).onChange((value) => ((v.separator = value), apply())));
-    separatorSetting.settingEl.toggle(!v.indentProperties);
-    addFollow(m.contentEl, follow);
-    new Setting(m.contentEl).addButton((b) => b.setButtonText(t("modal.close")).setCta().onClick(() => m.finish(undefined)));
+    m.titleEl.addClass("tabulae-config-title");
+    m.titleEl.createSpan({ text: t("views.configure") });
+    new ExtraButtonComponent(m.titleEl).setIcon("more-vertical").setTooltip(t("views.more")).onClick(() => {
+      const menu = new Menu();
+      menu.addItem((i) => i.setTitle(t("views.make_default")).setIcon("layers-2").setChecked(panel.isDefault()).onClick(() => panel.makeDefault()));
+      menu.addItem((i) => i.setTitle(t("views.duplicate")).setIcon("files").onClick(() => {
+        m.finish(undefined);
+        panel.duplicate();
+      }));
+      menu.addItem((i) => i.setTitle(t("views.delete")).setIcon("trash-2").setWarning(true).onClick(() => void panel.remove().then((gone) => gone && m.finish(undefined))));
+      const rect = m.titleEl.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.right, y: rect.bottom });
+    });
+    const error = createDiv({ cls: "tabulae-hint mod-warning" });
+    new Setting(m.contentEl).setName(t("views.name")).addText((x) => {
+      x.setValue(panel.name());
+      const apply = () => {
+        const to = x.getValue().trim();
+        if (to === panel.name()) return error.setText("");
+        const problem = panel.rename(to);
+        error.setText(problem ?? "");
+      };
+      x.inputEl.addEventListener("change", apply);
+      x.inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          apply();
+        }
+      });
+      if (selectName) window.setTimeout(() => (x.inputEl.focus(), x.inputEl.select()), 0);
+    });
+    m.contentEl.appendChild(error);
+    const options = createDiv();
+    new Setting(m.contentEl).setName(t("views.layout")).addDropdown((d) => {
+      for (const o of panel.types) d.addOption(o.value, o.text);
+      d.setValue(panel.type()).onChange((v) => {
+        panel.setType(v);
+        options.empty();
+        panel.options(options);
+      });
+    });
+    m.contentEl.appendChild(options);
+    panel.options(options);
     m.open();
   });
 }
@@ -326,6 +382,7 @@ function sortableList<T>(
   text: (item: T) => string,
   paint: (row: HTMLElement, item: T) => void,
   move: (key: string, to: number) => void,
+  grip = true,
 ): { render: () => void; search: HTMLInputElement } {
   const search = el.createEl("input", { type: "search", cls: "tabulae-modal-input tabulae-sort-search", attr: { placeholder } });
   search.value = initialSearch;
@@ -346,7 +403,7 @@ function sortableList<T>(
     shown.forEach((item, i) => {
       const k = key(item);
       const row = list.createDiv({ cls: "tabulae-sort-row", attr: { tabindex: "0", draggable: "true" } });
-      setIcon(row.createSpan({ cls: "tabulae-sort-grip" }), "grip-vertical");
+      if (grip) setIcon(row.createSpan({ cls: "tabulae-sort-grip" }), "grip-vertical");
       paint(row, item);
       row.addEventListener("dragstart", (e) => {
         dragged = k;
@@ -387,8 +444,8 @@ export type ColumnsChange = { kind: "shown"; name: string; on: boolean } | { kin
 
 /**
  * As colunas da visualização (o menu Propriedades do Bases, D-067): a busca,
- * cada coluna com o interruptor de mostrar, a ordem por arrastar ou Alt+↑/↓, e
- * "Esconder todas" ou "Mostrar todas". Cada mudança é aplicada na hora.
+ * cada coluna com a caixa de mostrar, a ordem por arrastar ou Alt+↑/↓, e
+ * "Ocultar tudo" ou "Mostrar tudo". Cada mudança é aplicada na hora.
  */
 export function askColumns(app: App, state: () => ColumnEntry[], change: (c: ColumnsChange) => void): Promise<void> {
   return new Promise((resolve) => {
@@ -405,10 +462,13 @@ export function askColumns(app: App, state: () => ColumnEntry[], change: (c: Col
       paintAll();
     };
     const list = sortableList(m.contentEl, t("columns.search"), "", state, (c) => c.name, (c) => c.name, (row, c) => {
+      const box = row.createEl("input", { type: "checkbox", cls: "tabulae-sort-check-box" });
+      box.checked = c.shown;
+      box.addEventListener("change", () => send({ kind: "shown", name: c.name, on: box.checked }));
       const label = row.createDiv({ cls: "tabulae-sort-label" });
       label.createSpan({ text: c.name });
       if (c.kind !== "file") label.createSpan({ cls: "tabulae-hint", text: ` ${t(`columns.kind_${c.kind}`)}` });
-      new ToggleComponent(row).setValue(c.shown).onChange((on) => send({ kind: "shown", name: c.name, on }));
+      label.addEventListener("click", () => send({ kind: "shown", name: c.name, on: !c.shown }));
     }, (name, to) => change({ kind: "order", name, to }));
     toggleAll = new Setting(m.contentEl);
     list.render();
@@ -428,18 +488,17 @@ export interface ViewEntry {
 export interface ViewActions {
   open: (name: string) => void;
   move: (name: string, to: number) => void;
-  duplicate: (name: string) => void;
-  makeDefault: (name: string) => void;
-  /** Apaga depois de confirmar; a sem nome não se apaga. */
-  remove: (name: string) => Promise<void>;
+  /** Abre "Configurar visualização" da visualização. */
+  configure: (name: string) => void;
+  /** Cria a visualização nova; o nome sugerido é o texto da busca. */
   add: (suggested: string) => void;
 }
 
 /**
  * As visualizações do CSV (o menu das visualizações do Bases, D-068): a busca,
- * cada uma com o ícone do tipo e a aberta marcada; clicar abre, arrastar ou
- * Alt+↑/↓ reordena, o ⋮ tem duplicar, tornar padrão e apagar; o fim tem
- * "Adicionar visualização", com o texto da busca como nome sugerido.
+ * cada uma com o ícone do tipo e a aberta marcada; clicar ou Enter abre,
+ * arrastar ou Alt+↑/↓ reordena, a seta (ou →) abre "Configurar visualização";
+ * no fim, "Adicionar visualização".
  */
 export function askViews(app: App, state: () => ViewEntry[], actions: ViewActions): Promise<void> {
   return new Promise((resolve) => {
@@ -450,76 +509,44 @@ export function askViews(app: App, state: () => ViewEntry[], actions: ViewAction
       setIcon(row.createSpan({ cls: "tabulae-sort-icon" }), v.icon);
       const label = row.createDiv({ cls: "tabulae-sort-label", text: v.label });
       label.addEventListener("click", () => {
-        actions.open(v.name);
         m.finish(undefined);
+        actions.open(v.name);
       });
+      const configure = () => {
+        m.finish(undefined);
+        actions.configure(v.name);
+      };
       row.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && e.target === row) {
+        if (e.target !== row || e.altKey) return;
+        if (e.key === "Enter") {
           e.preventDefault();
-          actions.open(v.name);
           m.finish(undefined);
+          actions.open(v.name);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          configure();
         }
       });
-      if (v.active) setIcon(row.createSpan({ cls: "tabulae-sort-check" }), "check");
-      new ExtraButtonComponent(row).setIcon("more-vertical").setTooltip(t("views.more")).onClick(() => {
-        const menu = new Menu();
-        menu.addItem((i) => i.setTitle(t("views.duplicate")).setIcon("copy").onClick(() => (actions.duplicate(v.name), list.render())));
-        menu.addItem((i) => i.setTitle(t("views.make_default")).setIcon("star").onClick(() => (actions.makeDefault(v.name), list.render())));
-        if (v.name !== "") menu.addItem((i) => i.setTitle(t("views.delete")).setIcon("trash-2").setWarning(true).onClick(() => void actions.remove(v.name).then(() => list.render())));
-        const rect = row.getBoundingClientRect();
-        menu.showAtPosition({ x: rect.right, y: rect.bottom });
-      });
-    }, (name, to) => actions.move(name, to));
-    new Setting(m.contentEl).addButton((b) =>
-      b.setButtonText(t("views.add")).setIcon("plus").onClick(() => {
-        const suggested = list.search.value.trim();
-        m.finish(undefined);
-        actions.add(suggested);
-      }),
-    );
+      new ExtraButtonComponent(row).setIcon("chevron-right").setTooltip(t("views.configure")).onClick(configure);
+    }, (name, to) => actions.move(name, to), false);
+    const add = m.contentEl.createDiv({ cls: "tabulae-sort-row tabulae-sort-add", attr: { tabindex: "0" } });
+    setIcon(add.createSpan({ cls: "tabulae-sort-icon" }), "plus");
+    add.createDiv({ cls: "tabulae-sort-label", text: t("views.add") });
+    const doAdd = () => {
+      const suggested = list.search.value.trim();
+      m.finish(undefined);
+      actions.add(suggested);
+    };
+    add.addEventListener("click", doAdd);
+    add.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        doAdd();
+      }
+    });
     list.render();
     m.open();
     list.search.focus();
-  });
-}
-
-/**
- * A visualização nova (o "Adicionar visualização" do Bases, D-068): o nome
- * (recusado vazio ou repetido, com o aviso na janela) e o tipo. Devolve
- * { name, type } ou null; as opções do tipo abrem em seguida, na janela dele.
- */
-export function askNewView<T extends string>(app: App, initial: string, types: { value: T; text: string }[], taken: (name: string) => boolean): Promise<{ name: string; type: T } | null> {
-  return new Promise((resolve) => {
-    const m = new Base<{ name: string; type: T } | null>(app, resolve, null);
-    m.titleEl.setText(t("views.new_title"));
-    let name = initial;
-    let type = types[0]!.value;
-    const error = m.contentEl.createDiv({ cls: "tabulae-hint" });
-    const submit = () => {
-      const trimmed = name.trim();
-      if (trimmed === "") error.setText(t("views.name_empty"));
-      else if (taken(trimmed)) error.setText(t("view.exists", { name: trimmed }));
-      else m.finish({ name: trimmed, type });
-    };
-    new Setting(m.contentEl).setName(t("views.name")).addText((x) => {
-      x.setValue(name).onChange((v) => ((name = v), error.setText("")));
-      x.inputEl.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          submit();
-        }
-      });
-      window.setTimeout(() => (x.inputEl.focus(), x.inputEl.select()), 0);
-    });
-    new Setting(m.contentEl).setName(t("views.layout")).addDropdown((d) => {
-      for (const o of types) d.addOption(o.value, o.text);
-      d.setValue(type).onChange((v) => (type = v as T));
-    });
-    m.contentEl.appendChild(error);
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) => b.setButtonText(t("views.create")).setCta().onClick(submit));
-    m.open();
   });
 }
 

@@ -65,7 +65,7 @@ test("visualizações com nome e CSV renomeado", () => {
   assert.deepEqual(csv.views.Uma!.hidden, ["z"]);
   assert.ok(!saveViewAs(csv, "", "Uma"));
   assert.ok(renameView(csv, "Uma", "Duas"));
-  assert.ok(!renameView(csv, "", "X"), "a visualização padrão não se renomeia");
+
   assert.ok(deleteView(csv, "Duas"));
   assert.ok(renameCsv(config, "a.csv", "b.csv"));
   assert.ok(config.csvs["b.csv"] && !config.csvs["a.csv"]);
@@ -233,4 +233,18 @@ test("as colunas do menu Propriedades: ordem com as escondidas, mostrar, esconde
   assert.deepEqual(view.hidden, []);
   hideAll(view, columnOrder(view, file, ["i"], ["f"]));
   assert.deepEqual(displayColumns(view, file, ["i"], ["f"]), []);
+});
+
+test("a sem nome se renomeia e se apaga; a última não se apaga (D-068)", () => {
+  const csv = csvConfig(parseConfig(null).config, "a.csv");
+  assert.deepEqual(viewOrder(csv), [""]);
+  assert.ok(!deleteView(csv, ""), "a última que sobra não se apaga");
+  assert.ok(renameView(csv, "", "Tabela"));
+  assert.deepEqual(viewOrder(csv), ["Tabela"]);
+  assert.ok(addView(csv, "Outra", "list"));
+  assert.ok(renameView(csv, "Tabela", "Livros"));
+  assert.deepEqual(viewOrder(csv), ["Livros", "Outra"], "renomear mantém o lugar");
+  assert.ok(deleteView(csv, "Livros"));
+  assert.deepEqual(viewOrder(csv), ["Outra"], "a sem nome não volta");
+  assert.ok(!renameView(csv, "Outra", "Outra"), "nome repetido");
 });
