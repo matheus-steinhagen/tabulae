@@ -101,7 +101,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 
 | # | Peça | Origem no diário |
 |---|---|---|
-| 1 | O plugin de sondagem, descartável (`probe/`, id `tabulae-sondagem`) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
+| 1 | O plugin de sondagem, descartável (`probe/`, id `tabulae-sondagem`); apagado em 2026-11-21, depois da F-06 (D-075) | ARQ-04, F-05, GRA-10, GRA-13; D-013 |
 | 2 | O esqueleto: `.csv` abre na visualização do tabulae (`FileView`); nada carregado antes do primeiro uso | ARQ-03, ARQ-10; D-010 |
 | 3 | O caminho do incisa por máquina; o manifesto no primeiro uso; o comando de diagnóstico; o estado do incisa na pasta pessoal mesmo dentro do Flatpak | ARQ-02, GRD-13, DEC-11; D-012, D-016 |
 | 4 | A leitura por colunas e a grade virtualizada, linhas e colunas, com a coluna do nome congelada | ARQ-06, GRD-02, GRD-14, PC-16; D-009 |
@@ -144,7 +144,7 @@ Fórmulas, visualizações com nome, filtros e ordens, colar e preencher (lote),
 
 ### 2.8 A sondagem (`probe/`)
 
-Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a visualização recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabulae-sondagem-escritas.jsonl`. O resultado vira a fonte F-06, e o plugin é apagado depois.
+Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl` (uma linha JSON por evento, com a hora): os eventos `create`, `modify`, `rename` e `delete` da vault, com o `stat` do arquivo; o `onExternalSettingsChange`; o evento `hover-link` do workspace (para saber se a prévia de página dispara sobre um link de `.csv`). O plugin principal registra, no mesmo arquivo, o estado e o estado efêmero que a visualização recebe ao abrir `[[x.csv#algo]]` (F-05). As gravações de fora são feitas pelo `scripts/probe-writes.mjs`, com o `Livros.csv` aberto na grade: pelo incisa, por regravação no lugar e por troca de arquivo (como o Syncthing e o LibreOffice), e a troca e a regravação do `data.json` da sondagem; cada passo anota a hora em `.tabulae-sondagem-escritas.jsonl`. O resultado virou a fonte F-06, e o plugin foi apagado em 2026-11-21 (D-075), com o registro que o plugin principal fazia.
 
 ### 2.9 A medição no Obsidian
 

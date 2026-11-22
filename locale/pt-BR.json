@@ -40,7 +40,6 @@
   "measure.aborted": "Medição interrompida: a aba trocou de arquivo no meio. Nada foi gravado; rode de novo sem trocar de aba.",
   "measure.busy": "Já há uma medição rodando; espere o aviso de fim.",
   "measure.done": "Medição gravada em {file}.",
-  "probe.mark": "Sondagem: marcar um passo",
   "cell.list": "lista",
   "editor.label_list": "Editar a lista {column} de {key}, em JSON",
   "grid.draft_key": "(nova)",

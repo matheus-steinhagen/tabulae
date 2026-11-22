@@ -98,3 +98,17 @@ test("a coluna inteira de outro CSV, por linha e no rodapé; o que não existe �
   assert.equal(display(footerValue(cats, [], "SUBTOTAL(9;Compras[valor])", [], () => "", externals), texts), "45", "o outro CSV não tem linha escondida");
   assert.equal(display(footerValue(cats, [0], "SUM('Sumiu'[valor])", [], () => "", externals), texts), "#REF!");
 });
+
+test("o rodapé com dono fica guardado; o SUBTOTAL depende das linhas mostradas, o SOMA não (D-075)", () => {
+  const table = buildTable("/v/T.csv", ["preço"], [
+    { ref: "/v/T.csv:2", hash: "h1", fields: { preço: "2.5" } },
+    { ref: "/v/T.csv:3", hash: "h2", fields: { preço: "10" } },
+  ]);
+  const owner = {};
+  const sum = footerValue(table, [0, 1], "SUM([preço])", [], () => "", new Map(), owner);
+  assert.equal(footerValue(table, [1], "SUM([preço])", [], () => "", new Map(), owner), sum, "o SOMA não se refaz com outras linhas mostradas");
+  const sub = footerValue(table, [1], "SUBTOTAL(9;[preço])", [], () => "", new Map(), owner);
+  assert.equal(footerValue(table, [1], "SUBTOTAL(9;[preço])", [], () => "", new Map(), owner), sub, "as mesmas linhas, o mesmo resultado guardado");
+  assert.equal(display(footerValue(table, [0], "SUBTOTAL(9;[preço])", [], () => "", new Map(), owner), texts), "2.5", "outras linhas mostradas, a conta de novo");
+});
+

@@ -127,6 +127,9 @@
  *   clique fora ou Esc fecham (D-070).
  * - A contagem da barra só informa; o limite de linhas está em "Configurar
  *   visualização"; as colunas escondidas não aparecem na barra (D-072).
+ * - O desenho só lê o que já está calculado (D-075): o rodapé e os resumos
+ *   dos grupos ficam guardados pela planilha; as faixas dos cartões e da
+ *   lista, pela projeção; a busca da barra é sempre o mesmo elemento.
  *
  * DEPENDÊNCIAS
  * Pode importar: core/csvSession, core/changes, core/collection, core/merge, incisa/envelope, grid/table, grid/fill, grid/viewport, grid/navigation, plugin/locale, plugin/modals, plugin/configStore, plugin/image, plugin/value, plugin/external, core/readCache, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
@@ -141,7 +144,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -191,7 +194,7 @@
 
 import { FileSystemAdapter, FileView, Menu, Notice, setIcon, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { basename, dirname, join } from "node:path";
-import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type PendingStore, type WriteResult } from "../core/csvSession.js";
+import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, type OwnOperation, type WriteResult } from "../core/csvSession.js";
 import { nextDelay } from "../core/changes.js";
 import { columnChoices } from "../core/merge.js";
 import { parseTsv, series } from "../grid/fill.js";
@@ -264,10 +267,8 @@ const LIST_PREVIEW = 3;
 
 export interface GridHost {
   callBase(): CallBase;
-  pendingStore(): PendingStore;
   ensureIncisa(): Promise<boolean>;
   changedCountUpdated(view: GridView): void;
-  probeLog(event: string, payload: Record<string, unknown>): void;
   configStore(): ConfigStore;
   viewConfigChanged(source: GridView): void;
   featureAvailable(feature: string): boolean;
@@ -309,10 +310,14 @@ export class GridView extends FileView {
   /** A geometria dos cartões desenhados por último, para o teclado e a rolagem (D-054). */
   private cards: { bands: Band[]; bandOfRow: number[]; metrics: CardMetrics } | null = null;
   private dragging: { key: string; from: number } | null = null;
+  private bandCache: { proj: Projection; shape: string; layout: { bands: Band[]; height: number; bandOfRow: number[] } } | null = null;
   /** As colunas do kanban desenhadas por último (D-056). */
   private kanban: { columns: KanbanColumn[]; cardHeight: number } | null = null;
   private rowSearchTimer: number | null = null;
-  private rowSearchEl: HTMLInputElement | null = null;
+  private rowSearchEl!: HTMLInputElement;
+  /** O que a barra redesenha, antes e depois da busca (D-069). */
+  private barLead!: HTMLElement;
+  private barTail!: HTMLElement;
   private conflicts: Conflict[] = [];
   private stopListening: (() => void) | null = null;
   suspendAutoReload = false;
@@ -366,7 +371,6 @@ export class GridView extends FileView {
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    this.host.probeLog("view.setState", { state });
     const wanted = typeof (state as { view?: unknown })?.view === "string" ? ((state as { view: string }).view) : null;
     await super.setState(state, result);
     // Sem visualização pedida (abrir o arquivo, link sem #), a padrão: a primeira da ordem (D-068).
@@ -374,7 +378,6 @@ export class GridView extends FileView {
   }
 
   setEphemeralState(state: unknown): void {
-    this.host.probeLog("view.setEphemeralState", { state });
     super.setEphemeralState(state);
     const subpath = (state as { subpath?: unknown })?.subpath;
     if (typeof subpath === "string" && subpath.startsWith("#")) {
@@ -388,6 +391,31 @@ export class GridView extends FileView {
     this.contentEl.empty();
     this.contentEl.addClass("tabulae-view");
     this.barEl = this.contentEl.createDiv({ cls: "tabulae-bar" });
+    // A busca fica sempre no mesmo elemento: redesenhar a barra não lhe tira o foco nem o cursor.
+    this.barLead = this.barEl.createDiv({ cls: "tabulae-bar-part" });
+    this.rowSearchEl = this.barEl.createEl("input", { cls: "tabulae-bar-search", type: "search", attr: { placeholder: t("bar.row_search"), "aria-label": t("bar.row_search") } });
+    this.barTail = this.barEl.createDiv({ cls: "tabulae-bar-part" });
+    this.registerDomEvent(this.rowSearchEl, "input", () => {
+      const value = this.rowSearchEl.value;
+      if (this.rowSearchTimer !== null) window.clearTimeout(this.rowSearchTimer);
+      this.rowSearchTimer = window.setTimeout(() => {
+        this.rowSearchTimer = null;
+        this.rowSearch = value;
+        this.refresh();
+      }, SEARCH_DELAY);
+    });
+    this.registerDomEvent(this.rowSearchEl, "keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.rowSearchEl.value = "";
+        this.rowSearch = "";
+        this.refresh();
+        this.gridEl.focus();
+      } else if (e.key === "Enter" || e.key === "ArrowDown") {
+        e.preventDefault();
+        this.gridEl.focus();
+      }
+    });
     this.searchEl = this.contentEl.createDiv({ cls: "tabulae-search" });
     this.searchInput = this.searchEl.createEl("input", { type: "search", attr: { "aria-label": t("search.label"), placeholder: t("search.placeholder") } });
     this.searchEl.hide();
@@ -1271,7 +1299,7 @@ export class GridView extends FileView {
       const names = this.formulas().map((f) => f.name);
       for (const [column, formula] of Object.entries(view.footer)) {
         if (!this.footerTexts.has(column)) continue;
-        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]));
+        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]), this.sheet ?? table);
         out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
       }
     }
@@ -1290,7 +1318,7 @@ export class GridView extends FileView {
     const names = formulas.map((f) => f.name);
     for (const [column, formula] of Object.entries(view.footer)) {
       if (!this.proj.columns.some((c) => c.name === column)) continue;
-      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]));
+      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]), this.sheet ?? table);
       out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
     }
     return out;
@@ -1600,13 +1628,14 @@ export class GridView extends FileView {
     this.refresh();
   }
 
-  private editCsv(change: (csv: ReturnType<typeof csvConfig>) => void): void {
+  /** Muda a configuração do CSV, grava e avisa os outros painéis; redraw: false quando quem chama já vai redesenhar. */
+  private editCsv(change: (csv: ReturnType<typeof csvConfig>) => void, redraw = true): void {
     if (!this.file) return;
     const store = this.host.configStore();
     change(csvConfig(store.config, this.file.path));
     store.changed();
     this.host.viewConfigChanged(this);
-    this.refresh();
+    if (redraw) this.refresh();
   }
 
   /** As colunas novas e sumidas desde a leitura anterior (GRD-11), e as intenções adotadas (DEC-41). */
@@ -1618,7 +1647,8 @@ export class GridView extends FileView {
     if (csv && this.file) {
       const adopted = adoptIntents({ ...csv, intents: [...csv.intents] }, table.columns);
       if (adopted.length > 0) {
-        this.editCsv((c) => adoptIntents(c, table.columns));
+        // A leitura que chegou já redesenha (applyLoad).
+        this.editCsv((c) => adoptIntents(c, table.columns), false);
         for (const column of adopted) new Notice(t("column.adopted", { column }));
       }
     }
@@ -1653,10 +1683,12 @@ export class GridView extends FileView {
   }
 
   private updateBar(): void {
-    const bar = this.barEl;
-    bar.empty();
+    this.barLead.empty();
+    this.barTail.empty();
     const table = this.table();
+    this.rowSearchEl.toggle(table !== null && this.proj !== null);
     if (!table || !this.proj) return;
+    let bar = this.barLead;
     // A barra como a do Bases (D-069): à esquerda a visualização (o ícone do
     // tipo, o nome; o botão direito configura) e a contagem; à direita os grupos,
     // as propriedades e a busca. O menu do botão direito da grade é da linha e da coluna.
@@ -1699,29 +1731,7 @@ export class GridView extends FileView {
     setIcon(properties.createSpan({ cls: "tabulae-bar-icon-span" }), "list");
     properties.createSpan({ text: t("columns.title") });
     properties.addEventListener("click", () => void this.columnsMenu());
-    this.rowSearchEl = bar.createEl("input", { cls: "tabulae-bar-search", type: "search", attr: { placeholder: t("bar.row_search"), "aria-label": t("bar.row_search") } });
-    this.rowSearchEl.value = this.rowSearch;
-    this.rowSearchEl.addEventListener("input", () => {
-      const value = this.rowSearchEl!.value;
-      if (this.rowSearchTimer !== null) window.clearTimeout(this.rowSearchTimer);
-      this.rowSearchTimer = window.setTimeout(() => {
-        this.rowSearchTimer = null;
-        this.rowSearch = value;
-        this.refreshKeepingRowSearch();
-      }, SEARCH_DELAY);
-    });
-    this.rowSearchEl.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        this.rowSearchEl!.value = "";
-        this.rowSearch = "";
-        this.refresh();
-        this.gridEl.focus();
-      } else if (e.key === "Enter" || e.key === "ArrowDown") {
-        e.preventDefault();
-        this.gridEl.focus();
-      }
-    });
+    bar = this.barTail;
     if (view.filter !== null) {
       const f = bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.filter", { text: filterSummary(view.filter) }) });
       const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_filter") } });
@@ -1881,7 +1891,7 @@ export class GridView extends FileView {
     const image = view.image ?? null;
     const imageColumn = image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image));
     const metrics = cardMetrics(this.gridEl.clientWidth, { cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize, image: imageColumn !== null, imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio }, 1 + props.length);
-    const { bands, height, bandOfRow } = cardBands(proj.lines, proj.rows.length, metrics.perRow, metrics.cardHeight);
+    const { bands, height, bandOfRow } = this.bandsFor(proj, `cards:${metrics.perRow}:${metrics.cardHeight}`, () => cardBands(proj.lines, proj.rows.length, metrics.perRow, metrics.cardHeight));
     this.cards = { bands, bandOfRow, metrics };
     this.spacerEl.style.height = `${height}px`;
     this.spacerEl.style.width = "100%";
@@ -1947,7 +1957,8 @@ export class GridView extends FileView {
       return out;
     };
     const count = (index: number) => (indent ? parts(proj.rows[index]!).length : 1);
-    const { bands, height, bandOfRow } = listBands(proj.lines, proj.rows.length, count);
+    // Indentada, a altura de cada item depende dos valores dele: conta uma vez por projeção, não a cada quadro.
+    const { bands, height, bandOfRow } = this.bandsFor(proj, `list:${indent}`, () => listBands(proj.lines, proj.rows.length, count));
     this.cards = { bands, bandOfRow, metrics: { perRow: 1, cardWidth: 0, cardHeight: LIST_CSS.lineHeight, coverHeight: 0 } };
     this.spacerEl.style.height = `${height}px`;
     this.spacerEl.style.width = "100%";
@@ -1994,6 +2005,15 @@ export class GridView extends FileView {
         });
       }
     }
+  }
+
+  /** As faixas dos cartões ou da lista, calculadas uma vez por projeção e por forma (a rolagem só as lê). */
+  private bandsFor(proj: Projection, shape: string, compute: () => { bands: Band[]; height: number; bandOfRow: number[] }): { bands: Band[]; height: number; bandOfRow: number[] } {
+    const cached = this.bandCache;
+    if (cached && cached.proj === proj && cached.shape === shape) return cached.layout;
+    const layout = compute();
+    this.bandCache = { proj, shape, layout };
+    return layout;
   }
 
   /** O cabeçalho de um grupo nos cartões e na lista (o clique recolhe ou abre). */
@@ -2419,21 +2439,10 @@ export class GridView extends FileView {
     return list ? list.join(", ") : key;
   }
 
-  /** Refaz a projeção sem perder o foco nem o cursor da busca (o updateBar recria a barra). */
-  private refreshKeepingRowSearch(): void {
-    const focused = this.rowSearchEl !== null && document.activeElement === this.rowSearchEl;
-    const caret = this.rowSearchEl?.selectionStart ?? null;
-    this.refresh();
-    if (focused && this.rowSearchEl) {
-      this.rowSearchEl.focus();
-      if (caret !== null) this.rowSearchEl.setSelectionRange(caret, caret);
-    }
-  }
-
   /** Põe o foco na busca da barra (o Search do Bases: filtra as linhas, D-052). */
   focusRowSearch(): void {
-    this.rowSearchEl?.focus();
-    this.rowSearchEl?.select();
+    this.rowSearchEl.focus();
+    this.rowSearchEl.select();
   }
 
   /** Agrupa pela coluna ativa, em ordem crescente, ou inverte a ordem se já agrupa por ela (D-052). */

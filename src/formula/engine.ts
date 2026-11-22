@@ -29,7 +29,10 @@
  *   SUBTOTAL, só sobre as visíveis (as que a visualização mostra), como o
  *   LibreOffice com as linhas escondidas pelo filtro (R-05, D-045), com as
  *   colunas do arquivo e as de fórmula (pelo valorExtra); [@x] no rodapé
- *   é #REF!.
+ *   é #REF!. Com dono (a planilha das fórmulas, ou a tabela sem fórmula), o
+ *   resultado fica guardado por dono, fórmula, outros CSVs e, só quando a
+ *   fórmula tem SUBTOTAL, pelas visíveis: a mesma conta não se refaz a cada
+ *   desenho (D-075).
  * - A coluna cuja fórmula é inteira IMAGE(x) (o image() do Bases) calcula x
  *   e dá { kind: "image", source: texto de x }; a tela desenha a imagem
  *   (D-051). No rodapé, IMAGE é #NAME?.
@@ -50,7 +53,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051, D-065.
+ * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051, D-065, D-075.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -275,9 +278,30 @@ const VISIBLE = "\u0001";
  * da visualização, na ordem dela), como o SUBTOTAL do LibreOffice com as
  * linhas escondidas pelo filtro (S-13).
  */
-export function footerValue(table: Table, visible: readonly number[], formula: string, extraColumns: readonly string[], extra: (row: number, name: string) => string, externals: Externals = NO_EXTERNALS): FormulaValue {
+export function footerValue(
+  table: Table,
+  visible: readonly number[],
+  formula: string,
+  extraColumns: readonly string[],
+  extra: (row: number, name: string) => string,
+  externals: Externals = NO_EXTERNALS,
+  owner: object | null = null,
+): FormulaValue {
   if (imageInner(formula) !== null || unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
   const marked = renameInside(formula, "SUBTOTAL", (c) => c + VISIBLE);
+  if (!owner) return computeFooter(table, visible, marked, extraColumns, extra, externals);
+  // O SOMA não depende das linhas mostradas; só o SUBTOTAL (D-045).
+  const key = JSON.stringify([formula, extraColumns, [...externals].map(([n, t]) => [n, tableId(t)]), marked === formula ? null : visible.join(",")]);
+  let byKey = footers.get(owner);
+  if (!byKey) footers.set(owner, (byKey = new Map()));
+  let value = byKey.get(key);
+  if (!value) byKey.set(key, (value = computeFooter(table, visible, marked, extraColumns, extra, externals)));
+  return value;
+}
+
+const footers = new WeakMap<object, Map<string, FormulaValue>>();
+
+function computeFooter(table: Table, visible: readonly number[], marked: string, extraColumns: readonly string[], extra: (row: number, name: string) => string, externals: Externals): FormulaValue {
   const cited = new Set(references(marked).filter((r) => r.table === undefined).map((r) => r.column));
   const all = [...table.columns, ...extraColumns.filter((n) => !table.columns.includes(n))];
   const value = (r: number, name: string) => {

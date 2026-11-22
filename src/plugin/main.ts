@@ -37,8 +37,9 @@
  *   outras grades abertas do mesmo CSV.
  * - Uma medição por vez (D-014): duas ao mesmo tempo disputam o processador
  *   e estragam os números das duas.
- * - probeLog grava no .tabulae-sondagem.jsonl só quando esse arquivo
- *   existe (a sondagem o cria na vault de teste, D-013).
+ * - As gravações pendentes (ARQ-11) ficam num armazenamento só, lido do
+ *   armazenamento local uma vez e mantido em memória; as sessões o dividem
+ *   (D-075).
  * - "Novo CSV…" cria o arquivo pelo incisa na pasta da nota aberta, pede a
  *   primeira linha quando as linhas têm nome e abre a grade quando o
  *   Obsidian vê o arquivo (D-025).
@@ -57,7 +58,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-013, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044, D-075.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -73,8 +74,7 @@
  *   manifesto (GRD-13) é para quando houver o que guardar entre sessões;
  *   nesta fase, uma leitura por sessão custa ~0,2 s uma vez. Status: ativa.
  * L-02 (2026-11-11): o contador segue a grade da área principal usada por
- *   último, e não a folha ativa, e cada atualização vai ao registro da
- *   sondagem. Por quê: o Stein viu o destaque e não viu o contador; um
+ *   último, e não a folha ativa. Por quê: o Stein viu o destaque e não viu o contador; um
  *   clique na barra lateral torna ativa a folha dela, e o
  *   getActiveViewOfType deixava de achar a grade. Status: ativa.
  */
@@ -97,7 +97,6 @@ import { renameCsv } from "../view/config.js";
 import { columnRenamed, csvRenamed } from "./external.js";
 
 const PENDING_KEY = "tabulae-pending";
-const PROBE_FILE = ".tabulae-sondagem.jsonl";
 const MEASURE_FILE = ".tabulae-medicao.jsonl";
 const MEASURE_REPS = 10;
 const FILE_WAIT_TRIES = 40;
@@ -111,6 +110,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
   private measuring = false;
   private store: ConfigStore | null = null;
   private cache: ReadCache | null = null;
+  private pending: PendingStore | null = null;
 
   async onload(): Promise<void> {
     this.store = new ConfigStore(this.app, this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`, () => this.refreshGrids(null));
@@ -452,14 +452,24 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     if (--shared.users <= 0) this.sessions.delete(session.csvPath);
   }
 
-  pendingStore(): PendingStore {
-    return {
-      load: () => {
-        const raw = this.app.loadLocalStorage(PENDING_KEY);
-        return Array.isArray(raw) ? (raw as PendingEntry[]) : [];
-      },
-      save: (entries) => this.app.saveLocalStorage(PENDING_KEY, entries.length > 0 ? entries : null),
-    };
+  /**
+   * As gravações pendentes, divididas por todas as sessões: lidas do
+   * armazenamento local uma vez e mantidas em memória, porque a grade pergunta
+   * por elas a cada célula desenhada (D-075).
+   */
+  private pendingStore(): PendingStore {
+    if (!this.pending) {
+      const raw = this.app.loadLocalStorage(PENDING_KEY);
+      let entries = Array.isArray(raw) ? (raw as PendingEntry[]) : [];
+      this.pending = {
+        load: () => entries,
+        save: (next) => {
+          entries = next;
+          this.app.saveLocalStorage(PENDING_KEY, next.length > 0 ? next : null);
+        },
+      };
+    }
+    return this.pending;
   }
 
   async ensureIncisa(): Promise<boolean> {
@@ -499,13 +509,6 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     if (view === this.activeGrid()) this.refreshStatus();
   }
 
-  probeLog(event: string, payload: Record<string, unknown>): void {
-    const adapter = this.app.vault.adapter;
-    void adapter.exists(PROBE_FILE).then((exists) => {
-      if (exists) void adapter.append(PROBE_FILE, JSON.stringify({ at: new Date().toISOString(), source: "tabulae", event, ...payload }) + "\n");
-    });
-  }
-
   /** A grade da área principal usada por último (não a folha ativa: um clique na barra lateral não a esconde). */
   private activeGrid(): GridView | null {
     const view = this.app.workspace.getMostRecentLeaf()?.view;
@@ -516,7 +519,6 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     if (!this.statusEl) return;
     const view = this.activeGrid();
     const n = view?.changed.size ?? 0;
-    this.probeLog("status.refresh", { file: view?.file?.path ?? null, changed: n });
     if (n === 0) {
       this.statusEl.hide();
       return;

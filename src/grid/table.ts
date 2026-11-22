@@ -40,7 +40,7 @@
  * tests/table.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 2.4. D-003, D-047, D-048.
+ * Especificação, seção 2.4. D-003, D-047, D-048, D-075.
  *
  * NOTAS PARA IA
  * O incisa não manda o @document-title como campo: o nome vem na ref
@@ -50,6 +50,10 @@
  * L-01 (2026-11-11): a lista vira texto só para mostrar; o valor original
  *   fica guardado em lists. Por quê: mostrar curto, editar e copiar pelo
  *   JSON do arquivo (VAL-04, especificação 3.2 item 4). Status: ativa.
+ * L-02 (2026-11-21): lists é uma lista por coluna, como values, e não um
+ *   mapa com a chave "linha:coluna". Por quê: a grade pergunta por cada
+ *   célula desenhada, e a chave de texto era montada a cada pergunta; a
+ *   releitura do fim só concatena, sem remontar as chaves. Status: ativa.
  */
 
 export interface IncisaRecord {
@@ -70,7 +74,8 @@ export interface Table {
   refs: string[];
   hashes: string[];
   values: string[][];
-  lists: Map<string, string[]>;
+  /** A lista original de cada célula de lista, por coluna como values (vazio onde não é lista). */
+  lists: (string[] | undefined)[][];
 }
 
 export function cellText(value: unknown): string {
@@ -92,7 +97,7 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
   const titles = new Array<string>(records.length);
   const refs = new Array<string>(records.length);
   const hashes = new Array<string>(records.length);
-  const lists = new Map<string, string[]>();
+  const lists = columns.map(() => new Array<string[] | undefined>(records.length));
   const parsed = records.map((r) => ({ k: rowKey(csvPath, r.ref), title: r.title ?? "" }));
   const named = knownNamed || parsed.some((p) => p.k.named || p.title !== "");
   records.forEach((record, row) => {
@@ -105,7 +110,7 @@ export function buildTable(csvPath: string, fields: string[], records: IncisaRec
     hashes[row] = record.hash;
     columns.forEach((column, col) => {
       const raw = record.fields[column];
-      if (Array.isArray(raw)) lists.set(`${row}:${col}`, raw.map((v) => String(v)));
+      if (Array.isArray(raw)) lists[col]![row] = raw.map((v) => String(v));
       values[col]![row] = cellText(raw);
     });
   });
@@ -137,12 +142,6 @@ export function appendRows(table: Table, fields: string[], records: IncisaRecord
       seen.add(f);
     }
   }
-  const offset = rowCount(table);
-  const lists = new Map(table.lists);
-  for (const [key, list] of part.lists) {
-    const [row, col] = key.split(":");
-    lists.set(`${Number(row) + offset}:${col}`, list);
-  }
   return {
     csvPath: table.csvPath,
     named: part.named || table.named,
@@ -152,7 +151,7 @@ export function appendRows(table: Table, fields: string[], records: IncisaRecord
     refs: table.refs.concat(part.refs),
     hashes: table.hashes.concat(part.hashes),
     values: table.values.map((col, c) => col.concat(part.values[c]!)),
-    lists,
+    lists: table.lists.map((col, c) => col.concat(part.lists[c]!)),
   };
 }
 
@@ -161,11 +160,11 @@ export function rowCount(table: Table): number {
 }
 
 export function isList(table: Table, row: number, col: number): boolean {
-  return table.lists.has(`${row}:${col}`);
+  return table.lists[col]?.[row] !== undefined;
 }
 
 export function listOf(table: Table, row: number, col: number): string[] | undefined {
-  return table.lists.get(`${row}:${col}`);
+  return table.lists[col]?.[row];
 }
 
 export function cellSource(table: Table, row: number, col: number): string {
@@ -187,8 +186,6 @@ export function parseListText(text: string): string[] | null {
 export function replaceCell(table: Table, row: number, ref: string, hash: string, col: number, value: string | string[] | null): void {
   table.refs[row] = ref;
   table.hashes[row] = hash;
-  const key = `${row}:${col}`;
-  if (Array.isArray(value)) table.lists.set(key, value);
-  else table.lists.delete(key);
+  table.lists[col]![row] = Array.isArray(value) ? value : undefined;
   table.values[col]![row] = cellText(value);
 }

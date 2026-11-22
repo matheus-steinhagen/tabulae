@@ -248,6 +248,8 @@
 .tabulae-bar-icon-span svg { width: 14px; height: 14px; }
 /* Como no Bases: a visualização e a contagem à esquerda, o resto à direita. */
 .tabulae-bar-spacer { flex: 1; }
+/* As partes redesenhadas da barra não mudam o leiaute: os filhos ficam na barra (D-069). */
+.tabulae-bar-part { display: contents; }
 .tabulae-config-title { display: flex; align-items: center; justify-content: space-between; }
 .tabulae-bar-aux { display: flex; color: var(--text-muted); }
 .tabulae-bar-aux svg { width: 14px; height: 14px; }

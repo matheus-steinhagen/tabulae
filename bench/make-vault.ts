@@ -30,7 +30,7 @@
  * Sem teste automático: conferido abrindo a vault (aceite da fase 2).
  *
  * REFERÊNCIAS
- * Especificação, seções 2.8 e 2.10. D-015.
+ * Especificação, seção 2.10. D-015, D-075.
  *
  * NOTAS PARA IA
  * O nome da pasta começa com tabulae-vault- para ser fácil de achar e
@@ -38,9 +38,9 @@
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): cópias e não links simbólicos. Por quê: o
- *   onExternalSettingsChange da sondagem depende de o Obsidian vigiar a
- *   pasta do plugin, e um link simbólico poria o data.json em dist/ e
- *   poderia esconder o evento. Status: ativa.
+ *   onExternalSettingsChange depende de o Obsidian vigiar a pasta do plugin,
+ *   e um link simbólico poria o data.json em dist/ e poderia esconder o
+ *   evento. Status: ativa.
  */
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -49,10 +49,10 @@ import { join, resolve } from "node:path";
 import { booksCsv, DISCS, discsCsv, expensesCsv, png, wideCsv } from "./data.js";
 
 const dist = resolve("dist");
-for (const id of ["tabulae", "tabulae-sondagem"]) {
+const ids = ["tabulae"];
+for (const id of ids) {
   if (!existsSync(join(dist, id, "main.js"))) throw new Error(`falta ${id}: rode npm run build`);
 }
-const ids = ["tabulae", "tabulae-sondagem"];
 
 function copyPlugins(vault: string): void {
   const plugins = join(vault, ".obsidian", "plugins");
@@ -92,7 +92,7 @@ if (existing) {
     [
       "# Vault de teste do tabulae",
       "",
-      "Dados inventados. Links para a sondagem (passar o mouse e clicar):",
+      "Dados inventados. Links para a prévia (passar o mouse e clicar):",
       "",
       "- [[Livros.csv]]",
       "- [[Livros.csv#visualizacao-teste]]",
