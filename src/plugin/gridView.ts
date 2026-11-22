@@ -152,7 +152,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -233,7 +233,7 @@ import { itemChanges, listConflicts, readHistory, resolveConflict, type Conflict
 import type { ConfigStore } from "./configStore.js";
 import {
   addIntent, adoptIntents, csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, removeIntent, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder, setCardOptions, setFilter, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setSort, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { citedColumns, columnChanges, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
@@ -258,7 +258,7 @@ const HEADER_H = 30;
 const OVERSCAN = 4;
 const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
-const WIDTH_STEP = 40;
+export const WIDTH_STEP = 40;
 const RESIZE_HANDLE = 6;
 const HISTORY_LIMIT = 50;
 /** Quantos campos mudados cada linha do histórico mostra antes do "e mais N". */
@@ -307,9 +307,9 @@ let viewCounter = 0;
 export class GridView extends FileView {
   session: CsvSession | null = null;
   changed = new Set<string>();
-  /** Os grupos recolhidos e a busca da barra: valem só nesta tela, como no Bases (D-052). */
   /** Os grupos recolhidos deste CSV, por visualização, guardados como no Bases (D-060). */
   private foldStore: { path: string; byView: Record<string, Set<string>> } | null = null;
+  /** A busca da barra: vale só nesta tela, como no Bases (D-052). */
   private rowSearch = "";
   /** A altura das linhas da visualização aberta (o rowHeight do Bases, D-053). */
   private rowH = ROW_H;
@@ -771,7 +771,7 @@ export class GridView extends FileView {
     const row = this.tableRow(this.active.row);
     if (row === undefined) return;
     const key = table.keys[row]!;
-    const before = table.columns.map((c, col) => cellSource(table, row, col));
+    const before = table.columns.map((_, col) => cellSource(table, row, col));
     const formulas = proj.columns.filter((c) => c.formula >= 0).map((c) => ({ name: c.name, value: this.formulaText(row, c.formula), readOnly: true }));
     const fields = [...table.columns.map((c, col) => ({ name: c, value: before[col]!, readOnly: false })), ...formulas];
     const name = table.named ? { label: t("row.edit_name"), value: table.titles[row]!, editable: this.host.featureAvailable("rename-row") } : null;
@@ -964,9 +964,9 @@ export class GridView extends FileView {
     await this.writeBatch(changes, t("fill.title", { n: values.length }));
   }
 
-  /** A prévia de antes e depois e o lote (D-044); as células que não mudam ficam de fora. */
   /**
-   * Mostra a prévia e grava: as células mudadas num lote do record.edit e as
+   * Mostra a prévia de antes e depois e grava (as células que não mudam ficam
+   * de fora): as células mudadas num lote do record.edit e as
    * linhas novas num lote do record.add (D-044, D-049). Com as duas, são duas
    * operações e dois desfazer, porque o incisa não junta editar e acrescentar.
    */
@@ -1243,14 +1243,20 @@ export class GridView extends FileView {
 
   // ----- fórmulas (seção 6) -----
 
-  /** Pede uma fórmula na forma do locale; devolve a canônica, ou null (DEC-26: fora do subconjunto, recusa com o motivo). */
-  private askFormula(title: string, initial: string): Promise<string | null> {
-    return askLines(this.app, title, initial, (text) => {
-      const canonical = toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical);
-      if (canonical.trim() === "") return t("formula.empty");
-      const outside = unsupported(canonical);
+  /**
+   * Pede uma fórmula na forma do locale; devolve a canônica ("" para o texto
+   * vazio, quando optional), ou null se cancelada. Fora do subconjunto, recusa
+   * com o motivo (DEC-26). A regra única da coluna de fórmula e do rodapé.
+   */
+  private async askFormula(title: string, initial: string, optional = false): Promise<string | null> {
+    const canonical = (text: string) => toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical);
+    const text = await askLines(this.app, title, initial, (v) => {
+      const formula = canonical(v);
+      if (formula.trim() === "") return optional ? null : t("formula.empty");
+      const outside = unsupported(formula);
       return outside.length > 0 ? t("formula.unsupported", { names: outside.map((n) => FUNCTIONS.toLocal.get(n) ?? n).join(", ") }) : null;
-    }).then((text) => (text === null ? null : toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical)));
+    });
+    return text === null ? null : canonical(text);
   }
 
   private localized(formula: string): string {
@@ -1287,14 +1293,9 @@ export class GridView extends FileView {
     const column = this.activeColumn();
     if (!column) return;
     const current = this.readView().footer?.[column.name];
-    const text = await askLines(this.app, t("footer.title", { column: column.name }), current ? `=${this.localized(current)}` : "", (v) => {
-      if (v.trim() === "") return null;
-      const outside = unsupported(toCanonical(v.trim().replace(/^=/, ""), FUNCTIONS.toCanonical));
-      return outside.length > 0 ? t("formula.unsupported", { names: outside.map((n) => FUNCTIONS.toLocal.get(n) ?? n).join(", ") }) : null;
-    });
-    if (text === null) return;
-    const formula = text.trim() === "" ? null : toCanonical(text.trim().replace(/^=/, ""), FUNCTIONS.toCanonical);
-    this.editView((view) => setFooter(view, column.name, formula));
+    const formula = await this.askFormula(t("footer.title", { column: column.name }), current ? `=${this.localized(current)}` : "", true);
+    if (formula === null) return;
+    this.editView((view) => setFooter(view, column.name, formula.trim() === "" ? null : formula));
   }
 
   private formulas(): FormulaColumn[] {
@@ -1522,7 +1523,7 @@ export class GridView extends FileView {
     const view = this.readView();
     const key: SortKey = desc ? { column: column.name, desc: true } : { column: column.name };
     const rest = add ? view.sort.filter((k) => k.column !== column.name) : [];
-    this.editView((v) => setSort(v, [...rest, key]));
+    this.editView((v) => (v.sort = [...rest, key]));
   }
 
   async sortByValues(): Promise<void> {
@@ -1536,11 +1537,11 @@ export class GridView extends FileView {
     );
     if (text === null) return;
     const values = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
-    this.editView((v) => setSort(v, [{ column: column.name, values }]));
+    this.editView((v) => (v.sort = [{ column: column.name, values }]));
   }
 
   clearSort(): void {
-    this.editView((v) => setSort(v, []));
+    this.editView((v) => (v.sort = []));
   }
 
   async filterColumn(byCell: boolean): Promise<void> {
@@ -1556,7 +1557,7 @@ export class GridView extends FileView {
     const added: Filter = input.not ? { not: comparison } : comparison;
     const current = this.readView().filter;
     const next: Filter = current === null ? added : "all" in current ? { all: [...current.all, added] } : { all: [current, added] };
-    this.editView((v) => setFilter(v, next));
+    this.editView((v) => (v.filter = next));
     this.active = { row: 0, col: this.active.col };
   }
 
@@ -1571,11 +1572,11 @@ export class GridView extends FileView {
       }
     });
     if (text === null) return;
-    this.editView((v) => setFilter(v, text.trim() === "" ? null : (JSON.parse(text) as Filter)));
+    this.editView((v) => (v.filter = text.trim() === "" ? null : (JSON.parse(text) as Filter)));
   }
 
   clearFilter(): void {
-    this.editView((v) => setFilter(v, null));
+    this.editView((v) => (v.filter = null));
   }
 
   async gotoRow(): Promise<void> {
@@ -1914,11 +1915,8 @@ export class GridView extends FileView {
    * fileiras que aparecem são desenhadas.
    */
   private paintCards(table: Table, proj: Projection, view: ViewConfig): void {
-    const named = table.named;
-    const props = named ? proj.columns : proj.columns.slice(1);
-    const titleColumn = named ? null : (proj.columns[0] ?? null);
-    const image = view.image ?? null;
-    const imageColumn = image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image));
+    const face = this.cardFace(table, proj, view);
+    const { props, imageColumn } = face;
     const metrics = cardMetrics(this.gridEl.clientWidth, { cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize, image: imageColumn !== null, imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio }, 1 + props.length);
     const { bands, height, bandOfRow } = this.bandsFor(proj, `cards:${metrics.perRow}:${metrics.cardHeight}`, () => cardBands(proj.lines, proj.rows.length, metrics.perRow, metrics.cardHeight));
     this.cards = { bands, bandOfRow, metrics };
@@ -1942,25 +1940,41 @@ export class GridView extends FileView {
         card.style.left = `${CARD_CSS.pad + k * (metrics.cardWidth + CARD_CSS.gap)}px`;
         card.style.width = `${metrics.cardWidth}px`;
         card.style.height = `${metrics.cardHeight}px`;
-        if (index === this.active.row) card.addClass("is-active");
-        if (this.changed.has(table.keys[row]!)) card.addClass("is-changed");
-        if (imageColumn) {
-          const cover = card.createDiv({ cls: "tabulae-card-cover" });
-          cover.style.height = `${metrics.coverHeight}px`;
-          const source = coverImage(this.coverValue(table, row, imageColumn));
-          if (source) paintCover(this.app, cover, source, table.csvPath, view.imageFit === "contain");
-        }
-        const body = card.createDiv({ cls: "tabulae-card-body" });
-        body.createDiv({ cls: "tabulae-card-title", text: titleColumn ? this.shownText(table, row, titleColumn) : table.titles[row]! });
-        for (const column of props) {
-          const line = body.createDiv({ cls: "tabulae-card-prop", attr: { title: column.name } });
-          const picture = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
-          const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
-          if (picture) renderImage(this.app, line, picture, "");
-          else if (items) renderList(this.app, line, items, table.csvPath);
-          else line.setText(this.shownText(table, row, column));
-        }
+        this.paintCardFace(card, table, index, row, face, metrics.coverHeight);
       }
+    }
+  }
+
+  /** O que um cartão mostra, igual nos cartões e no kanban: o título, as propriedades e a coluna da capa (D-054, D-056). */
+  private cardFace(table: Table, proj: Projection, view: ViewConfig): { props: DisplayColumn[]; titleColumn: DisplayColumn | null; imageColumn: DisplayColumn | null; contain: boolean } {
+    const image = view.image ?? null;
+    return {
+      props: table.named ? proj.columns : proj.columns.slice(1),
+      titleColumn: table.named ? null : (proj.columns[0] ?? null),
+      imageColumn: image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image)),
+      contain: view.imageFit === "contain",
+    };
+  }
+
+  /** Pinta o conteúdo de um cartão já posicionado: as marcas, a capa, o título e as propriedades. */
+  private paintCardFace(card: HTMLElement, table: Table, index: number, row: number, face: ReturnType<GridView["cardFace"]>, coverHeight: number): void {
+    if (index === this.active.row) card.addClass("is-active");
+    if (this.changed.has(table.keys[row]!)) card.addClass("is-changed");
+    if (face.imageColumn) {
+      const cover = card.createDiv({ cls: "tabulae-card-cover" });
+      cover.style.height = `${coverHeight}px`;
+      const source = coverImage(this.coverValue(table, row, face.imageColumn));
+      if (source) paintCover(this.app, cover, source, table.csvPath, face.contain);
+    }
+    const body = card.createDiv({ cls: "tabulae-card-body" });
+    body.createDiv({ cls: "tabulae-card-title", text: face.titleColumn ? this.shownText(table, row, face.titleColumn) : table.titles[row]! });
+    for (const column of face.props) {
+      const line = body.createDiv({ cls: "tabulae-card-prop", attr: { title: column.name } });
+      const picture = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
+      const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
+      if (picture) renderImage(this.app, line, picture, "");
+      else if (items) renderList(this.app, line, items, table.csvPath);
+      else line.setText(this.shownText(table, row, column));
     }
   }
 
@@ -2151,13 +2165,9 @@ export class GridView extends FileView {
       b.addEventListener("click", () => void this.groupByPick());
       return;
     }
-    const named = table.named;
-    const props = named ? proj.columns : proj.columns.slice(1);
-    const titleColumn = named ? null : (proj.columns[0] ?? null);
-    const image = view.image ?? null;
-    const imageColumn = image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image));
-    const width = view.columnWidth ?? KANBAN_DEFAULTS.columnWidth;
-    const layout = kanbanLayout(proj.lines, width, imageColumn !== null, view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio, 1 + props.length);
+    const face = this.cardFace(table, proj, view);
+    const width = this.columnWidth();
+    const layout = kanbanLayout(proj.lines, width, face.imageColumn !== null, view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio, 1 + face.props.length);
     this.kanban = { columns: layout.columns, cardHeight: layout.cardHeight };
     this.spacerEl.style.width = `${layout.width}px`;
     this.spacerEl.style.height = `${layout.height}px`;
@@ -2203,30 +2213,13 @@ export class GridView extends FileView {
         card.style.left = `${column.left + KANBAN_CSS.columnPad}px`;
         card.style.width = `${layout.cardWidth}px`;
         card.style.height = `${layout.cardHeight}px`;
-        if (index === this.active.row) card.addClass("is-active");
-        if (this.changed.has(table.keys[row]!)) card.addClass("is-changed");
         card.addEventListener("dragstart", (e) => {
           e.dataTransfer?.setData("text/plain", table.titles[row]!);
           if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
           this.dragging = { key: table.keys[row]!, from: column.group };
         });
         card.addEventListener("dragend", () => (this.dragging = null));
-        if (imageColumn) {
-          const cover = card.createDiv({ cls: "tabulae-card-cover" });
-          cover.style.height = `${layout.coverHeight}px`;
-          const source = coverImage(this.coverValue(table, row, imageColumn));
-          if (source) paintCover(this.app, cover, source, table.csvPath, view.imageFit === "contain");
-        }
-        const inner = card.createDiv({ cls: "tabulae-card-body" });
-        inner.createDiv({ cls: "tabulae-card-title", text: titleColumn ? this.shownText(table, row, titleColumn) : table.titles[row]! });
-        for (const p of props) {
-          const line = inner.createDiv({ cls: "tabulae-card-prop", attr: { title: p.name } });
-          const picture = p.formula >= 0 ? this.formulaImage(row, p.formula) : null;
-          const items = p.file >= 0 ? listOf(table, row, p.file) : undefined;
-          if (picture) renderImage(this.app, line, picture, "");
-          else if (items) renderList(this.app, line, items, table.csvPath);
-          else line.setText(this.shownText(table, row, p));
-        }
+        this.paintCardFace(card, table, index, row, face, layout.coverHeight);
       }
     }
   }
@@ -2237,13 +2230,13 @@ export class GridView extends FileView {
     const to = group + by;
     if (to < 0 || to >= keys.length) return;
     keys.splice(to, 0, keys.splice(group, 1)[0]!);
-    this.editView((v) => setGroupOrder(v, keys.map((k) => (k === "" ? null : k))));
+    this.editView((v) => setGroupOrder(v, keys));
   }
 
   /** Esconde a coluna do kanban: a ordem manual fica sem ela (D-057). */
   private hideColumnGroup(group: number): void {
     const keys = (this.proj?.groups ?? []).map((g) => g.key).filter((_, i) => i !== group);
-    this.editView((v) => setGroupOrder(v, keys.map((k) => (k === "" ? null : k))));
+    this.editView((v) => setGroupOrder(v, keys));
   }
 
   /** Solta um cartão numa coluna do kanban: grava o valor do grupo (D-056). */
@@ -2404,7 +2397,7 @@ export class GridView extends FileView {
             setGroupBy(v, { property: v.groupBy.property, direction: change.mode });
           }
         });
-      } else this.editView((v) => setGroupOrder(v, change.order.map((k) => (k === "" ? null : k))));
+      } else this.editView((v) => setGroupOrder(v, change.order));
     }, (key) => this.groupLabel(key));
   }
 
@@ -2475,7 +2468,7 @@ export class GridView extends FileView {
     this.editView((view) => setGroupBy(view, null));
   }
 
-  /** Recolhe ou abre um grupo; a escolha vale só nesta tela (D-052). */
+  /** Recolhe ou abre um grupo; a escolha fica guardada por CSV e visualização (D-060). */
   toggleGroup(index: number): void {
     const key = this.proj?.groups?.[index]?.key;
     if (key === undefined) return;

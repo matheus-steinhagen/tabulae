@@ -58,7 +58,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044, D-075, D-077.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044, D-075, D-077, D-078.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -81,7 +81,7 @@
 
 import { FileSystemAdapter, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { join } from "node:path";
-import { GridView, VIEW_TYPE, type GridHost } from "./gridView.js";
+import { GridView, VIEW_TYPE, WIDTH_STEP, type GridHost } from "./gridView.js";
 import { SettingsTab, incisaEnv, incisaPath } from "./settings.js";
 import { errorText, t, tn } from "./locale.js";
 import { askConvert, askNewCsv, askText } from "./modals.js";
@@ -267,8 +267,8 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       ["row-search", async (v) => v.focusRowSearch()],
       ["move-column-left", async (v) => v.moveColumnBy(-1)],
       ["move-column-right", async (v) => v.moveColumnBy(1)],
-      ["widen-column", async (v) => v.resizeColumnBy(40)],
-      ["narrow-column", async (v) => v.resizeColumnBy(-40)],
+      ["widen-column", async (v) => v.resizeColumnBy(WIDTH_STEP)],
+      ["narrow-column", async (v) => v.resizeColumnBy(-WIDTH_STEP)],
       ["hide-column", async (v) => v.hideColumn()],
       ["show-all-columns", async (v) => v.showAllColumns()],
       ["insert-column", (v) => v.insertColumn()],
@@ -474,12 +474,17 @@ export default class TabulaePlugin extends Plugin implements GridHost {
 
   async ensureIncisa(): Promise<boolean> {
     const path = incisaPath(this.app);
-    if (this.incisaChecked?.path === path) return this.incisaChecked.ok;
+    if (this.incisaChecked?.path !== path) await this.checkIncisa(path);
+    return this.incisaChecked!.ok;
+  }
+
+  /** Lê o manifesto e guarda a conferência: a regra única da carga e do diagnóstico. */
+  private async checkIncisa(path: string): Promise<{ result: Awaited<ReturnType<typeof readManifest>>; check: ReturnType<typeof checkManifest> | null }> {
     const result = await readManifest(path);
     const check = result.ok ? checkManifest(result.manifest, CORE_CAPABILITIES) : null;
     const present = new Set(result.ok ? result.manifest.capabilities.map((c) => c.id) : []);
     this.incisaChecked = { path, ok: check !== null && check.contractOk && check.missing.length === 0, present };
-    return this.incisaChecked.ok;
+    return { result, check };
   }
 
   /** Se o incisa anuncia a capacidade de que a função depende (P-16); antes da primeira conferência, sim. */
@@ -489,20 +494,17 @@ export default class TabulaePlugin extends Plugin implements GridHost {
   }
 
   async diagnose(): Promise<void> {
-    this.incisaChecked = null;
     const path = incisaPath(this.app);
-    const result = await readManifest(path);
-    if (!result.ok) {
-      new Notice(t("diagnose.unreachable", { path, reason: result.reason }), 0);
+    const { result, check } = await this.checkIncisa(path);
+    if (!result.ok || !check) {
+      new Notice(t("diagnose.unreachable", { path, reason: result.ok ? "" : result.reason }), 0);
       return;
     }
-    const check = checkManifest(result.manifest, CORE_CAPABILITIES);
     const optional = checkManifest(result.manifest, ALL_CAPABILITIES).missing.filter((c) => !check.missing.includes(c));
     if (!check.contractOk) new Notice(t("diagnose.contract", { path, contract: String(result.manifest.contractVersion) }), 0);
     else if (check.missing.length > 0) new Notice(t("diagnose.missing", { path, missing: check.missing.join(", ") }), 0);
     else if (optional.length > 0) new Notice(t("diagnose.partial", { path, version: result.manifest.version, missing: optional.join(", ") }), 0);
     else new Notice(t("diagnose.ok", { path, version: result.manifest.version }));
-    this.incisaChecked = { path, ok: check.contractOk && check.missing.length === 0, present: new Set(result.manifest.capabilities.map((c) => c.id)) };
   }
 
   changedCountUpdated(view: GridView): void {

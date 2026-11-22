@@ -27,7 +27,7 @@ const NAMED = '@document-title,autor,tags\nAlfa,Um,"[""x""]"\nBeta,Dois,\n';
 const UNNAMED = "a,b\n1,2\n3,4\n";
 
 test("linha nova com nome, renomear, apagar; desfazer e refazer", { skip }, async () => {
-  await withCsv(NAMED, async (csv, s) => {
+  await withCsv(NAMED, async (_, s) => {
     assert.equal((await s.addRow("Gama", {})).kind, "committed");
     await s.load();
     assert.deepEqual(s.table!.keys, ["Alfa", "Beta", "Gama"]);

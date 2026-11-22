@@ -57,7 +57,7 @@
  *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
  * - As funções de mudança (moveColumn, setWidth, hideColumn, showAll,
- *   setSort, setFilter, addIntent, adoptIntents, renameCsv, saveViewAs,
+ *   addIntent, adoptIntents, renameCsv, saveViewAs,
  *   renameView, deleteView) mudam o objeto recebido e não leem nada de fora.
  * - adoptIntents tira das intenções as colunas que já existem no arquivo,
  *   pela mesma grafia (DEC-41), e devolve as adotadas.
@@ -76,7 +76,7 @@
  *   e se apaga como as outras, e só a última que sobra não se apaga (D-068).
  *
  * DEPENDÊNCIAS
- * Pode importar: view/match, view/sort, formula/syntax
+ * Pode importar: view/match, view/sort, view/cards, formula/syntax
  * Não pode importar: obsidian, incisa/transport
  *
  * TESTES
@@ -85,7 +85,7 @@
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
  * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062, D-066,
- * D-067, D-068.
+ * D-067, D-068, D-078.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -110,6 +110,7 @@
 
 import { isValidFilter, type Filter } from "./match.js";
 import { isValidSortKey, type SortKey } from "./sort.js";
+import { CARD_DEFAULTS, CARD_LIMITS, KANBAN_DEFAULTS, KANBAN_LIMITS, LIST_DEFAULTS } from "./cards.js";
 import { renameExternal, renameReference, SYNTAX_VERSION, type Reference } from "../formula/syntax.js";
 
 export const SCHEMA = 1;
@@ -171,38 +172,36 @@ export function setViewType(view: ViewConfig, type: (typeof VIEW_TYPES)[number])
   else view.type = type;
 }
 
+/** Grava a chave, ou a tira quando o valor é o padrão do Bases: a regra única das opções (D-054). */
+function setOrDefault<K extends keyof ViewConfig>(view: ViewConfig, key: K, value: ViewConfig[K], byDefault: ViewConfig[K]): void {
+  if (value === byDefault) delete view[key];
+  else view[key] = value;
+}
+
+/** A capa, comum aos cartões e ao kanban: a coluna da imagem, o ajuste e a proporção (D-054, D-056). */
+function setCover(view: ViewConfig, options: { image: string | null; contain: boolean; imageAspectRatio: number }, aspect: number): void {
+  setOrDefault(view, "image", options.image ?? undefined, undefined);
+  setOrDefault(view, "imageFit", options.contain ? "contain" : undefined, undefined);
+  setOrDefault(view, "imageAspectRatio", options.imageAspectRatio, aspect);
+}
+
 /** As opções dos cartões; o valor igual ao padrão do Bases tira a chave (D-054). */
 export function setCardOptions(view: ViewConfig, options: { cardSize: number; image: string | null; contain: boolean; imageAspectRatio: number }): void {
-  if (options.cardSize === 200) delete view.cardSize;
-  else view.cardSize = options.cardSize;
-  if (options.image) view.image = options.image;
-  else delete view.image;
-  if (options.contain) view.imageFit = "contain";
-  else delete view.imageFit;
-  if (options.imageAspectRatio === 1) delete view.imageAspectRatio;
-  else view.imageAspectRatio = options.imageAspectRatio;
+  setOrDefault(view, "cardSize", options.cardSize, CARD_DEFAULTS.cardSize);
+  setCover(view, options, CARD_DEFAULTS.imageAspectRatio);
 }
 
 /** As opções do kanban; o padrão do Bases (coluna de 280, proporção 0,5) tira a chave (D-056). */
 export function setKanbanOptions(view: ViewConfig, options: { columnWidth: number; image: string | null; contain: boolean; imageAspectRatio: number }): void {
-  if (options.columnWidth === 280) delete view.columnWidth;
-  else view.columnWidth = options.columnWidth;
-  if (options.image) view.image = options.image;
-  else delete view.image;
-  if (options.contain) view.imageFit = "contain";
-  else delete view.imageFit;
-  if (options.imageAspectRatio === 0.5) delete view.imageAspectRatio;
-  else view.imageAspectRatio = options.imageAspectRatio;
+  setOrDefault(view, "columnWidth", options.columnWidth, KANBAN_DEFAULTS.columnWidth);
+  setCover(view, options, KANBAN_DEFAULTS.imageAspectRatio);
 }
 
 /** As opções da lista; o padrão do Bases (marcador, sem indentar, ", ") tira a chave (D-055). */
 export function setListOptions(view: ViewConfig, options: { markers: "bullet" | "number" | "none"; indentProperties: boolean; separator: string }): void {
-  if (options.markers === "bullet") delete view.markers;
-  else view.markers = options.markers;
-  if (options.indentProperties) view.indentProperties = true;
-  else delete view.indentProperties;
-  if (options.separator === ", ") delete view.separator;
-  else view.separator = options.separator;
+  setOrDefault(view, "markers", options.markers === LIST_DEFAULTS.markers ? undefined : options.markers, undefined);
+  setOrDefault(view, "indentProperties", options.indentProperties || undefined, undefined);
+  setOrDefault(view, "separator", options.separator, LIST_DEFAULTS.separator);
 }
 
 /** Liga ou desliga o seguir as linhas novas; desligado, sem a chave (D-061). */
@@ -284,7 +283,7 @@ function parseView(raw: unknown): ViewConfig | null {
   const type = raw.type;
   if (type !== undefined && type !== "cards" && type !== "list" && type !== "kanban") return null;
   const inRange = (v: unknown, min: number, max: number) => v === undefined || (typeof v === "number" && v >= min && v <= max);
-  if (!inRange(raw.cardSize, 50, 800) || !inRange(raw.imageAspectRatio, 0.25, 2.5) || !inRange(raw.columnWidth, 200, 500)) return null;
+  if (!inRange(raw.cardSize, CARD_LIMITS.cardSize.min, CARD_LIMITS.cardSize.max) || !inRange(raw.imageAspectRatio, CARD_LIMITS.imageAspectRatio.min, CARD_LIMITS.imageAspectRatio.max) || !inRange(raw.columnWidth, KANBAN_LIMITS.columnWidth.min, KANBAN_LIMITS.columnWidth.max)) return null;
   if (raw.image !== undefined && (typeof raw.image !== "string" || raw.image === "")) return null;
   if (raw.imageFit !== undefined && raw.imageFit !== "contain") return null;
   if (raw.markers !== undefined && raw.markers !== "number" && raw.markers !== "none") return null;
@@ -420,8 +419,12 @@ export function widthOf(view: ViewConfig, column: string): number {
   return view.columns.find((c) => c.name === column)?.width ?? DEFAULT_WIDTH;
 }
 
-/** Fixa a ordem mostrada na visualização, guardando as larguras (antes de mover). */
-function pinOrder(view: ViewConfig, shown: readonly string[]): void {
+/**
+ * Fixa a ordem das colunas na visualização, guardando as larguras: a mostrada
+ * (antes de mover) ou a de todas, as escondidas junto (arrastar no menu
+ * Propriedades, D-067).
+ */
+export function setColumnOrder(view: ViewConfig, shown: readonly string[]): void {
   const widths = new Map(view.columns.map((c) => [c.name, c.width]));
   const rest = view.columns.filter((c) => !shown.includes(c.name));
   view.columns = [...shown.map((name) => (widths.get(name) === undefined ? { name } : { name, width: widths.get(name)! })), ...rest];
@@ -432,7 +435,7 @@ export function moveColumn(view: ViewConfig, shown: readonly string[], from: num
   const order = [...shown];
   const [moved] = order.splice(from, 1);
   order.splice(to, 0, moved!);
-  pinOrder(view, order);
+  setColumnOrder(view, order);
 }
 
 export function setWidth(view: ViewConfig, column: string, width: number): void {
@@ -459,19 +462,6 @@ export function setShown(view: ViewConfig, column: string, on: boolean): void {
 /** Esconde todas as colunas dadas (o "Esconder todas" do menu Propriedades, D-067). */
 export function hideAll(view: ViewConfig, columns: readonly string[]): void {
   view.hidden = [...new Set([...view.hidden, ...columns])];
-}
-
-/** Fixa a ordem de todas as colunas, as escondidas junto (arrastar no menu Propriedades, D-067). */
-export function setColumnOrder(view: ViewConfig, order: readonly string[]): void {
-  pinOrder(view, order);
-}
-
-export function setSort(view: ViewConfig, sort: SortKey[]): void {
-  view.sort = sort;
-}
-
-export function setFilter(view: ViewConfig, filter: Filter | null): void {
-  view.filter = filter;
 }
 
 export function addIntent(csv: CsvConfig, column: string): boolean {
@@ -504,7 +494,6 @@ export function removeFormula(csv: CsvConfig, name: string): void {
   if (csv.formulas.length === 0) delete csv.formulas;
 }
 
-/** O rodapé de uma coluna; null o tira. */
 /**
  * Agrupa por uma coluna, ou desagrupa com null (D-052). Como o Bases (D-057):
  * desagrupar apaga a ordem manual; trocar a coluna com a ordem manual a esvazia.
@@ -519,9 +508,12 @@ export function setGroupBy(view: ViewConfig, groupBy: GroupBy | null): void {
   view.groupBy = { ...groupBy };
 }
 
-/** A ordem manual dos grupos, ou a automática com null (o groupOrder do Bases, D-057). */
-export function setGroupOrder(view: ViewConfig, order: (string | null)[] | null): void {
-  if (order && view.groupBy) view.groupOrder = [...order];
+/**
+ * A ordem manual dos grupos, ou a automática com null (o groupOrder do Bases,
+ * D-057). A chave do grupo sem valor ("") vai como null, a forma do Bases.
+ */
+export function setGroupOrder(view: ViewConfig, order: readonly (string | null)[] | null): void {
+  if (order && view.groupBy) view.groupOrder = order.map((k) => (k === "" ? null : k));
   else delete view.groupOrder;
 }
 
@@ -531,6 +523,7 @@ export function setLimit(view: ViewConfig, limit: number | null): void {
   else delete view.limit;
 }
 
+/** O rodapé de uma coluna; null o tira. */
 export function setFooter(view: ViewConfig, column: string, formula: string | null): void {
   const footer = { ...(view.footer ?? {}) };
   if (formula === null) delete footer[column];
@@ -699,11 +692,11 @@ export function exampleConfig(): Record<string, unknown> {
   moveColumn(main, displayColumns(main, ["autor", "ano", "tags"], books.intents), 1, 0);
   setWidth(main, "autor", 220);
   hideColumn(main, "tags");
-  setSort(main, [{ column: "ano", desc: true }]);
+  main.sort = [{ column: "ano", desc: true }];
   saveViewAs(books, "", "Lendo");
   const reading = viewConfig(config, "Pasta/Livros.csv", "Lendo");
-  setSort(reading, [{ column: "status", values: ["lendo", "a ler", "lido"] }]);
-  setFilter(reading, { all: [{ field: "status", op: "ne", value: "lido" }, { any: [{ field: "ano", op: "gte", value: "1960" }, { not: { field: "tags", op: "contains", value: "classico" } }] }] });
+  reading.sort = [{ column: "status", values: ["lendo", "a ler", "lido"] }];
+  reading.filter = { all: [{ field: "status", op: "ne", value: "lido" }, { any: [{ field: "ano", op: "gte", value: "1960" }, { not: { field: "tags", op: "contains", value: "classico" } }] }] };
   return serialize(config);
 }
 

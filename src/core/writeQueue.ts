@@ -15,7 +15,8 @@
  * - WriteQueue.run(key, task) devolve a promessa da tarefa, que só começa
  *   depois de as anteriores da mesma chave terminarem (com sucesso ou não).
  * - Chaves diferentes não esperam uma pela outra.
- * - pending(key) diz quantas tarefas da chave ainda não terminaram.
+ * - A chave sem tarefa pendente sai do mapa: a fila não cresce com os CSVs
+ *   já fechados.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -25,7 +26,7 @@
  * tests/writeQueue.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 2.6.
+ * Especificação, seção 2.6, D-078.
  *
  * NOTAS PARA IA
  * O limitador global de processos (EMB-02) é outra peça; não o misture com
@@ -38,24 +39,22 @@
 
 export class WriteQueue {
   private tails = new Map<string, Promise<unknown>>();
-  private counts = new Map<string, number>();
 
   run<T>(key: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.tails.get(key) ?? Promise.resolve();
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
-    const result = previous.catch(() => undefined).then(task);
-    const tail = result.catch(() => undefined).finally(() => {
-      const left = (this.counts.get(key) ?? 1) - 1;
-      if (left <= 0) {
-        this.counts.delete(key);
-        if (this.tails.get(key) === tail) this.tails.delete(key);
-      } else this.counts.set(key, left);
+    const result = (this.tails.get(key) ?? Promise.resolve()).then(task);
+    // A cauda nunca rejeita: a falha de uma tarefa não trava a seguinte.
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    ).then(() => {
+      if (this.tails.get(key) === tail) this.tails.delete(key);
     });
     this.tails.set(key, tail);
     return result;
   }
 
-  pending(key: string): number {
-    return this.counts.get(key) ?? 0;
+  /** Quantas chaves têm tarefa pendente (o teste prova que a fila esvazia). */
+  get size(): number {
+    return this.tails.size;
   }
 }

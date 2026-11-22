@@ -138,9 +138,9 @@ async function measure(mode: "direct" | "flatpak") {
         failures,
       };
       results.push(row);
-      const ok = (a: "open" | "edit", s: { median: number; p95: number }, t: number) => (s.median <= t && s.p95 <= 2 * t ? "cumpre" : "NÃO cumpre");
+      const ok = (s: { median: number; p95: number }, t: number) => (s.median <= t && s.p95 <= 2 * t ? "cumpre" : "NÃO cumpre");
       console.log(
-        `[${mode}] ${String(size).padStart(5)} linhas | abrir: mediana ${row.open.total.median.toFixed(0)} ms, p95 ${row.open.total.p95.toFixed(0)} (parse ${row.open.jsonParse.median.toFixed(1)}) meta ${row.open.targetMs} → ${ok("open", row.open.total, row.open.targetMs)} | editar: mediana ${row.edit.total.median.toFixed(0)} ms, p95 ${row.edit.total.p95.toFixed(0)} meta ${row.edit.targetMs} → ${ok("edit", row.edit.total, row.edit.targetMs)} | falhas ${failures}`,
+        `[${mode}] ${String(size).padStart(5)} linhas | abrir: mediana ${row.open.total.median.toFixed(0)} ms, p95 ${row.open.total.p95.toFixed(0)} (parse ${row.open.jsonParse.median.toFixed(1)}) meta ${row.open.targetMs} → ${ok(row.open.total, row.open.targetMs)} | editar: mediana ${row.edit.total.median.toFixed(0)} ms, p95 ${row.edit.total.p95.toFixed(0)} meta ${row.edit.targetMs} → ${ok(row.edit.total, row.edit.targetMs)} | falhas ${failures}`,
       );
     }
   } finally {
