@@ -27,6 +27,9 @@
  *   ausente como vazio; isList diz se o valor original era lista, e
  *   listOf devolve a lista original (para editar e copiar como o JSON do
  *   arquivo, VAL-04).
+ * - typedValue(texto, éLista) é a regra única do texto digitado (D-076):
+ *   vazio esvazia, a lista JSON é lista, e numa célula de lista outro texto
+ *   é recusado.
  * - cellSource(table, row, col) é o texto da célula como o arquivo o tem:
  *   a lista em JSON, o resto como está (a base da mesclagem e o Ctrl+C).
  * - replaceCell atualiza uma célula no lugar, depois de uma gravação
@@ -40,7 +43,7 @@
  * tests/table.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 2.4. D-003, D-047, D-048, D-075.
+ * Especificação, seção 2.4. D-003, D-047, D-048, D-075, D-076.
  *
  * NOTAS PARA IA
  * O incisa não manda o @document-title como campo: o nome vem na ref
@@ -170,6 +173,20 @@ export function listOf(table: Table, row: number, col: number): string[] | undef
 export function cellSource(table: Table, row: number, col: number): string {
   const list = listOf(table, row, col);
   return list ? JSON.stringify(list) : (table.values[col]?.[row] ?? "");
+}
+
+/**
+ * O valor que um texto digitado grava, a regra única de toda escrita (a
+ * célula, a janela da linha, o colar, o preencher, o reverter, o kanban;
+ * D-076): o vazio esvazia (null); a lista JSON de textos é lista; numa célula
+ * que é lista, outro texto é recusado (undefined), porque nunca se adivinha
+ * (VAL-04); fora dela, é o texto.
+ */
+export function typedValue(text: string, list: boolean): string | string[] | null | undefined {
+  if (text === "") return null;
+  const parsed = parseListText(text);
+  if (parsed) return parsed;
+  return list ? undefined : text;
 }
 
 /** Lê o texto digitado numa célula de lista: uma lista JSON de textos, ou null. */

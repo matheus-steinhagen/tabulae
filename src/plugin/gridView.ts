@@ -127,6 +127,9 @@
  *   clique fora ou Esc fecham (D-070).
  * - A contagem da barra só informa; o limite de linhas está em "Configurar
  *   visualização"; as colunas escondidas não aparecem na barra (D-072).
+ * - O texto digitado vira valor pela regra única (typedValue), na célula, na
+ *   janela da linha, no colar, no preencher, no reverter e no kanban; o
+ *   reverter do histórico é um lote só (D-076).
  * - O desenho só lê o que já está calculado (D-075): o rodapé e os resumos
  *   dos grupos ficam guardados pela planilha; as faixas dos cartões e da
  *   lista, pela projeção; a busca da barra é sempre o mesmo elemento.
@@ -144,7 +147,7 @@
  * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2 e 6.2. D-009, D-011,
  * D-017, D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030, D-032,
  * D-034, D-035, D-036, D-037, D-038, D-040, D-041, D-042, D-043, D-044,
- * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075.
+ * D-045, D-047, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -198,7 +201,7 @@ import { CsvSession, valueText, type CallBase, type CellValue, type LoadResult, 
 import { nextDelay } from "../core/changes.js";
 import { columnChoices } from "../core/merge.js";
 import { parseTsv, series } from "../grid/fill.js";
-import { cellSource, isList, listOf, parseListText, rowCount, rowKey, type Table } from "../grid/table.js";
+import { cellSource, isList, listOf, parseListText, rowCount, rowKey, typedValue, type Table } from "../grid/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
@@ -648,7 +651,7 @@ export class GridView extends FileView {
     const readColumns = [...table.columns];
     if (row < 0) {
       if (value === null || valueText(value) === "") return null;
-      const r = await session.addRow(null, { [column]: valueText(value) });
+      const r = await session.addRow(null, { [column]: value });
       if (r.kind === "committed") this.draft = false;
       await this.afterWrite(r, valueText(value));
       this.warnIfFiltered(r);
@@ -743,10 +746,15 @@ export class GridView extends FileView {
     const name = table.named ? { label: t("row.edit_name"), value: table.titles[row]!, editable: this.host.featureAvailable("rename-row") } : null;
     const answer = await editRow(this.app, t("row.edit_title", { key: table.titles[row]! }), fields, name);
     if (!answer) return;
-    const changes = table.columns
-      .map((column, col) => ({ column, before: before[col]!, after: answer.values[column] ?? before[col]! }))
-      .filter((c) => c.after !== c.before)
-      .map((c) => ({ key, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) }));
+    const edits = table.columns
+      .map((column, col) => ({ column, before: before[col]!, after: answer.values[column] ?? before[col]!, value: typedValue(answer.values[column] ?? before[col]!, isList(table, row, col)) }))
+      .filter((c) => c.after !== c.before);
+    const invalid = edits.find((c) => c.value === undefined);
+    if (invalid) {
+      this.showBanner(t("banner.list_invalid", { typed: invalid.after }));
+      return;
+    }
+    const changes = edits.map((c) => ({ key, column: c.column, value: c.value ?? null }));
     if (changes.length > 0) {
       const r = await this.session.editBatch(changes);
       await this.afterWrite(r, changes.map((c) => valueText(c.value)).join("\t"));
@@ -862,7 +870,8 @@ export class GridView extends FileView {
     for (const cells of extra) {
       const fields: Record<string, string | string[]> = {};
       cells.forEach((v, j) => {
-        if (v !== "") fields[proj.columns[this.active.col + j]!.name] = parseListText(v) ?? v;
+        const value = typedValue(v, false);
+        if (value !== null && value !== undefined) fields[proj.columns[this.active.col + j]!.name] = value;
       });
       if (Object.keys(fields).length === 0) {
         this.showBanner(t("paste.empty_row"));
@@ -941,9 +950,16 @@ export class GridView extends FileView {
     const table = this.table();
     const session = this.session;
     if (!table || !session) return;
-    const real = changes.filter((c) => c.before !== c.after);
+    const real = changes
+      .filter((c) => c.before !== c.after)
+      .map((c) => ({ ...c, value: typedValue(c.after, isList(table, c.row, table.columns.indexOf(c.column))) }));
     if (real.length === 0 && newRows.length === 0) {
       new Notice(t("paste.nothing"));
+      return;
+    }
+    const invalid = real.find((c) => c.value === undefined);
+    if (invalid) {
+      this.showBanner(t("banner.list_invalid", { typed: invalid.after }));
       return;
     }
     const lines = real.slice(0, BATCH_PREVIEW).map((c) => t("history.change", { key: table.titles[c.row]!, field: c.column, before: c.before, after: c.after }));
@@ -954,7 +970,7 @@ export class GridView extends FileView {
     if (real.length > 0 && newRows.length > 0) lines.push(t("paste.two_operations"));
     if (!(await confirm(this.app, title, lines, t("paste.write")))) return;
     if (real.length > 0) {
-      const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.after === "" ? null : (parseListText(c.after) ?? c.after) })));
+      const r = await session.editBatch(real.map((c) => ({ key: table.keys[c.row]!, column: c.column, value: c.value ?? null })));
       await this.afterWrite(r, real.map((c) => c.after).join("\t"));
       if (r.kind !== "committed") return;
     }
@@ -1446,14 +1462,9 @@ export class GridView extends FileView {
     };
     const lines = [errorText(r.code, r.message), ...cells.map((c) => t("undo.revert_line", { column: c.field, key: c.key, current: current(c.key, c.field), before: c.before }))];
     if (!(await confirm(this.app, t("undo.refused_title"), lines, t("undo.revert_action")))) return;
-    for (const c of cells) {
-      const w = await session.edit(c.key, c.field, c.before === "" ? null : (parseListText(c.before) ?? c.before));
-      if (w.kind !== "committed" && w.kind !== "already") {
-        await this.afterWrite(w, c.before);
-        return;
-      }
-    }
-    await this.afterWrite({ kind: "already" }, "");
+    // Reverter é uma gravação como o colar: as células num lote só, com um desfazer (D-076).
+    const r2 = await session.editBatch(cells.map((c) => ({ key: c.key, column: c.field, value: typedValue(c.before, false) ?? null })));
+    await this.afterWrite(r2, cells.map((c) => c.before).join("\t"));
   }
 
 
@@ -2238,7 +2249,7 @@ export class GridView extends FileView {
     }
     const row = table.keys.indexOf(key);
     if (row < 0) return;
-    const value = g.key === "" ? null : (parseListText(g.key) ?? g.key);
+    const value = typedValue(g.key, false) ?? null;
     const r = await this.editCell(row, property, value);
     if (r?.kind === "committed") this.focusKey(key);
   }
@@ -3089,17 +3100,11 @@ export class GridView extends FileView {
     input.addEventListener("blur", () => finish(true, null));
   }
 
+  /** A célula digitada grava pela regra única do texto digitado (D-076). */
   private commitText(row: number, column: string, text: string, list: boolean): void {
-    if (!list) {
-      void this.editCell(row, column, text === "" ? null : text);
-      return;
-    }
-    const parsed = text.trim() === "" ? null : parseListText(text);
-    if (parsed === null && text.trim() !== "") {
-      this.showBanner(t("banner.list_invalid", { typed: text }));
-      return;
-    }
-    void this.editCell(row, column, parsed);
+    const value = typedValue(text, list);
+    if (value === undefined) this.showBanner(t("banner.list_invalid", { typed: text }));
+    else void this.editCell(row, column, value);
   }
 }
 

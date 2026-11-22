@@ -1,7 +1,7 @@
 // A leitura por colunas (especificação 2.4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTable, cellText, isList, rowCount, rowKey } from "../src/grid/table.js";
+import { buildTable, cellText, isList, rowCount, rowKey, typedValue } from "../src/grid/table.js";
 
 const P = "/v/Livros.csv";
 
@@ -44,5 +44,14 @@ test("o nome repetido: a ref vem pelo número, a chave é #N, o rótulo é o nom
   assert.equal(all.named, true, "todos os nomes repetidos: ainda é um CSV com nome");
   const unnamed = buildTable("/v/U.csv", ["a"], [{ ref: "/v/U.csv:2", hash: "h", title: "", fields: { a: "1" } }]);
   assert.deepEqual([unnamed.named, unnamed.keys, unnamed.titles], [false, ["2"], ["2"]]);
+});
+
+test("o texto digitado vira valor por uma regra só (D-076)", () => {
+  assert.equal(typedValue("", false), null, "o vazio esvazia");
+  assert.equal(typedValue("", true), null, "também na célula de lista");
+  assert.deepEqual(typedValue('["a","b"]', false), ["a", "b"], "a lista JSON é lista em qualquer célula");
+  assert.equal(typedValue("a, b", false), "a, b", "fora da lista, o texto");
+  assert.equal(typedValue("a, b", true), undefined, "na célula de lista, outro texto é recusado");
+  assert.equal(typedValue("[1,2]", false), "[1,2]", "só a lista de textos é lista");
 });
 

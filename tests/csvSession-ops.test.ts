@@ -129,6 +129,11 @@ test("cabeçalho trocado por fora: a edição e o apagar são recusados, sem rec
     assert.ok(r.kind === "refused" && r.code === "fields_changed" && r.message === "escritor, tags", JSON.stringify(r));
     const d = await s.deleteRow("Beta");
     assert.ok(d.kind === "refused" && d.code === "fields_changed", JSON.stringify(d));
+    // Toda gravação leva as colunas lidas (D-076): a linha nova e o apagar da coluna também.
+    const a = await s.addRow("Gama", { autor: "Três" });
+    assert.ok(a.kind === "refused" && a.code === "fields_changed", JSON.stringify(a));
+    const c = await s.deleteColumn("tags");
+    assert.ok(c.kind === "refused" && c.code === "fields_changed", JSON.stringify(c));
     assert.equal(readFileSync(csv, "utf8"), renamed);
     await s.load();
     assert.equal((await s.edit("Alfa", "escritor", "Outro")).kind, "committed");

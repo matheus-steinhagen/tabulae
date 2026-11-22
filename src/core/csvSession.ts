@@ -49,9 +49,11 @@
  *   editBatch(mudanças) grava várias células numa operação só (o lote do
  *     colar e do preencher, D-044);
  *   undoOperation(id) desfaz uma operação do histórico pelo op.undo (D-042);
- *   edit e deleteRow levam as colunas lidas (expected_fields); o cabeçalho
+ *   toda gravação de linha e de coluna leva as colunas lidas
+ *   (expected_fields: edit, editBatch, addRow, addRows, deleteRow,
+ *   deleteColumn, renameColumn; o record.rename não a aceita); o cabeçalho
  *   trocado por fora volta como refused "fields_changed", com as colunas
- *   atuais em message (D-034);
+ *   atuais em message (D-034, D-076);
  *   undo(), redo() — só as operações do próprio tabulae nesta sessão
  *     (D-018); a recusa do undo traz a operação (op), e revert(op) grava de
  *     volta o valor de antes de uma célula; o undo e o redo confirmados
@@ -70,7 +72,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 2.4, 2.6, 2.7, 3.2, 3.4 e 3.5. D-003, D-004, D-017,
- * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044, D-048, D-049.
+ * D-018, D-020, D-033, D-034, D-037, D-041, D-042, D-044, D-048, D-049, D-076.
  *
  * NOTAS PARA IA
  * Cada gravação procura a linha pela chave na tabela ATUAL, dentro da fila:
@@ -346,12 +348,14 @@ export class CsvSession {
     return this.edit(op.key, op.column, op.before);
   }
 
-  addRow(name: string | null, fields: Record<string, string>): Promise<WriteResult> {
+  addRow(name: string | null, fields: Record<string, string | string[]>): Promise<WriteResult> {
     return queue.run(this.csvPath, async () => {
       const params: Params = { target: this.target() };
       if (name !== null) params.name = name;
       if (name === null || Object.keys(fields).length > 0) params.fields = fields;
-      const r = await this.write("record.add", params, { key: name ?? "", column: "", text: name ?? Object.values(fields).join(", ") });
+      // Toda gravação leva as colunas lidas (D-076): o cabeçalho trocado por fora recusa, nunca recria a coluna antiga.
+      if (this.table) params.expected_fields = this.table.columns;
+      const r = await this.write("record.add", params, { key: name ?? "", column: "", text: name ?? Object.values(fields).map(valueText).join(", ") });
       if (r.kind === "committed") {
         if (r.hash) this.ownHashes.add(r.hash);
         this.pushOwn(r, { action: "add", key: name ?? "", column: "", before: null });
@@ -413,7 +417,7 @@ export class CsvSession {
 
   deleteColumn(column: string): Promise<WriteResult> {
     return queue.run(this.csvPath, async () => {
-      const params = { target: this.target(), where: [{ field: column, op: "exists", value: true }], all: true, unset: [column] };
+      const params = { target: this.target(), where: [{ field: column, op: "exists", value: true }], all: true, unset: [column], ...(this.table ? { expected_fields: this.table.columns } : {}) };
       const r = await this.write("record.edit", params, { key: "", column, text: column });
       if (r.kind === "committed") {
         this.wrote();
@@ -454,7 +458,7 @@ export class CsvSession {
       for (const c of changes) {
         if (this.rowOf(c.key) < 0) return rowGone(c.key);
         const row = byRow.get(c.key) ?? { set: {}, unset: [] };
-        const value: CellValue = c.value === "" ? null : c.value;
+        const value = cleared(c.value);
         if (value === null) row.unset.push(c.column);
         else row.set[c.column] = value;
         byRow.set(c.key, row);
@@ -563,9 +567,7 @@ export class CsvSession {
    * o da leitura antiga).
    */
   private async editNow(key: string, column: string, given: CellValue, forced: { ref: string; hash: string; before: string } | null): Promise<WriteResult> {
-    // O texto vazio esvazia pelo unset: o incisa recusa set com valor vazio
-    // (D-372 dele, 1.119.0), venha de onde vier (edição, mesclagem, reverter).
-    const value: CellValue = given === "" ? null : given;
+    const value = cleared(given);
     const typed = valueText(value);
     const row = this.rowOf(key);
     if (!this.table || row < 0) return rowGone(key, typed);
@@ -654,6 +656,11 @@ function strip(r: RawResult): WriteResult {
   if (r.kind !== "refused" || !r.details) return r;
   const { details: _details, ...rest } = r;
   return rest;
+}
+
+/** O texto vazio esvazia pelo unset, venha de onde vier: o incisa recusa set com valor vazio (D-372 dele). */
+function cleared(value: CellValue): CellValue {
+  return value === "" ? null : value;
 }
 
 function asValue(raw: unknown): CellValue {
