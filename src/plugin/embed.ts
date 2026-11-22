@@ -50,7 +50,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -69,13 +69,12 @@
 import { MarkdownRenderChild, HoverPopover, Modal, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { ReadCache } from "../core/readCache.js";
 import type { Table } from "../grid/table.js";
-import { defaultView, emptyView, type PluginConfig, type ViewConfig } from "../view/config.js";
-import { blockFilter, linkAt, parseBlock, type Block } from "../view/embed.js";
+import { resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
+import { blockFilter, linkAt, parseBlock, splitLink, type Block } from "../view/embed.js";
 import type { Filter } from "../view/match.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
-import { references } from "../formula/syntax.js";
-import { resolveCsv } from "./external.js";
+import { citedTables, resolveCsv } from "./external.js";
 import { t, tn } from "./locale.js";
 
 const PREVIEW_ROWS = 8;
@@ -109,11 +108,11 @@ interface Externals {
 }
 
 async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: readonly { formula: string }[]): Promise<Externals> {
-  const names = new Set(formulas.flatMap((f) => references(f.formula).flatMap((r) => (r.table === undefined ? [] : [r.table]))));
+  const names = citedTables(formulas.map((f) => f.formula));
   const tables = new Map<string, Table | null>();
   const paths: string[] = [];
   await Promise.all(
-    [...names].map(async (name) => {
+    names.map(async (name) => {
       const target = resolveCsv(app, name, csv.path);
       const path = target ? host.absolutePath(target) : null;
       if (path) paths.push(path);
@@ -209,8 +208,8 @@ class EmbedChild extends MarkdownRenderChild {
     if (!this.visible) return;
     const block = this.block();
     if (!block) return;
-    const file = this.app.metadataCache.getFirstLinkpathDest(block.source, this.notePath);
-    const abs = file instanceof TFile && file.extension === "csv" ? this.host.absolutePath(file) : null;
+    const file = resolveCsv(this.app, block.source, this.notePath);
+    const abs = file ? this.host.absolutePath(file) : null;
     if (!file || !abs) {
       message(this.body, t("embed.missing", { source: block.source }));
       return;
@@ -226,12 +225,12 @@ class EmbedChild extends MarkdownRenderChild {
       return;
     }
     const csv = this.host.config().csvs[file.path];
-    if (block.view !== "" && !csv?.views[block.view]) {
+    // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
+    const base = resolveView(csv, block.view)?.view;
+    if (!base) {
       message(this.body, t("embed.unknown_view", { view: block.view, source: file.path }));
       return;
     }
-    // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
-    const base = csv?.views[block.view === "" ? defaultView(csv) : block.view] ?? emptyView();
     const combined: Filter | null = filter.filter === null ? base.filter : base.filter === null ? filter.filter : { all: [base.filter, filter.filter] };
     const view: ViewConfig = { ...base, filter: combined };
     const formulas = csv?.formulas ?? [];
@@ -263,7 +262,12 @@ function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, vi
   const body = el.createDiv();
   if (!abs) return;
   const csv = host.config().csvs[file.path];
-  const view = csv?.views[viewName === "" ? defaultView(csv) : viewName] ?? csv?.views[defaultView(csv)] ?? emptyView();
+  // A visualização que não existe tem o mesmo aviso do bloco (D-077).
+  const view = resolveView(csv, viewName)?.view;
+  if (!view) {
+    message(body, t("embed.unknown_view", { view: viewName, source: file.path }));
+    return;
+  }
   const formulas = csv?.formulas ?? [];
   void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
     ([table, engine, externals]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null, externals.tables),
@@ -315,9 +319,7 @@ export function registerEmbeds(plugin: Plugin, host: EmbedHost): void {
     app.workspace.on("hover-link" as "quit", (...args: unknown[]) => {
       const info = (args[0] ?? {}) as { hoverParent?: HoverParent; targetEl?: HTMLElement; linktext?: string; sourcePath?: string };
       if (!info.hoverParent || !info.linktext) return;
-      const hash = info.linktext.indexOf("#");
-      const path = hash < 0 ? info.linktext : info.linktext.slice(0, hash);
-      const viewName = hash < 0 ? "" : info.linktext.slice(hash + 1);
+      const { path, subpath: viewName } = splitLink(info.linktext);
       const file = app.metadataCache.getFirstLinkpathDest(path, info.sourcePath ?? "");
       if (!(file instanceof TFile) || file.extension !== "csv" || !host.absolutePath(file)) return;
       const popover = new HoverPopover(info.hoverParent, info.targetEl ?? null);

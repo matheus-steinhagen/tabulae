@@ -29,6 +29,9 @@
  *   condições), com this.x trocado pelo texto da propriedade da nota (uma
  *   lista vira o primeiro item; ausente vira vazio), ou o erro
  *   embed.bad_filter quando a condição é uma que o incisa recusaria.
+ * - splitLink(link) separa o caminho e a visualização (depois do #,
+ *   decodificada); viewOfSubpath(subpath) dá o nome da visualização de um
+ *   "#Nome". É a regra única do link, da prévia e da grade (D-077).
  * - linkAt(links, linha, coluna) devolve o link do cache da nota (os links
  *   e os embeds que o Obsidian já achou, com a posição) que contém o
  *   cursor, separado em caminho e subcaminho (o que vem depois do #), ou
@@ -42,7 +45,7 @@
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. D-031, D-039.
+ * Especificação, seção 7. D-031, D-039, D-077.
  *
  * NOTAS PARA IA
  * Os operadores são os do filtro das visualizações (o where do incisa);
@@ -161,6 +164,26 @@ export interface CachedLink {
 }
 
 /** O link sob o cursor, separado em caminho e subcaminho; null se o cursor não está num link (D-039). */
+/**
+ * O link de um CSV separado em caminho e visualização (o que vem depois do #,
+ * decodificado como o Obsidian o escreve num link Markdown: %20 é espaço). A
+ * regra única do link, da prévia e da grade aberta por um link (D-077).
+ */
+export function splitLink(link: string): { path: string; subpath: string } {
+  const hash = link.indexOf("#");
+  return hash < 0 ? { path: link, subpath: "" } : { path: link.slice(0, hash), subpath: viewOfSubpath(link.slice(hash)) };
+}
+
+/** O nome da visualização num subpath ("#Lendo", ou "Lendo"); o texto que não decodifica fica como está. */
+export function viewOfSubpath(subpath: string): string {
+  const text = subpath.startsWith("#") ? subpath.slice(1) : subpath;
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 export function linkAt(links: readonly CachedLink[], line: number, col: number): { path: string; subpath: string } | null {
   const hit = links.find((l) => {
     const { start, end } = l.position;
@@ -168,7 +191,5 @@ export function linkAt(links: readonly CachedLink[], line: number, col: number):
     const before = line < end.line || (line === end.line && col <= end.col);
     return after && before;
   });
-  if (!hit) return null;
-  const hash = hit.link.indexOf("#");
-  return hash < 0 ? { path: hit.link, subpath: "" } : { path: hit.link.slice(0, hash), subpath: hit.link.slice(hash + 1) };
+  return hit ? splitLink(hit.link) : null;
 }

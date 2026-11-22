@@ -611,6 +611,16 @@ export function viewOrder(csv: CsvConfig | undefined): string[] {
   return [...order, ...rest];
 }
 
+/**
+ * A visualização pedida pelo nome, com "" para a padrão; null quando o CSV não
+ * a tem. A regra única do bloco, da prévia e do link (D-077).
+ */
+export function resolveView(csv: CsvConfig | undefined, name: string): { name: string; view: ViewConfig } | null {
+  const order = viewOrder(csv);
+  const wanted = name === "" ? order[0]! : name;
+  return order.includes(wanted) ? { name: wanted, view: csv?.views[wanted] ?? emptyView() } : null;
+}
+
 /** A visualização padrão: a primeira da ordem, aberta quando o pedido não diz qual (D-068). */
 export function defaultView(csv: CsvConfig | undefined): string {
   return viewOrder(csv)[0]!;

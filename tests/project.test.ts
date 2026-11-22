@@ -35,6 +35,9 @@ test("busca sem acentos, dentro das listas, dando a volta e para trás", () => {
   assert.deepEqual(findNext(table, p, "ficcao", { row: 2, col: 0 }), { row: 0, col: 2 });
   assert.deepEqual(findNext(table, p, "an", { row: 0, col: 0 }, true), { row: 2, col: 0 });
   assert.equal(findNext(table, p, "zzz", { row: 0, col: 0 }), null);
+  // A coluna de fórmula entra na busca como na busca da barra (D-077).
+  const withFormula = project(table, emptyView(), [], ["rótulo"], (row) => `obra-${row}`);
+  assert.deepEqual(findNext(table, withFormula, "obra-1", { row: 0, col: 0 }, false, (row) => `obra-${row}`), { row: 1, col: 3 });
 });
 
 test("colunas novas e sumidas", () => {

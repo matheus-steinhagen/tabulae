@@ -13,8 +13,12 @@
  *
  * CONTRATO
  * - resolveCsv(app, nome, de) dá o TFile do CSV que o nome aponta a partir
- *   do CSV de (caminho na vault), ou null; o nome é sem a extensão, com ou
- *   sem a pasta.
+ *   de de (caminho na vault), ou null; o nome vem com ou sem a extensão,
+ *   com ou sem a pasta. É a regra única de achar um CSV pelo nome: a
+ *   fórmula que cita outro CSV, o source: do bloco e o comando que abre o
+ *   CSV do bloco (D-077).
+ * - citedTables(fórmulas) são os nomes dos outros CSVs que as fórmulas
+ *   citam, cada um uma vez (a grade, o bloco e a prévia, D-066).
  * - csvRenamed(app, config, antes, depois) reescreve as referências ao CSV
  *   renomeado: a escrita com a pasta ('Pasta/Compras') passa ao caminho
  *   novo; a escrita só pelo nome (Compras) passa ao nome novo, ou ao
@@ -32,7 +36,7 @@
  * tests/config.test.ts e tests/formulaSyntax.test.ts.
  *
  * REFERÊNCIAS
- * D-066.
+ * D-066, D-077.
  *
  * NOTAS PARA IA
  * No evento rename o arquivo já tem o caminho novo: o nome antigo não acha
@@ -44,13 +48,18 @@
 
 import { TFile, type App } from "obsidian";
 import { rewriteExternal, type PluginConfig } from "../view/config.js";
+import { references } from "../formula/syntax.js";
 
 const noExt = (path: string) => path.replace(/\.csv$/i, "");
 const baseName = (path: string) => noExt(path.split("/").pop() ?? path);
 
 export function resolveCsv(app: App, name: string, from: string): TFile | null {
-  const file = app.metadataCache.getFirstLinkpathDest(`${name}.csv`, from);
+  const file = app.metadataCache.getFirstLinkpathDest(`${noExt(name)}.csv`, from);
   return file instanceof TFile && file.extension === "csv" ? file : null;
+}
+
+export function citedTables(formulas: readonly string[]): string[] {
+  return [...new Set(formulas.flatMap((f) => references(f).flatMap((r) => (r.table === undefined ? [] : [r.table]))))];
 }
 
 export function csvRenamed(app: App, config: PluginConfig, oldPath: string, newPath: string): boolean {

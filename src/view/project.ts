@@ -34,10 +34,11 @@
  *   "@document-title" é o nome da linha, num CSV com nome.
  * - sortText(table, row, coluna) é o texto que a ordem vê: o da célula como
  *   o arquivo o tem (a lista em JSON), vazio numa coluna que não existe.
- * - findNext(table, projection, texto, de, para trás) procura, sem acentos
- *   nem maiúsculas, o texto mostrado ou o do arquivo de cada célula
- *   mostrada (também cada item de uma lista), da célula seguinte em diante,
- *   linha por linha, dando a volta; null se não há.
+ * - findNext(table, projection, texto, de, para trás, textoDaFórmula)
+ *   procura, sem acentos nem maiúsculas, o mesmo texto que a busca da barra
+ *   vê em cada célula mostrada (o mostrado, o do arquivo, cada item de uma
+ *   lista e o calculado de uma coluna de fórmula, D-077), da célula
+ *   seguinte em diante, linha por linha, dando a volta; null se não há.
  * - columnChanges(antes, depois, citadas) devolve as colunas novas e as
  *   sumidas (e, das sumidas, as que a visualização cita).
  *
@@ -50,7 +51,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030, D-052, D-057.
+ * D-030, D-052, D-057, D-077.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -231,13 +232,8 @@ function grouped(
   return { rows, groups, lines, lineOf };
 }
 
-function cellMatches(table: Table, row: number, file: number, wanted: string): boolean {
-  if (file < 0) return false;
-  const texts = [table.values[file]![row]!, cellSource(table, row, file), ...(listOf(table, row, file) ?? [])];
-  return texts.some((text) => normalize(text).includes(wanted));
-}
-
-export function findNext(table: Table, projection: Projection, text: string, from: Position, backward = false): Position | null {
+/** Ctrl+F vê nas células o mesmo texto que a busca da barra (searchText), também nas de fórmula (D-077). */
+export function findNext(table: Table, projection: Projection, text: string, from: Position, backward = false, formulaText: FormulaText = () => ""): Position | null {
   const wanted = normalize(text);
   const rows = projection.rows.length;
   const cols = projection.columns.length;
@@ -249,7 +245,7 @@ export function findNext(table: Table, projection: Projection, text: string, fro
     const at = (((start + step * i) % total) + total) % total;
     const row = Math.floor(at / cols);
     const col = at % cols;
-    if (cellMatches(table, projection.rows[row]!, projection.columns[col]!.file, wanted)) return { row, col };
+    if (searchText(table, projection.rows[row]!, projection.columns[col]!, formulaText).some((t) => normalize(t).includes(wanted))) return { row, col };
   }
   return null;
 }

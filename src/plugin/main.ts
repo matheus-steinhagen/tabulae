@@ -58,7 +58,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044, D-075.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2 e 7.2. D-010, D-012, D-014, D-016, D-021, D-025, D-026, D-031, D-032, D-035, D-036, D-037, D-039, D-041, D-043, D-044, D-075, D-077.
  *
  * NOTAS PARA IA
  * O plugin roda dentro do Flatpak do Obsidian; o incisa é chamado lá dentro,
@@ -94,7 +94,7 @@ import { ALL_CAPABILITIES, CORE_CAPABILITIES, capabilityOf, checkManifest, readM
 import { CsvSession, readTable, type CallBase, type PendingEntry, type PendingStore } from "../core/csvSession.js";
 import { ConfigStore } from "./configStore.js";
 import { renameCsv } from "../view/config.js";
-import { columnRenamed, csvRenamed } from "./external.js";
+import { columnRenamed, csvRenamed, resolveCsv } from "./external.js";
 
 const PENDING_KEY = "tabulae-pending";
 const MEASURE_FILE = ".tabulae-medicao.jsonl";
@@ -195,9 +195,9 @@ export default class TabulaePlugin extends Plugin implements GridHost {
           return;
         }
         const from = ctx instanceof MarkdownView ? (ctx.file?.path ?? "") : "";
-        const file = this.app.metadataCache.getFirstLinkpathDest(parsed.block.source, from);
+        const file = resolveCsv(this.app, parsed.block.source, from);
         if (!file) new Notice(t("embed.missing", { source: parsed.block.source }));
-        else void this.app.workspace.openLinkText(parsed.block.view === "" ? file.path : `${file.path}#${parsed.block.view}`, from, false);
+        else void embedHost.openCsv(file, parsed.block.view);
       },
     });
     this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new GridView(leaf, this));

@@ -1,7 +1,7 @@
 // O texto do bloco ```tabulae (especificação 7; EMB-01; D-031).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockFilter, linkAt, parseBlock, DEFAULT_LIMIT } from "../src/view/embed.js";
+import { blockFilter, linkAt, parseBlock, splitLink, viewOfSubpath, DEFAULT_LIMIT } from "../src/view/embed.js";
 
 test("lê as linhas e troca this.<propriedade>", () => {
   const r = parseBlock(`source: [[Pasta/Livros]]\nview: Emprestados\n# comentário\nfilter: autor == this.autor\nfilter: ano >= 1960\nfilter: !nota exists\nfilter: titulo contains "a b"\ncolumns: autor, ano\nlimit: 5`);
@@ -43,5 +43,12 @@ test("o link sob o cursor, com o subcaminho (D-039)", () => {
   assert.deepEqual(linkAt(links, 0, 3), { path: "Notas/Ideia", subpath: "" });
   assert.equal(linkAt(links, 2, 2), null);
   assert.equal(linkAt(links, 1, 5), null);
+});
+
+test("o link separa o caminho e a visualização por uma regra só (D-077)", () => {
+  assert.deepEqual(splitLink("Livros.csv#Lendo%20agora"), { path: "Livros.csv", subpath: "Lendo agora" });
+  assert.deepEqual(splitLink("Livros.csv"), { path: "Livros.csv", subpath: "" });
+  assert.equal(viewOfSubpath("#Lendo"), "Lendo");
+  assert.equal(viewOfSubpath("#100%"), "100%", "o texto que não decodifica fica como está");
 });
 
