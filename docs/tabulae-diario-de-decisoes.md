@@ -297,6 +297,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-75 | **A P-07 é descartada**: o tabulae continua lendo todas as colunas do CSV pelo `record.query` e escondendo na tela as que a visualização não mostra; não se pede ao incisa só as colunas da visualização (GRD-14, PC-16). Decisão do Stein, 2026-11-14 |
 | DEC-76 | **A SheetJS entra, e o que faltava antes da independência é feito** (P-14): a permissão de instalar a SheetJS (F-03) para a exportação em `.xlsx`; e a referência a outro CSV no bloco embutido. Decisão do Stein, 2026-11-14 ("pode instalar o SheetJS e fazer tudo pendente para antes da migração") |
 | DEC-77 | **As fases 5, 6 e 7 da especificação estão aceitas** (commit `6a36caf`): novo CSV, cópia em Markdown, prévia e histórico; as colunas de fórmula e o rodapé; o bloco ` ```tabulae `. Decisão do Stein, 2026-11-15 ("aceito as fases 5 a 7") |
+| DEC-78 | **O bloco não troca para a coluna como título (D-403 do incisa).** O Stein recusou usar a D-403 do incisa no tabulae: "não precisa, deixa como está". Decidido pelo Stein, 2026-11-21 |
+| DEC-79 | **Revisão geral do código** pedida pelo Stein: procurar lixo de refatoração, redundância, exceção às regras ("deletar é deletar, gravar é gravar, renomear é renomear, uma ordem é uma ordem em qualquer lugar, sem exceções, sem mágicas, sem segredos, sem surpresas"), complexidade desnecessária, ferramenta pesada que uma simples substitui, e bloqueador de desempenho; resolver sem consultar, seguindo a opção recomendada. Feita em quatro lotes: D-075 (o desenho não refaz conta nem lê disco), D-076 (gravar é gravar), D-077 (uma ordem tem uma regra só), D-078 (limpeza). A divisão de `gridView.ts` ficou como proposta (P-34). Pedido do Stein, 2026-11-21 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -755,3 +757,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.26 | 2026-11-14 | DEC-75: a P-07 descartada |
 | 1.27 | 2026-11-14 | DEC-76: a SheetJS e o que faltava da P-14 |
 | 1.28 | 2026-11-15 | DEC-77: o aceite das fases 5, 6 e 7 |
+| 1.29 | 2026-11-22 | DEC-78: a D-403 do incisa fica de fora; DEC-79: a revisão geral do código |
