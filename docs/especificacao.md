@@ -1,8 +1,9 @@
 # tabulae — Especificação
 
-> **Versão:** 0.1 (fase 1) · **Criada em:** 2026-11-11 · **Autor e decisor:** Stein · **Redação:** Claude
+> **Versão:** 0.8 (fase 8) · **Criada em:** 2026-11-11 · **Autor e decisor:** Stein · **Redação:** Claude
 > **Precedência:** esta especificação manda no que construir. O diário de decisões consolidado (`docs/tabulae-diario-de-decisoes.md`) explica a origem; as decisões de implementação estão em `docs/decisoes.md` (D-nnn).
 > **Fases:** a especificação cresce uma fase por vez. Nada fora da fase atual é construído sem o "pode implementar" do Stein.
+> **Desde a fase 8 (2026-11-22), o tabulae não chama o incisa** (DEC-80): ele lê e grava o CSV sozinho. Onde as seções 1 a 7 dizem que algo passa pelo incisa (o protocolo, o manifesto, o histórico, a mesclagem, o rascunho, as colunas de intenção, o nome da linha), vale a seção 8; o resto delas continua valendo.
 
 ---
 
@@ -402,3 +403,39 @@ limit: 20
 
 1. `npm run check` e `npm test` passam; o texto do bloco e o filtro com `this.` têm testes puros.
 2. Na vault de teste: dois blocos do mesmo CSV numa nota (uma leitura), um bloco com `this.autor`, um bloco que se atualiza quando a grade grava, um CSV ausente e o comando que abre o CSV do bloco.
+
+---
+
+## 8. Fase 8 — a independência
+
+### 8.1 Para quê
+
+O Stein, em 2026-11-22: o tabulae é um plugin puro, autossuficiente e completo, um editor genérico de CSV, que roda em qualquer aparelho com o Obsidian (desktop, laptop, celular), rápido e agnóstico; nunca se conecta a nada do ecossistema e não conhece o domínio da pessoa. Do incisa, herda só os conceitos do Obsidian: cada coluna é uma propriedade do frontmatter e segue as regras dele; cada linha é uma nota sem corpo; o CSV é uma coleção, como uma pasta (DEC-80 a DEC-82 do diário).
+
+### 8.2 O formato (`src/data/csv.ts`)
+
+A leitura e a escrita do arquivo são do tabulae: a RFC 4180, o separador decidido pela leitura, o cabeçalho de nomes únicos, o arquivo que volta igual ao que era. A regra está em D-079; o que abre só para leitura e o que não abre, com o motivo na faixa, também.
+
+### 8.3 A sessão e a separação (`src/data/`, `src/ui/files.ts`)
+
+| Lado | Módulos | O que faz |
+|---|---|---|
+| Os dados | `data/csv`, `data/table`, `data/session`, `data/readCache` | O formato, a tabela por colunas, as ordens aplicadas na memória e gravadas no arquivo inteiro, o desfazer da sessão, a leitura compartilhada de quem só lê. Não importam o Obsidian nem a tela. |
+| A ponte | `ui/files` | O arquivo da vault para a sessão (o carimbo, ler, gravar), o CSV novo, a conversão para UTF-8, as cópias de conflito. |
+| A tela | `ui/*` (menos `files`), `view/*`, `grid/*`, `formula/*`, `i18n/*` | O desenho, o teclado, as janelas, as visualizações, as fórmulas, os textos. Repassa as ordens à sessão. |
+
+O teste de cabeçalhos confere que `data/` só importa `data/` e nunca o `obsidian`. A regra da sessão (a ordem, a gravação, o conflito, os ids, o desfazer) está em D-080; a linha e a coluna, em D-081; o nome de uma coluna, em D-082.
+
+### 8.4 O tipo da coluna (`src/ui/types.ts`)
+
+O tipo de cada coluna é o tipo da propriedade de mesmo nome no Obsidian, e "Tipo da propriedade" o troca na vault (D-083).
+
+### 8.5 O que sai
+
+O transporte e o manifesto do incisa, a operação pendente e o diagnóstico, a mesclagem e a escolha da coluna na recusa, o histórico do arquivo e o reverter, a linha de rascunho, as colunas de intenção, o nome da linha (`@document-title`), o caminho do incisa e a aba de configurações do plugin. Os testes cruzados contra o incisa real e o incisa falso também saem.
+
+### 8.6 Aceite da fase 8
+
+1. `npm run check`, `npm test` e `npm run build` passam; o formato e a sessão têm testes puros (`tests/csv.test.ts`, `tests/session.test.ts`, `tests/table.test.ts`).
+2. `npm run bench` mede a leitura, a releitura do fim, a releitura de um arquivo mudado e a edição gravada com 5 mil e 30 mil linhas (`bench/results/`).
+3. Na vault de teste (`npm run vault`), no desktop e no celular: abrir, editar uma célula e uma lista, colar além da última linha, criar e apagar linha e coluna, renomear a coluna, trocar o tipo da propriedade, desfazer e refazer; gravar o CSV num editor de texto com a grade aberta e ver as linhas mudadas; a gravação que encontra o arquivo mudado por fora relê e mostra o que foi digitado.
