@@ -18,7 +18,6 @@ test("os nomes das folhas como o Excel aceita", () => {
 test("o cabeçalho, os valores, as fórmulas, a linha escondida, o rodapé e o outro CSV", async () => {
   const bytes = await exportXlsx({
     name: "Gastos",
-    titles: { label: "Nome", values: ["mercado", "luz"] },
     header: ["valor", "quando"],
     rows: [["10.5", "2026-03-01"], ["=1+1", ""]],
     formulas: [{ name: "dobro", formula: "[@valor]*2" }, { name: "x", formula: "[@nada]" }, { name: "peso", formula: "SUMIF('Pasta/Cats'[nome];[@valor];'Pasta/Cats'[peso])" }],
@@ -29,13 +28,13 @@ test("o cabeçalho, os valores, as fórmulas, a linha escondida, o rodapé e o o
   const book = read(bytes, { cellFormula: true, cellDates: false, cellStyles: true });
   assert.deepEqual(book.SheetNames, ["Gastos", "Pasta_Cats"]);
   const ws = book.Sheets.Gastos!;
-  assert.equal(ws.A1?.v, "Nome");
-  assert.equal(ws.B2?.v, 10.5);
-  assert.equal(ws.C2?.v, 46082, "2026-03-01 como o número de série do Excel");
-  assert.equal(ws.B3?.t, "s", "o texto que parece fórmula fica texto");
-  assert.equal(ws.D2?.f, "B2*2", "a linha 1 do arquivo é a 2 da planilha, e a coluna A é o nome");
-  assert.equal(ws.E2?.v, "#REF!");
-  assert.equal(ws.F2?.f, "SUMIF('Pasta_Cats'!A2:A2,B2,'Pasta_Cats'!B2:B2)");
-  assert.equal(ws.B4?.f, "SUBTOTAL(109,B2:B3)");
+  assert.equal(ws.A1?.v, "valor");
+  assert.equal(ws.A2?.v, 10.5);
+  assert.equal(ws.B2?.v, 46082, "2026-03-01 como o número de série do Excel");
+  assert.equal(ws.A3?.t, "s", "o texto que parece fórmula fica texto");
+  assert.equal(ws.C2?.f, "A2*2", "a linha 1 do arquivo é a 2 da planilha");
+  assert.equal(ws.D2?.v, "#REF!");
+  assert.equal(ws.E2?.f, "SUMIF('Pasta_Cats'!A2:A2,A2,'Pasta_Cats'!B2:B2)");
+  assert.equal(ws.A4?.f, "SUBTOTAL(109,A2:A3)");
   assert.equal(ws["!rows"]?.[2]?.hidden, true, "a linha fora da visualização vai escondida");
 });

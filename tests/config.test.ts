@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
-  addIntent, adoptIntents, csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
+  csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
   moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setFollow, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
   addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder,
 } from "../src/view/config.js";
@@ -16,15 +16,14 @@ test("o exemplo da versão 1 é válido e volta igual", () => {
   assert.deepEqual(parsed.problems, []);
   assert.deepEqual(serialize(parsed.config), example);
   const books = parsed.config.csvs["Pasta/Livros.csv"]!;
-  assert.deepEqual(books.intents, ["status"], "a coluna criada por fora foi adotada (DEC-41)");
   assert.deepEqual(viewNames(books), ["Lendo"]);
-  assert.deepEqual(displayColumns(books.views[""]!, ["autor", "ano", "tags", "nota"], books.intents), ["ano", "autor", "status", "nota"], "a coluna que a visualização não cita vem depois");
+  assert.deepEqual(displayColumns(books.views[""]!, ["autor", "ano", "tags", "status", "nota"]), ["ano", "autor", "status", "nota"], "a coluna que a visualização não cita vem depois");
 });
 
 test("o exemplo inválido abre sem as entradas estragadas, e elas voltam ao arquivo", () => {
   const parsed = parseConfig(invalidExample());
   assert.equal(parsed.newer, false);
-  assert.deepEqual(parsed.problems.sort(), ["Gastos.csv", "Pasta/Livros.csv (intents)", "Pasta/Livros.csv#Quebrada"]);
+  assert.deepEqual(parsed.problems.sort(), ["Gastos.csv", "Pasta/Livros.csv (formulas)", "Pasta/Livros.csv#Quebrada"]);
   const books = parsed.config.csvs["Pasta/Livros.csv"]!;
   assert.deepEqual(viewNames(books), ["Lendo"]);
   const again = parseConfig(serialize(parsed.config));
@@ -50,11 +49,6 @@ test("ordem, largura, escondidas e intenções", () => {
   assert.deepEqual(displayColumns(view, file, ["x"]), ["x", "b", "c"]);
   showAll(view);
   assert.deepEqual(displayColumns(view, ["c", "a"], []), ["a", "c"], "coluna sumida sai da tela");
-  const csv = { intents: [], views: {} };
-  assert.ok(addIntent(csv, "status"));
-  assert.ok(!addIntent(csv, "status"));
-  assert.deepEqual(adoptIntents(csv, ["status"]), ["status"]);
-  assert.deepEqual(csv.intents, []);
 });
 
 test("visualizações com nome e CSV renomeado", () => {
@@ -85,7 +79,6 @@ test("os exemplos do data.json no repositório são os gerados pelo código", ()
 
 test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro, rodapé, fórmulas (D-040)", () => {
   const csv = {
-    intents: ["nota"],
     formulas: [{ name: "dobro", formula: "[@autor]&[@ano]*2" }],
     views: {
       "": { columns: [{ name: "autor", width: 200 }, { name: "ano" }], hidden: ["autor"], sort: [{ column: "autor", desc: true }], filter: { all: [{ field: "autor", op: "eq" as const, value: "X" }, { not: { field: "ano", op: "exists" as const, value: true } }] }, footer: { autor: "COUNTA([autor])" } },
@@ -104,7 +97,7 @@ test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro
 });
 
 test("o agrupamento e o limite com os nomes do Bases; o renomear acompanha (D-052)", () => {
-  const raw = { schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "genero", direction: "DESC" }, limit: 10 } } } }, quarantine: [] };
+  const raw = { schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "genero", direction: "DESC" }, limit: 10 } } } }, quarantine: [] };
   const parsed = parseConfig(raw);
   assert.deepEqual(parsed.problems, []);
   const view = viewConfig(parsed.config, "D.csv", "");
@@ -112,7 +105,7 @@ test("o agrupamento e o limite com os nomes do Bases; o renomear acompanha (D-05
   const csv = parsed.config.csvs["D.csv"]!;
   assert.ok(renameColumnInCsv(csv, "genero", "estilo"));
   assert.equal(csv.views[""]!.groupBy!.property, "estilo");
-  const bad = parseConfig({ ...raw, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, limit: 0 } } } } });
+  const bad = parseConfig({ ...raw, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, limit: 0 } } } } });
   assert.equal(bad.config.csvs["D.csv"]?.views[""], undefined, "o limite inválido põe a visualização de quarentena");
   assert.equal(bad.problems.length, 1);
 });
@@ -125,7 +118,7 @@ test("a altura das linhas do Bases: baixa sem a chave, 2×, 4×, 8× (D-053)", (
   assert.deepEqual([view.rowHeight, rowHeightFactor(view.rowHeight)], ["tall", 4]);
   setRowHeight(view, "short");
   assert.equal("rowHeight" in view, false);
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, rowHeight: "huge" } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, rowHeight: "huge" } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });
 
@@ -136,12 +129,12 @@ test("o tipo e as opções dos cartões com os nomes do Bases; o padrão não é
   assert.deepEqual([view.type, view.cardSize, view.image, view.imageFit, view.imageAspectRatio], ["cards", undefined, "capa", "contain", undefined]);
   setViewType(view, "table");
   assert.equal("type" in view, false);
-  const ok = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "cards", cardSize: 300, image: "capa", imageAspectRatio: 0.5 } } } }, quarantine: [] });
+  const ok = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "cards", cardSize: 300, image: "capa", imageAspectRatio: 0.5 } } } }, quarantine: [] });
   assert.deepEqual(ok.problems, []);
   const csv = ok.config.csvs["D.csv"]!;
   renameColumnInCsv(csv, "capa", "foto");
   assert.equal(csv.views[""]!.image, "foto");
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, cardSize: 900 } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, cardSize: 900 } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });
 
@@ -151,7 +144,7 @@ test("as opções da lista com os nomes e os padrões do Bases (D-055)", () => {
   assert.deepEqual([view.markers, view.indentProperties, view.separator], [undefined, undefined, undefined]);
   setListOptions(view, { markers: "number", indentProperties: true, separator: " · " });
   assert.deepEqual([view.markers, view.indentProperties, view.separator], ["number", true, " · "]);
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, markers: "star" } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, markers: "star" } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });
 
@@ -161,7 +154,7 @@ test("as opções do kanban: coluna de 280 e proporção 0,5 são o padrão do B
   assert.deepEqual([view.columnWidth, view.image, view.imageAspectRatio], [undefined, undefined, undefined]);
   setKanbanOptions(view, { columnWidth: 320, image: "capa", contain: false, imageAspectRatio: 1 });
   assert.deepEqual([view.columnWidth, view.image, view.imageAspectRatio], [320, "capa", 1]);
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "kanban", columnWidth: 100 } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, type: "kanban", columnWidth: 100 } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });
 
@@ -178,7 +171,7 @@ test("a ordem manual dos grupos, como o Bases: desagrupar apaga, trocar a coluna
   assert.deepEqual(view.groupOrder, [], "outra coluna esvazia a ordem");
   setGroupBy(view, null);
   assert.equal(view.groupOrder, undefined);
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "x", direction: "ASC" }, groupOrder: [1] } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, groupBy: { property: "x", direction: "ASC" }, groupOrder: [1] } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
 });
 
@@ -188,9 +181,9 @@ test("o seguir: ligado é follow: true, desligado sai a chave; outro valor é re
   assert.equal(view.follow, true);
   setFollow(view, false);
   assert.equal("follow" in view, false);
-  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: "sim" } } } }, quarantine: [] });
+  const bad = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: "sim" } } } }, quarantine: [] });
   assert.equal(bad.problems.length, 1);
-  const good = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { intents: [], views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: true } } } }, quarantine: [] });
+  const good = parseConfig({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter: null, follow: true } } } }, quarantine: [] });
   assert.equal(good.config.csvs["D.csv"]!.views[""]!.follow, true);
 });
 
@@ -217,22 +210,22 @@ test("a ordem das visualizações: a gravada, a padrão é a primeira, renomear 
   assert.equal(freeViewName(csv, "Nova"), "Nova");
   const again = parseConfig(serialize(config)).config.csvs["a.csv"]!;
   assert.deepEqual(viewOrder(again), viewOrder(csv), "a ordem volta do arquivo");
-  const broken = parseConfig({ schema: SCHEMA, csvs: { "b.csv": { intents: [], views: {}, order: "x" } } });
-  assert.deepEqual(broken.problems, ["b.csv (order)"]);
+  const broken = parseConfig({ schema: SCHEMA, csvs: { "b.csv": { intents: ["velha"], views: {}, order: "x" } } });
+  assert.deepEqual(broken.problems, ["b.csv (order)"], "a chave intents de antes é ignorada (DEC-81)");
 });
 
 test("as colunas do menu Propriedades: ordem com as escondidas, mostrar, esconder todas (D-067)", () => {
   const view = emptyView();
   const file = ["a", "b", "c"];
   setShown(view, "b", false);
-  assert.deepEqual(columnOrder(view, file, ["i"], ["f"]), ["a", "b", "c", "i", "f"]);
-  assert.deepEqual(displayColumns(view, file, ["i"], ["f"]), ["a", "c", "i", "f"]);
+  assert.deepEqual(columnOrder(view, file, ["i", "f"]), ["a", "b", "c", "i", "f"]);
+  assert.deepEqual(displayColumns(view, file, ["i", "f"]), ["a", "c", "i", "f"]);
   setColumnOrder(view, ["f", "b", "a", "c", "i"]);
-  assert.deepEqual(columnOrder(view, file, ["i"], ["f"]), ["f", "b", "a", "c", "i"], "a escondida guarda o lugar");
+  assert.deepEqual(columnOrder(view, file, ["i", "f"]), ["f", "b", "a", "c", "i"], "a escondida guarda o lugar");
   setShown(view, "b", true);
   assert.deepEqual(view.hidden, []);
-  hideAll(view, columnOrder(view, file, ["i"], ["f"]));
-  assert.deepEqual(displayColumns(view, file, ["i"], ["f"]), []);
+  hideAll(view, columnOrder(view, file, ["i", "f"]));
+  assert.deepEqual(displayColumns(view, file, ["i", "f"]), []);
 });
 
 test("a sem nome se renomeia e se apaga; a última não se apaga (D-068)", () => {

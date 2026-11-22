@@ -1,5 +1,5 @@
 /**
- * src/core/readCache.ts
+ * src/data/readCache.ts
  *
  * O QUE É
  * A leitura compartilhada de um CSV para quem só lê (a prévia ao passar o
@@ -20,7 +20,7 @@
  * - Uma leitura que falhou não fica guardada: o próximo get tenta de novo.
  *
  * DEPENDÊNCIAS
- * Pode importar: grid/table
+ * Pode importar: data/table
  * Não pode importar: obsidian
  *
  * TESTES
@@ -30,14 +30,14 @@
  * Especificação, seções 5.2 (item 3) e 7. D-026.
  *
  * NOTAS PARA IA
- * O limite de processos ao mesmo tempo é do transporte (ARQ-01); aqui não há
- * outra fila.
+ * A leitura é a do arquivo na vault, sem fila: ler um CSV é ler bytes e
+ * cortá-los, e o que importa é não ler duas vezes o mesmo.
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
  */
 
-import type { Table } from "../grid/table.js";
+import type { Table } from "./table.js";
 
 export class ReadCache {
   private readonly reads = new Map<string, Promise<Table>>();

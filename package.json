@@ -2,7 +2,7 @@
   "name": "tabulae",
   "version": "0.1.0",
   "private": true,
-  "description": "Plugin do Obsidian que abre, mostra e edita os CSVs da vault pelo incisa.",
+  "description": "Plugin do Obsidian que abre, mostra e edita os CSVs da vault como planilhas.",
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
@@ -14,8 +14,7 @@
     "vault": "node scripts/transpile.mjs && node scripts/build.mjs && node .build/bench/make-vault.js",
     "bench:formulas": "node scripts/transpile.mjs && node --expose-gc .build/bench/formulas.js",
     "oracle": "node scripts/transpile.mjs && node .build/bench/oracle.js",
-    "examples": "node scripts/transpile.mjs && UPDATE_EXAMPLES=1 node --test .build/tests/config.test.js",
-    "bench:reread": "node scripts/transpile.mjs && node .build/bench/reread.js"
+    "examples": "node scripts/transpile.mjs && UPDATE_EXAMPLES=1 node --test .build/tests/config.test.js"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

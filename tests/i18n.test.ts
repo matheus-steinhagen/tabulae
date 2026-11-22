@@ -13,12 +13,12 @@ const messages = JSON.parse(readFileSync(join(ROOT, "locale/pt-BR.json"), "utf8"
 const DYNAMIC_PREFIXES: Record<string, string> = { "error.": "error.fallback" };
 /** As comparações do filtro, montadas de OPS (view/match). */
 const FILTER_OPS = ["eq", "ne", "contains", "gt", "lt", "gte", "lte", "exists"];
-/** Os nomes dos comandos da grade, montados de uma lista de ids em src/plugin/main.ts. */
-const GRID_COMMANDS = ["add_row", "delete_row", "rename_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo",
+/** Os nomes dos comandos da grade, montados de uma lista de ids em src/ui/main.ts. */
+const GRID_COMMANDS = ["add_row", "delete_row", "delete_column", "empty_cell", "copy_above", "copy_cell", "undo", "redo",
   "choose_view", "views_menu", "configure_view", "columns_menu", "sort_asc", "sort_desc", "sort_add_asc", "sort_values", "clear_sort",
   "filter_column", "filter_by_cell", "edit_filter", "clear_filter", "move_column_left", "move_column_right", "widen_column",
   "narrow_column", "hide_column", "show_all_columns", "insert_column", "goto_row", "goto_column", "search", "find_next", "find_previous",
-  "new_formula_column", "edit_formula", "edit_footer", "copy_markdown", "history"];
+  "new_formula_column", "edit_formula", "edit_footer", "copy_markdown", "column_type"];
 
 test("troca os valores e devolve a chave ausente", () => {
   const m = { "a.b": "Olá, {nome}; {falta}" };

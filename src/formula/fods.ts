@@ -27,10 +27,9 @@
  *   desloca as linhas para baixo do cabeçalho; valueCell é o valor do CSV
  *   como célula. O .fods e o .xlsx (formula/xlsx) escrevem as mesmas folhas
  *   (D-073).
- * - exportFods({ name, titles?, header, rows, formulas, footers, hidden })
- *   devolve o documento: a linha 1 é o cabeçalho (o rótulo do nome, quando
- *   há titles, que fica na coluna A sem ser referência; header, as colunas
- *   do arquivo; e os nomes das colunas de fórmula); as linhas do arquivo vêm da 2
+ * - exportFods({ name, header, rows, formulas, footers, hidden })
+ *   devolve o documento: a linha 1 é o cabeçalho (header, as colunas do
+ *   arquivo, e os nomes das colunas de fórmula); as linhas do arquivo vêm da 2
  *   em diante; uma linha em hidden vai escondida pelo filtro (o SUBTOTAL do
  *   LibreOffice a deixa de fora, como o do tabulae, D-045); o rodapé, se
  *   houver, é a última linha. A fórmula que cita uma coluna que não existe
@@ -90,7 +89,6 @@ export function fodsDocument(sheets: string[]): string {
 export interface FodsExport {
   name: string;
   /** O nome das linhas, quando o CSV os tem: o rótulo e o nome de cada linha; vai na coluna A, fora das referências. */
-  titles?: { label: string; values: string[] };
   header: string[];
   /** As linhas na ordem do arquivo, com o texto de cada coluna de header. */
   rows: string[][];
@@ -140,11 +138,7 @@ export function belowHeader(base: Addressing): Addressing {
  */
 export function exportSheets(e: FodsExport, addressing: Addressing): Sheet[] {
   const names = [...e.header, ...e.formulas.map((f) => f.name)];
-  const lead = e.titles ? 1 : 0;
-  const column = (n: string) => {
-    const i = names.indexOf(n);
-    return i < 0 ? -1 : i + lead;
-  };
+  const column = (n: string) => names.indexOf(n);
   const external: External = (table, name) => {
     const x = e.externals?.find((t) => t.name === table);
     const col = x ? x.header.indexOf(name) : -1;
@@ -155,14 +149,13 @@ export function exportSheets(e: FodsExport, addressing: Addressing): Sheet[] {
     return a1 === null ? { kind: "text", value: "#REF!" } : { kind: "formula", formula: a1 };
   };
   const text = (value: string): SheetCell => ({ kind: "text", value });
-  const rows: SheetRow[] = [{ hidden: false, cells: [...(e.titles ? [text(e.titles.label)] : []), ...names.map(text)] }];
+  const rows: SheetRow[] = [{ hidden: false, cells: names.map(text) }];
   e.rows.forEach((row, r) => {
-    const title = e.titles ? [text(e.titles.values[r] ?? "")] : [];
-    rows.push({ hidden: e.hidden.has(r), cells: [...title, ...row.map(valueCell), ...e.formulas.map((f) => live(f.formula, r))] });
+    rows.push({ hidden: e.hidden.has(r), cells: [...row.map(valueCell), ...e.formulas.map((f) => live(f.formula, r))] });
   });
   if (Object.keys(e.footers).length > 0) {
     const empty: SheetCell = { kind: "empty" };
-    rows.push({ hidden: false, cells: [...(e.titles ? [empty] : []), ...names.map((n) => (e.footers[n] === undefined ? empty : live(e.footers[n]!, -1)))] });
+    rows.push({ hidden: false, cells: names.map((n) => (e.footers[n] === undefined ? empty : live(e.footers[n]!, -1))) });
   }
   const data = (x: { name: string; header: string[]; rows: string[][] }): Sheet => ({
     name: x.name,

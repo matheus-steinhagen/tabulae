@@ -1,5 +1,5 @@
 /**
- * src/plugin/configStore.ts
+ * src/ui/configStore.ts
  *
  * O QUE É
  * A configuração da vault no disco: lê o data.json do plugin, grava as
@@ -28,8 +28,8 @@
  * - onChange é chamado depois de cada leitura que muda a configuração.
  *
  * DEPENDÊNCIAS
- * Pode importar: view/config, plugin/locale, plugin/modals
- * Não pode importar: incisa/transport, core/csvSession
+ * Pode importar: view/config, ui/locale, ui/modals
+ * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (disco e janelas do Obsidian); as regras da forma

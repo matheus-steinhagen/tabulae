@@ -12,10 +12,10 @@
  * ordena por conta própria (FRO-04, D-023).
  *
  * CONTRATO
- * - project(table, view, intents, fórmulas, textoDaFórmula, opções) devolve
+ * - project(table, view, fórmulas, textoDaFórmula, opções) devolve
  *   { rows, columns, prefix, shown, matched, groups, lines, lineOf }: rows
  *   são os índices de linha da tabela que passam no filtro e na busca
- *   (opções.search, sem acentos nem maiúsculas, no nome e em qualquer coluna mostrada:
+ *   (opções.search, sem acentos nem maiúsculas, em qualquer coluna mostrada:
  *   o Search do Bases), na ordem da visualização, até o limite (view.limit),
  *   sem as dos grupos recolhidos (opções.collapsed); shown tem também essas;
  *   matched é quantas passaram antes do limite. Com view.groupBy, groups são
@@ -30,8 +30,7 @@
  *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
  *   uma coluna de fórmula, como o mostrado.
  * - fieldValue(table, row, campo) é o valor que o filtro vê: a lista como
- *   lista, o texto como texto, undefined numa coluna que não existe;
- *   "@document-title" é o nome da linha, num CSV com nome.
+ *   lista, o texto como texto, undefined numa coluna que não existe.
  * - sortText(table, row, coluna) é o texto que a ordem vê: o da célula como
  *   o arquivo o tem (a lista em JSON), vazio numa coluna que não existe.
  * - findNext(table, projection, texto, de, para trás, textoDaFórmula)
@@ -41,24 +40,25 @@
  *   seguinte em diante, linha por linha, dando a volta; null se não há.
  * - columnChanges(antes, depois, citadas) devolve as colunas novas e as
  *   sumidas (e, das sumidas, as que a visualização cita).
+ * - columnChoices(antes, agora, sumida) são as colunas de agora para onde
+ *   apontar a citação de uma coluna sumida: a que ficou no lugar dela, se é
+ *   nova (a renomeada), depois as outras novas, depois as demais (D-040).
  *
  * DEPENDÊNCIAS
- * Pode importar: grid/table, view/config, view/match, view/sort
- * Não pode importar: obsidian, incisa/transport
+ * Pode importar: data/csv, data/table, view/config, view/match, view/sort
+ * Não pode importar: obsidian
  *
  * TESTES
  * tests/project.test.ts
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030, D-052, D-057, D-077.
+ * D-030, D-040, D-052, D-057, D-077.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
  * linhas, o filtro e a ordem custam dezenas de milissegundos, o que basta
  * (nunca por quadro de rolagem).
- * O filtro pelo nome da linha (@document-title) não tem teste cruzado: o
- * where do incisa recusa esse campo e pede o --document-title.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): a busca casa por "contém", sem acentos nem maiúsculas,
@@ -66,12 +66,11 @@
  *   casadores). Status: ativa.
  */
 
-import { cellSource, listOf, rowCount, type Table } from "../grid/table.js";
+import { normalize } from "../data/csv.js";
+import { cellSource, listOf, rowCount, type Table } from "../data/table.js";
 import { displayColumns, widthOf, type ViewConfig } from "./config.js";
-import { matches, normalize, type FieldValue } from "./match.js";
+import { matches, type FieldValue } from "./match.js";
 import { sortRows } from "./sort.js";
-
-export const NAME_FIELD = "@document-title";
 
 export interface DisplayColumn {
   name: string;
@@ -125,14 +124,12 @@ export interface Position {
 }
 
 export function fieldValue(table: Table, row: number, field: string): FieldValue {
-  if (field === NAME_FIELD && table.named) return table.titles[row];
   const col = table.columns.indexOf(field);
   if (col < 0) return undefined;
   return listOf(table, row, col) ?? table.values[col]![row];
 }
 
 export function sortText(table: Table, row: number, column: string): string {
-  if (column === NAME_FIELD && table.named) return table.titles[row] ?? "";
   const col = table.columns.indexOf(column);
   return col < 0 ? "" : cellSource(table, row, col);
 }
@@ -143,7 +140,6 @@ export type FormulaText = (row: number, index: number) => string;
 export function project(
   table: Table,
   view: ViewConfig,
-  intents: readonly string[],
   formulas: readonly string[] = [],
   formulaText: FormulaText = () => "",
   options: ProjectOptions = {},
@@ -154,14 +150,14 @@ export function project(
     return k < 0 ? undefined : formulaText(row, k);
   };
   const filtered = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
-  const columns = displayColumns(view, table.columns, intents, formulas).map((name) => {
+  const columns = displayColumns(view, table.columns, formulas).map((name) => {
     const file = table.columns.indexOf(name);
     return { name, file, formula: file < 0 ? formulas.indexOf(name) : -1, width: widthOf(view, name) };
   });
   const wanted = normalize(options.search ?? "");
   const hit = (text: string) => normalize(text).includes(wanted);
   const searched =
-    wanted === "" ? filtered : filtered.filter((row) => (table.named && hit(table.titles[row]!)) || columns.some((c) => searchText(table, row, c, formulaText).some(hit)));
+    wanted === "" ? filtered : filtered.filter((row) => columns.some((c) => searchText(table, row, c, formulaText).some(hit)));
   const textOf = (row: number, column: string) => formulaOf(row, column) ?? sortText(table, row, column);
   const sorted = view.sort.length === 0 ? searched : sortRows(searched, view.sort, textOf);
   // Na ordem manual, o valor fora da lista sai de tudo, como no Bases (D-057).
@@ -265,4 +261,11 @@ export function columnChanges(before: readonly string[], after: readonly string[
 /** As colunas que a visualização cita: na ordem, nas larguras, na ordem das linhas e no filtro. */
 export function citedColumns(view: ViewConfig, filterFields: readonly string[]): string[] {
   return [...new Set([...view.columns.map((c) => c.name), ...view.sort.map((k) => k.column), ...filterFields])];
+}
+
+export function columnChoices(before: readonly string[], now: readonly string[], column: string): string[] {
+  const fresh = now.filter((c) => !before.includes(c));
+  const same = now[before.indexOf(column)];
+  const first = same !== undefined && fresh.includes(same) ? [same] : [];
+  return [...first, ...fresh.filter((c) => !first.includes(c)), ...now.filter((c) => before.includes(c))];
 }

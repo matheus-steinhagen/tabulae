@@ -3,7 +3,7 @@
  *
  * O QUE É
  * Monta a vault de teste da fase 2: uma pasta nova na pasta pessoal, com os
- * CSVs inventados, uma nota com links e os dois plugins ligados só nela.
+ * CSVs inventados, uma nota com links e o plugin ligado só nela.
  *
  * POR QUE EXISTE
  * O plugin nunca é instalado na vault real (CLAUDE.md, regra 9; D-015). A
@@ -11,14 +11,14 @@
  *
  * CONTRATO
  * - node .build/bench/make-vault.js → monta uma vault nova e imprime o
- *   caminho; node .build/bench/make-vault.js <vault> só recopia os plugins
+ *   caminho; node .build/bench/make-vault.js <vault> só recopia o plugin
  *   de dist/ para uma vault de teste já montada (depois de um build novo),
  *   e acrescenta o Discos.csv com as capas em capas/ quando ele falta.
  * - A vault nova tem os gastos, os livros, o CSV largo e os discos (com as
  *   capas inventadas, para a imagem e as visualizações, P-27).
- * - Os plugins entram como cópias de dist/ (rodar npm run build antes).
- * - Escreve o marcador .tabulae-vault-de-teste: com ele, o plugin guarda
- *   o estado do incisa em <vault>/.incisa-state, nunca no estado real.
+ * - O plugin entra como cópia de dist/ (rodar npm run build antes).
+ * - Escreve .obsidian/types.json com os tipos de algumas colunas (tags como
+ *   lista, ano como número), para o tipo da propriedade (D-083).
  * - Escreve .obsidian/community-plugins.json; não toca na configuração
  *   global do Obsidian (obsidian.json).
  *
@@ -30,7 +30,7 @@
  * Sem teste automático: conferido abrindo a vault (aceite da fase 2).
  *
  * REFERÊNCIAS
- * Especificação, seção 2.10. D-015, D-075.
+ * Especificação, seção 2.10. D-015, D-075, D-083.
  *
  * NOTAS PARA IA
  * O nome da pasta começa com tabulae-vault- para ser fácil de achar e
@@ -100,8 +100,8 @@ if (existing) {
       "",
     ].join("\n"),
   );
-  writeFileSync(join(vault, ".tabulae-vault-de-teste"), "vault de teste: o incisa do plugin guarda o estado em .incisa-state (D-015)\n");
   copyPlugins(vault);
+  writeFileSync(join(vault, ".obsidian", "types.json"), JSON.stringify({ types: { tags: "tags", ano: "number" } }, null, 2) + "\n");
   writeFileSync(join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(ids) + "\n");
   console.log(vault);
 }

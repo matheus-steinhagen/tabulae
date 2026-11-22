@@ -1,5 +1,5 @@
 /**
- * src/plugin/external.ts
+ * src/ui/external.ts
  *
  * O QUE É
  * Acha o CSV que uma fórmula cita pelo nome (Compras[valor]) e reescreve as
@@ -8,7 +8,7 @@
  * POR QUE EXISTE
  * O nome do outro CSV é achado pela regra de links do Obsidian, como
  * [[Compras]] (DEC-67): o Obsidian é soberano nos links. Renomear o CSV,
- * pelo Obsidian ou pelo incisa, reescreve o texto das fórmulas que o citam
+ * pelo Obsidian, reescreve o texto das fórmulas que o citam
  * (FOR-04); a coluna renomeada pelo tabulae também (G-164).
  *
  * CONTRATO
@@ -29,7 +29,7 @@
  *
  * DEPENDÊNCIAS
  * Pode importar: view/config, formula/syntax
- * Não pode importar: core/csvSession
+ * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (a regra de links é do Obsidian); a reescrita está em

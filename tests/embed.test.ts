@@ -22,7 +22,7 @@ test("lê as linhas e troca this.<propriedade>", () => {
   });
 });
 
-test("erros: sem source, linha estranha, filtro que o incisa recusa", () => {
+test("erros: sem source, linha estranha, filtro que o bloco recusa", () => {
   assert.deepEqual(parseBlock("view: x"), { kind: "error", key: "embed.no_source", values: {} });
   assert.equal(parseBlock("source: A\nqualquer coisa").kind, "error");
   const r = parseBlock("source: A.csv\nfilter: autor > this.autor");

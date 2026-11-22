@@ -3,17 +3,16 @@
  *
  * O QUE É
  * O filtro da visualização: uma árvore de E, OU e NÃO sobre comparações, avaliada
- * na leitura em memória, com a semântica do where do incisa.
+ * na leitura em memória.
  *
  * POR QUE EXISTE
- * Filtrar é na tela, nunca um pedido por tecla (FRO-04); o where do incisa é
- * só E (S-18), e a visualização precisa de OU e NÃO. Cada comparação segue a seção
- * 5.3 da especificação do incisa (D-293 dele), e os testes cruzados com o
- * record.query real conferem a equivalência (D-023).
+ * Filtrar é na tela, sobre a tabela já lida (FRO-04). Cada comparação segue a
+ * semântica herdada da comparação de propriedades das notas (D-023), agora
+ * do próprio tabulae (DEC-80).
  *
  * CONTRATO
- * - normalize(texto): NFD, sem as marcas, minúsculas, NFC (a normalização
- *   das comparações do incisa).
+ * - A comparação de textos é a de data/csv (normalize: sem acentos nem
+ *   maiúsculas), a mesma dos nomes de coluna.
  * - matches(filter, valueOf) diz se a linha casa; valueOf(campo) dá o texto
  *   ou a lista do campo (undefined quando a coluna não existe ou está
  *   vazia).
@@ -22,7 +21,7 @@
  *   (o campo que não é número não casa) e datas quando o valor pedido é
  *   AAAA-MM-DD ou --MM-DD; exists true é "tem valor", false é "vazio ou
  *   ausente". Numa lista, basta um item.
- * - isValidComparison recusa o que o protocolo do incisa recusa: a ordem com
+ * - isValidComparison recusa a ordem com
  *   um valor que não é número nem data, a data num dia que não existe, o
  *   exists sem booleano.
  * - Num E, as comparações de data do mesmo campo valem juntas, num mesmo
@@ -30,29 +29,26 @@
  * - isValidFilter(valor) confere a forma vinda da configuração.
  *
  * DEPENDÊNCIAS
- * Pode importar: nenhum módulo de src/
- * Não pode importar: obsidian, incisa/transport
+ * Pode importar: data/csv
+ * Não pode importar: obsidian
  *
  * TESTES
- * tests/match.test.ts (inclui os testes cruzados com o record.query real)
+ * tests/match.test.ts
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (item 3) e 4.4. D-023.
  *
  * NOTAS PARA IA
- * A referência é incisa/query.py (holds, compare, date_holds,
- * month_days_hold) e typed em incisa/protocol.py (o que o where aceita);
- * mudou lá, mude aqui e rode os testes cruzados. A ordem por texto existe
- * na linha de comando do incisa, mas não no protocolo; a visualização segue o
- * protocolo.
- * O casefold do Python e o toLowerCase diferem em poucos caracteres (ß);
- * fica registrado, e o teste cruzado mostra se importar.
+ * A ordem compara número ou data, nunca texto: o texto fora de número ou
+ * data não casa uma ordem.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): o agrupamento das datas do mesmo campo vale dentro de
- *   cada E da árvore. Por quê: é o que o where do incisa faz no seu único E;
- *   num OU, cada comparação vale sozinha. Status: ativa.
+ *   cada E da árvore. Por quê: um período é um E de duas datas; num OU, cada
+ *   comparação vale sozinha. Status: ativa.
  */
+
+import { normalize } from "../data/csv.js";
 
 export type Op = "eq" | "ne" | "contains" | "gt" | "lt" | "gte" | "lte" | "exists";
 export const OPS: readonly Op[] = ["eq", "ne", "contains", "gt", "lt", "gte", "lte", "exists"];
@@ -66,10 +62,6 @@ export interface Comparison {
 export type Filter = { all: Filter[] } | { any: Filter[] } | { not: Filter } | Comparison;
 
 export type FieldValue = string | string[] | undefined;
-
-export function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().normalize("NFC");
-}
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 const MOMENT = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$|^--(\d{2})-(\d{2})$/;
@@ -144,7 +136,7 @@ function monthDaysHold(md: MonthDay, group: [Op, MonthDay][]): boolean {
 
 const YEARLY_MARGIN = 8;
 
-/** Se um valor do campo vale para todas as comparações de data do grupo (date_holds do incisa). */
+/** Se um valor do campo vale para todas as comparações de data do grupo. */
 function dateHolds(text: string, group: Comparison[]): boolean {
   const found = dateOf(text.trim());
   if (!found) return false;
@@ -180,7 +172,7 @@ function oneHolds(text: string, c: Comparison): boolean {
   return compareText(text, c.op, c.value as string);
 }
 
-/** Uma comparação sobre o valor do campo (holds do incisa). */
+/** Uma comparação sobre o valor do campo. */
 export function holds(value: FieldValue, c: Comparison): boolean {
   if (c.op === "exists") {
     const has = itemsOf(value).some((v) => v !== "");

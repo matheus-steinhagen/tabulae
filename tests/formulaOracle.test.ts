@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BATTERY, DIVERGENCES } from "../bench/formulaBattery.js";
-import { buildTable } from "../src/grid/table.js";
+import { buildTable } from "../src/data/table.js";
 import { footerValue, oracleText, sheetFor, type FormulaValue } from "../src/formula/engine.js";
 import { SUPPORTED } from "../src/formula/functions.js";
 import { functionNames } from "../src/formula/syntax.js";
@@ -29,7 +29,7 @@ function same(engine: FormulaValue, expected: string): boolean {
 
 for (const c of BATTERY) {
   test(`bateria: ${c.id}`, () => {
-    const table = buildTable(`/b/${c.id}.csv`, c.columns, c.rows.map((row, i) => ({ ref: `/b/${c.id}.csv/${i}`, hash: String(i), fields: Object.fromEntries(c.columns.map((col, k) => [col, row[k]!])) })));
+    const table = buildTable(c.columns, c.rows);
     const sheet = sheetFor(table, c.formulas);
     const wrong: string[] = [];
     c.rows.forEach((_, r) => c.formulas.forEach((f, k) => {

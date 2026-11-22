@@ -1,14 +1,14 @@
 // O motor das fórmulas (especificação 6; D-028, D-029).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTable } from "../src/grid/table.js";
+import { tableOf } from "./tables.js";
 import { cellInput, display, footerValue, fullText, sheetFor } from "../src/formula/engine.js";
 import { unsupported } from "../src/formula/functions.js";
 
 const texts = { yes: "VERDADEIRO", no: "FALSO" };
-const table = buildTable("/x.csv", ["preço", "qtd", "quando", "obs"], [
-  { ref: "/x.csv/a", hash: "h1", fields: { preço: "2.5", qtd: "4", quando: "2026-02-28", obs: "TRUE" } },
-  { ref: "/x.csv/b", hash: "h2", fields: { preço: "10", qtd: "", quando: "", obs: "=1+1" } },
+const table = tableOf(["preço", "qtd", "quando", "obs"], [
+  { preço: "2.5", qtd: "4", quando: "2026-02-28", obs: "TRUE" },
+  { preço: "10", qtd: "", quando: "", obs: "=1+1" },
 ]);
 
 test("colunas por linha, datas, ciclo, coluna ausente e função fora do subconjunto", () => {
@@ -60,9 +60,9 @@ test("o valor completo, sem o arredondamento da tela (D-043)", () => {
 
 
 test("IMAGE(…) inteira dá a imagem; por dentro de outra conta e no rodapé, #NAME? (D-051)", () => {
-  const t = buildTable("/v/D.csv", ["capa", "n"], [
-    { ref: "/v/D.csv:2", hash: "a", fields: { capa: "capas/a.jpg", n: "1" } },
-    { ref: "/v/D.csv:3", hash: "b", fields: { capa: "", n: "2" } },
+  const t = tableOf(["capa", "n"], [
+    { capa: "capas/a.jpg", n: "1" },
+    { capa: "", n: "2" },
   ]);
   const s = sheetFor(t, [
     { name: "img", formula: "IMAGE([@capa])" },
@@ -79,12 +79,12 @@ test("IMAGE(…) inteira dá a imagem; por dentro de outra conta e no rodapé, #
 });
 
 test("a coluna inteira de outro CSV, por linha e no rodapé; o que não existe é #REF! (DEC-67, D-066)", () => {
-  const compras = buildTable("/v/Compras.csv", ["categoria", "valor"], [
-    { ref: "/v/Compras.csv:2", hash: "a", fields: { categoria: "mercado", valor: "10" } },
-    { ref: "/v/Compras.csv:3", hash: "b", fields: { categoria: "luz", valor: "30" } },
-    { ref: "/v/Compras.csv:4", hash: "c", fields: { categoria: "mercado", valor: "5" } },
+  const compras = tableOf(["categoria", "valor"], [
+    { categoria: "mercado", valor: "10" },
+    { categoria: "luz", valor: "30" },
+    { categoria: "mercado", valor: "5" },
   ]);
-  const cats = buildTable("/v/Cats.csv", ["nome"], [{ ref: "/v/Cats.csv:2", hash: "x", fields: { nome: "mercado" } }]);
+  const cats = tableOf(["nome"], [{ nome: "mercado" }]);
   const externals = new Map([["Compras", compras], ["'Sumiu'", null]]);
   const s = sheetFor(cats, [
     { name: "gasto", formula: "SUMIF(Compras[categoria];[@nome];Compras[valor])" },
@@ -100,9 +100,9 @@ test("a coluna inteira de outro CSV, por linha e no rodapé; o que não existe �
 });
 
 test("o rodapé com dono fica guardado; o SUBTOTAL depende das linhas mostradas, o SOMA não (D-075)", () => {
-  const table = buildTable("/v/T.csv", ["preço"], [
-    { ref: "/v/T.csv:2", hash: "h1", fields: { preço: "2.5" } },
-    { ref: "/v/T.csv:3", hash: "h2", fields: { preço: "10" } },
+  const table = tableOf(["preço"], [
+    { preço: "2.5" },
+    { preço: "10" },
   ]);
   const owner = {};
   const sum = footerValue(table, [0, 1], "SUM([preço])", [], () => "", new Map(), owner);

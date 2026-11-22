@@ -9,18 +9,16 @@
 .tabulae-header { height: 30px; z-index: 3; font-weight: var(--font-semibold); }
 .tabulae-cell { position: absolute; top: 0; width: 160px; height: 100%; box-sizing: border-box; padding: 4px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 .tabulae-header .tabulae-cell { background: var(--background-secondary); }
-.tabulae-key { width: 180px; z-index: 2; background: var(--background-secondary); color: var(--text-muted); }
+.tabulae-key { width: 60px; text-align: right; font-variant-numeric: tabular-nums; z-index: 2; background: var(--background-secondary); color: var(--text-muted); }
 .tabulae-header .tabulae-key { z-index: 4; }
+.tabulae-cell.is-number { text-align: right; font-variant-numeric: tabular-nums; }
 .tabulae-row.is-changed .tabulae-cell { background: var(--background-modifier-hover); }
 .tabulae-row.is-changed .tabulae-key { box-shadow: inset 3px 0 0 var(--text-accent); }
 .tabulae-cell.is-active { box-shadow: inset 0 0 0 2px var(--interactive-accent); }
-.tabulae-cell.is-pending { font-style: italic; color: var(--text-muted); }
 
 .tabulae-editor { position: absolute; width: 160px; height: 28px; z-index: 5; box-sizing: border-box; }
 .tabulae-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tabulae-status { cursor: pointer; }
-.tabulae-row.is-draft .tabulae-cell { background: var(--background-modifier-form-field); }
-.tabulae-row.is-draft .tabulae-key { color: var(--text-accent); }
 .tabulae-cell.is-list { color: var(--text-accent); }
 .tabulae-grid.is-locked .tabulae-cell { color: var(--text-muted); }
 .tabulae-modal-input { width: 100%; }
@@ -39,8 +37,6 @@
 .tabulae-bar-clear { box-shadow: none; background: transparent; }
 .tabulae-search { padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
 .tabulae-search input { width: 100%; }
-.tabulae-header .tabulae-cell.is-intent { font-style: italic; color: var(--text-accent); }
-.tabulae-cell.is-intent { background: var(--background-primary-alt); }
 .tabulae-header .tabulae-cell.is-new { box-shadow: inset 0 -3px 0 var(--text-accent); }
 .tabulae-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
 .tabulae-resize:hover { background: var(--interactive-accent); }
@@ -50,8 +46,6 @@
 .tabulae-footer { z-index: 2; }
 .tabulae-footer .tabulae-cell { background: var(--background-secondary-alt); font-weight: var(--font-semibold); border-top: 1px solid var(--background-modifier-border); }
 .tabulae-empty { position: absolute; left: 0; right: 0; padding: var(--size-4-4); color: var(--text-muted); }
-.tabulae-modal-table { width: 100%; border-collapse: collapse; font-size: var(--font-ui-small); }
-.tabulae-modal-table th, .tabulae-modal-table td { text-align: left; padding: var(--size-2-1) var(--size-4-2); border-bottom: 1px solid var(--background-modifier-border); }
 .tabulae-embed-table { overflow-x: auto; }
 .tabulae-embed-table table { border-collapse: collapse; font-size: var(--font-ui-small); }
 .tabulae-embed-table th, .tabulae-embed-table td { padding: var(--size-2-1) var(--size-4-2); border: 1px solid var(--background-modifier-border); white-space: nowrap; }
@@ -60,7 +54,6 @@
 .tabulae-hover { padding: var(--size-4-2); max-width: 640px; overflow: auto; }
 .tabulae-hover-title { font-weight: var(--font-semibold); margin-bottom: var(--size-2-2); }
 .tabulae-convert-preview { max-height: 14em; overflow: auto; font-size: var(--font-ui-small); background: var(--background-secondary); padding: var(--size-4-2); }
-.tabulae-history-detail { white-space: pre-wrap; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 
 /* A janela da linha (DEC-53, D-050): o nome do campo à esquerda, o valor à direita. */
 .tabulae-row-modal .tabulae-row-fields {

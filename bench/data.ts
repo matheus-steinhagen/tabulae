@@ -10,7 +10,7 @@
  *
  * CONTRATO
  * - expensesCsv(linhas): 5 colunas, sem nome (o caso mais comum).
- * - booksCsv(): poucas linhas com nome (@document-title) e uma lista (tags).
+ * - booksCsv(): poucas linhas, com o título na primeira coluna e uma lista (tags).
  * - wideCsv(linhas, colunas): o CSV muito largo da GRD-14.
  *
  * DEPENDÊNCIAS
@@ -46,7 +46,7 @@ export function expensesCsv(rows: number): string {
 
 export function booksCsv(): string {
   return [
-    "@document-title,autor,ano,tags",
+    "titulo,autor,ano,tags",
     'Livro Alfa,Autor Um,1965,"[""ficcao"", ""classico""]"',
     'Livro Beta,Autor Dois,1961,"[""ficcao""]"',
     "Livro Gama,Autor Tres,1972,",
@@ -73,7 +73,7 @@ export const DISCS: readonly { name: string; artist: string; genre: string; stat
 
 /** O CSV dos discos: a capa como caminho, como link e como cor, para as três regras do Bases (D-051). */
 export function discsCsv(): string {
-  const lines = ["@document-title,artista,genero,estado,ano,capa"];
+  const lines = ["titulo,artista,genero,estado,ano,capa"];
   DISCS.forEach((d, i) => {
     const file = `capas/${d.name.toLowerCase().replace(/ /g, "-")}.png`;
     const capa = i === 1 ? `[[${file.slice(6)}]]` : i === 5 ? "#5a5a5a" : file;

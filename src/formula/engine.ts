@@ -45,8 +45,8 @@
  *   (VAL-06, D-043).
  *
  * DEPENDÊNCIAS
- * Pode importar: formula/syntax, formula/functions, formula/fods, grid/table
- * Não pode importar: obsidian, incisa/transport
+ * Pode importar: formula/syntax, formula/functions, formula/fods, data/table
+ * Não pode importar: obsidian
  *
  * TESTES
  * tests/formulaEngine.test.ts; tests/formulaOracle.test.ts (a bateria
@@ -87,7 +87,7 @@ import { DetailedCellError, HyperFormula } from "hyperformula";
 import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1, A1, type External } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellInput } from "./fods.js";
-import { cellSource, rowCount, type Table } from "../grid/table.js";
+import { cellSource, rowCount, type Table } from "../data/table.js";
 
 export interface FormulaDef {
   name: string;

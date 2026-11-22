@@ -2,7 +2,7 @@
   "schema": 1,
   "csvs": {
     "Pasta/Livros.csv": {
-      "intents": "status",
+      "formulas": "status",
       "views": {
         "": {
           "columns": [

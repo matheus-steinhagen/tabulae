@@ -1,7 +1,7 @@
 // O teste de cabeçalhos (CLAUDE.md, "Cabeçalho obrigatório"; especificação
 // 1.8): seções na ordem, imports de src/ declarados (os módulos .js; um
 // arquivo de dados, como o locale, não é módulo), D-nnn existentes e não
-// revogados.
+// revogados; o backend (data/) só importa data/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -60,6 +60,11 @@ for (const file of sources(join(ROOT, "src"))) {
       assert.ok(!denied.includes(imp), `import ${imp} não está em Não pode importar`);
     }
     if (/from "obsidian"/.test(text)) assert.ok(!denied.includes("obsidian"), "obsidian proibido e importado");
+    // A separação (DEC-80): o backend (data/) não conhece a tela nem o Obsidian.
+    if (moduleName(file).startsWith("data/")) {
+      assert.ok(!/from "obsidian"/.test(text), "data/ não importa obsidian");
+      for (const imp of imports) assert.ok(imp.startsWith("data/"), `data/ só importa data/: ${imp}`);
+    }
     const refs = body.slice(body.indexOf("REFERÊNCIAS"), body.indexOf("NOTAS PARA IA"));
     for (const id of refs.match(/D-\d{3}/g) ?? []) {
       assert.ok(decisionStatus.has(id), `${id} existe em docs/decisoes.md`);

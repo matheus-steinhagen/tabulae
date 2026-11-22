@@ -1,5 +1,5 @@
 /**
- * src/plugin/locale.ts
+ * src/ui/locale.ts
  *
  * O QUE É
  * Os textos da tela do plugin: o locale pt-BR embutido no main.js e as
@@ -11,16 +11,17 @@
  *
  * CONTRATO
  * - t(chave, valores) e tn(base, n, valores) traduzem pelo locale.
- * - errorText(code, message) dá a frase do código de erro (ARQ-12): a chave
- *   "error.<code>" quando existe; senão "error.fallback", com o código e a
- *   mensagem do incisa.
+ * - errorText(code, valores) dá a frase do motivo de uma recusa ou de uma
+ *   leitura que falhou (ARQ-12): a chave "error.<code>" (os códigos de
+ *   data/: csv.*, file.*, column.*, read_only…); sem ela, "error.fallback",
+ *   com o código.
  * - FUNCTIONS: { toCanonical, toLocal }, os nomes das funções de fórmula
  *   (chaves function.<nome canônico em minúsculas>), em maiúsculas, para a
  *   tradução da fórmula (FOR-03).
  *
  * DEPENDÊNCIAS
  * Pode importar: i18n/i18n
- * Não pode importar: obsidian, incisa/transport
+ * Não pode importar: obsidian
  *
  * TESTES
  * tests/i18n.test.ts confere as chaves usadas aqui e no resto de src/.
@@ -52,9 +53,9 @@ export function tn(base: string, n: number, values?: Values): string {
   return translateCount(MESSAGES, base, n, values);
 }
 
-export function errorText(code: string, message: string): string {
+export function errorText(code: string, values: Values = {}): string {
   const key = `error.${code}`;
-  return key in MESSAGES ? translate(MESSAGES, key, { code, message }) : translate(MESSAGES, "error.fallback", { code, message });
+  return key in MESSAGES ? translate(MESSAGES, key, values) : translate(MESSAGES, "error.fallback", { code });
 }
 
 /** Os nomes das funções de fórmula no locale e na forma canônica (FOR-03; chaves function.<nome>). */

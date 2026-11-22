@@ -1,5 +1,5 @@
 /**
- * src/plugin/value.ts
+ * src/ui/value.ts
  *
  * O QUE É
  * Desenha uma lista na tela como o Bases: cada item separado, numa linha
@@ -18,7 +18,7 @@
  *
  * DEPENDÊNCIAS
  * Pode importar: view/value
- * Não pode importar: core/csvSession
+ * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (DOM do Obsidian); a regra do link está em

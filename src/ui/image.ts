@@ -1,5 +1,5 @@
 /**
- * src/plugin/image.ts
+ * src/ui/image.ts
  *
  * O QUE É
  * Desenha a imagem de um valor (view/image) na tela: acha o arquivo pelo
@@ -21,7 +21,7 @@
  *
  * DEPENDÊNCIAS
  * Pode importar: view/image
- * Não pode importar: core/csvSession
+ * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (DOM do Obsidian); as regras estão em

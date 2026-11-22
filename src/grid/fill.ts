@@ -8,8 +8,8 @@
  *
  * POR QUE EXISTE
  * Colar de outra planilha (GRD-04) e preencher série (GRD-05, DEC-13) são
- * um lote só ao incisa (DEC-17, G-158); a tela só monta a prévia e manda o
- * lote. As regras ficam fora do DOM para serem testadas.
+ * uma gravação só, com um desfazer (DEC-17); a tela só monta a prévia e
+ * manda o lote à sessão. As regras ficam fora do DOM para serem testadas.
  *
  * CONTRATO
  * - parseTsv(texto) devolve as linhas de células: tabulação separa as
@@ -39,7 +39,7 @@
  * Especificação, seção 3. D-044, D-063.
  *
  * NOTAS PARA IA
- * O texto colado vai ao incisa como veio, célula a célula: a conversão pelo
+ * O texto colado vai ao arquivo como veio, célula a célula: a conversão pelo
  * locale (ValueCodec, R-04) ainda não existe, como na edição de uma célula.
  * As listas dos nomes vêm do locale (series.*), nunca do código (R-10).
  *

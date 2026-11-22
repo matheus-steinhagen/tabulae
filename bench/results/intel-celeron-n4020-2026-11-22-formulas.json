@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-22T03:59:29.512Z",
+  "cpu": "Intel(R) Celeron(R) N4020 CPU @ 1.10GHz",
+  "node": "22.22.1",
+  "hyperformula": "3.5.0",
+  "reps": 5,
+  "gc": true,
+  "engineLoadMs": 328.5,
+  "results": [
+    {
+      "rows": 1000,
+      "formulas": 3,
+      "buildMs": {
+        "median": 273.7,
+        "max": 289.8
+      },
+      "readAllMs": {
+        "median": 39.3,
+        "max": 69.6
+      },
+      "footerMs": {
+        "median": 105,
+        "max": 109.8
+      },
+      "heapMb": 3
+    },
+    {
+      "rows": 5000,
+      "formulas": 3,
+      "buildMs": {
+        "median": 362.3,
+        "max": 576.1
+      },
+      "readAllMs": {
+        "median": 100.7,
+        "max": 118.9
+      },
+      "footerMs": {
+        "median": 142.4,
+        "max": 162.4
+      },
+      "heapMb": 5.7
+    },
+    {
+      "rows": 30000,
+      "formulas": 3,
+      "buildMs": {
+        "median": 1507,
+        "max": 1526.7
+      },
+      "readAllMs": {
+        "median": 324.6,
+        "max": 394.8
+      },
+      "footerMs": {
+        "median": 471.4,
+        "max": 487.1
+      },
+      "heapMb": 25.1
+    }
+  ]
+}

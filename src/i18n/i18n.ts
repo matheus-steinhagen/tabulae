@@ -6,8 +6,8 @@
  * arquivo de locale.
  *
  * POR QUE EXISTE
- * Nenhuma palavra de idioma humano presa ao código (CLAUDE.md, regra 7; R-10
- * do Alfred). O código só conhece chaves; as frases ficam em
+ * Nenhuma palavra de idioma humano presa ao código (CLAUDE.md, regra 7). O
+ * código só conhece chaves; as frases ficam em
  * locale/<idioma>.json (D-011).
  *
  * CONTRATO

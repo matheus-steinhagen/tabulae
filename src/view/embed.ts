@@ -28,7 +28,7 @@
  * - blockFilter(block, propriedade) devolve o Filter do bloco (null sem
  *   condições), com this.x trocado pelo texto da propriedade da nota (uma
  *   lista vira o primeiro item; ausente vira vazio), ou o erro
- *   embed.bad_filter quando a condição é uma que o incisa recusaria.
+ *   embed.bad_filter quando a condição é inválida (isValidComparison).
  * - splitLink(link) separa o caminho e a visualização (depois do #,
  *   decodificada); viewOfSubpath(subpath) dá o nome da visualização de um
  *   "#Nome". É a regra única do link, da prévia e da grade (D-077).
@@ -48,7 +48,7 @@
  * Especificação, seção 7. D-031, D-039, D-077.
  *
  * NOTAS PARA IA
- * Os operadores são os do filtro das visualizações (o where do incisa);
+ * Os operadores são os do filtro das visualizações ;
  * nada de expressão nova.
  *
  * DIÁRIO DE DECISÕES

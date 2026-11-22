@@ -7,9 +7,7 @@
  *
  * POR QUE EXISTE
  * Ordenar é visualização (DEC-10): a ordem é uma regra lembrada (DEC-30), aplicada
- * na leitura em memória, nunca reescrita no arquivo. Cada chave segue a
- * regra do --sort do incisa (sorted_by), para a grade e o record.query
- * darem a mesma ordem (D-023).
+ * na leitura em memória, nunca reescrita no arquivo (D-023).
  *
  * CONTRATO
  * - sortRows(rows, keys, valueOf) devolve um array novo com os índices
@@ -21,22 +19,22 @@
  *   os de fora vêm depois, na ordem anterior; os vazios, no fim. desc
  *   inverte a lista, não os de fora.
  * - Numa célula de lista, a chave é o texto da célula (o JSON), como o
- *   incisa a vê.
+ *   arquivo o tem.
  * - isValidSortKey confere a forma vinda da configuração.
  *
  * DEPENDÊNCIAS
- * Pode importar: view/match
- * Não pode importar: obsidian, incisa/transport
+ * Pode importar: data/csv
+ * Não pode importar: obsidian
  *
  * TESTES
- * tests/sort.test.ts (inclui o teste cruzado com o record.query real)
+ * tests/sort.test.ts
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (item 4) e 4.4. D-023.
  *
  * NOTAS PARA IA
- * A referência é sorted_by em incisa/read.py. A comparação de textos usa
- * < e > dos pontos de código (como o Python), não localeCompare.
+ * A comparação de textos usa < e > dos pontos de código, não
+ * localeCompare: a mesma ordem em toda máquina, sem depender do idioma.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): a ordem por lista de valores compara o valor
@@ -44,7 +42,7 @@
  *   filtro. Status: ativa.
  */
 
-import { normalize } from "./match.js";
+import { normalize } from "../data/csv.js";
 
 export interface SortKey {
   column: string;

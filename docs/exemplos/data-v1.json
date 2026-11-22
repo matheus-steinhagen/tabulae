@@ -3,9 +3,6 @@
   "formulaSyntax": 1,
   "csvs": {
     "Pasta/Livros.csv": {
-      "intents": [
-        "status"
-      ],
       "views": {
         "": {
           "columns": [

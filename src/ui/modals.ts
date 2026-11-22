@@ -1,17 +1,16 @@
 /**
- * src/plugin/modals.ts
+ * src/ui/modals.ts
  *
  * O QUE É
- * As janelas da grade: pedir um texto (o nome de uma linha), confirmar uma
- * operação, escolher um lado na mesclagem, escolher numa lista com busca
- * difusa (visualização, linha, coluna), os menus das colunas e das
- * visualizações (os do Bases), pedir várias linhas de texto, montar uma
- * comparação do filtro, a tela de novo CSV e uma tabela só para ler.
+ * As janelas da grade: pedir um texto (um nome), confirmar uma operação,
+ * escolher entre opções, escolher numa lista com busca difusa
+ * (visualização, linha, coluna), os menus das colunas e das visualizações
+ * (os do Bases), pedir várias linhas de texto, montar uma comparação do
+ * filtro, a conversão para UTF-8 e a janela da linha.
  *
  * POR QUE EXISTE
- * Linha nova e renomear pedem um nome; apagar pede confirmação mostrando o
- * que sai (GRD-08); a mesclagem pede a escolha da pessoa (SIN-02). Tudo
- * pelo teclado (GRD-01), com o Modal do Obsidian.
+ * Criar e renomear pedem um nome; apagar pede confirmação mostrando o que
+ * sai (GRD-08). Tudo pelo teclado (GRD-01), com o Modal do Obsidian.
  *
  * CONTRATO
  * - askText(app, título, valor inicial) devolve o texto confirmado com
@@ -26,21 +25,14 @@
  *   linhas; Ctrl+Enter confirma; validar devolve a mensagem de erro (fica na
  *   janela) ou null.
  * - askComparison(app, coluna, valor inicial) monta { op, value, not } com
- *   os filtros do incisa (o rótulo de cada op vem do locale, filter.op.*).
- * - askNewCsv(app, pasta) devolve { name, named } (o nome sem .csv; "as
- *   linhas têm nome" vem marcado, DEC-40) ou null.
+ *   os operadores do filtro (o rótulo de cada op vem do locale, filter.op.*).
  * - askConvert(app, nome, codificações, prévia) pede a codificação e o nome
  *   do CSV novo e mostra a prévia a cada mudança (prévia(cod, nome) devolve
  *   o texto e a contagem, ou o motivo); devolve { encoding, name } ou null
  *   (D-035).
- * - historyTable(app, título, cabeçalho, linhas, texto do vazio) mostra o
- *   histórico: cada linha com as células, o detalhe (o que mudou) e, quando
- *   há, o botão da ação; devolve o índice da linha cuja ação foi pedida, ou
- *   null (D-042).
- * - editRow(app, título, campos, nome) mostra todos os campos de uma linha,
- *   editáveis (o de leitura só mostra), e o nome quando há (null: sem
- *   nome; editable false: só mostra); devolve { name, values } com o que
- *   está nos campos ao gravar, ou null (DEC-53, D-050).
+ * - editRow(app, título, campos) mostra todos os campos de uma linha,
+ *   editáveis (o de leitura só mostra); devolve os valores dos campos ao
+ *   gravar, ou null (DEC-53, D-050).
  * - askGroups(botão, colunas, estado, mudou, rótulo): os grupos (a coluna, a
  *   ordem crescente, decrescente ou manual e, na manual, a lista dos grupos),
  *   como o menu Group do Bases; relê estado() depois de cada mudança (D-057).
@@ -73,24 +65,22 @@
  * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
  *
  * DEPENDÊNCIAS
- * Pode importar: plugin/locale
- * Não pode importar: core/csvSession
+ * Pode importar: ui/locale
+ * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (DOM do Obsidian); aceite da fase 3, item 2.
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-042, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072.
+ * e 4). D-025, D-035, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
  * comuns (cancelar) vêm do locale.
  *
  * DIÁRIO DE DECISÕES
- * L-01 (2026-11-11): na escolha, a opção da pessoa vem marcada primeiro.
- *   Por quê: o que ela digitou é a intenção mais recente; Esc não perde
- *   nada, porque a faixa guarda o texto. Status: ativa.
+ * Nenhuma decisão local.
  */
 
 import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, SearchComponent, Setting, setIcon, type App } from "obsidian";
@@ -574,11 +564,11 @@ function menuAction(parent: HTMLElement, icon: string, text: string, run: () => 
 }
 
 /** O ícone de cada tipo de coluna no menu Propriedades, como o ícone do tipo da propriedade no Bases. */
-const COLUMN_ICONS = { file: "text", intent: "circle-dashed", formula: "square-function" } as const;
+const COLUMN_ICONS = { file: "text", formula: "square-function" } as const;
 
 export interface ColumnEntry {
   name: string;
-  kind: "file" | "intent" | "formula";
+  kind: "file" | "formula";
   shown: boolean;
 }
 
@@ -706,27 +696,18 @@ export function editRow(
   app: App,
   title: string,
   fields: RowField[],
-  name: { label: string; value: string; editable: boolean } | null,
-): Promise<{ name: string | null; values: Record<string, string> } | null> {
+): Promise<Record<string, string> | null> {
   return new Promise((resolve) => {
-    const m = new Base<{ name: string | null; values: Record<string, string> } | null>(app, resolve, null);
+    const m = new Base<Record<string, string> | null>(app, resolve, null);
     m.titleEl.setText(title);
     m.modalEl.addClass("tabulae-row-modal");
     const inputs = new Map<string, HTMLTextAreaElement>();
-    let nameInput: HTMLInputElement | null = null;
     const save = () => {
       const values: Record<string, string> = {};
       for (const [k, input] of inputs) values[k] = input.value;
-      const n = nameInput ? nameInput.value.trim() : null;
-      m.finish({ name: n === "" ? null : n, values });
+      m.finish(values);
     };
     const grid = m.contentEl.createDiv({ cls: "tabulae-row-fields" });
-    if (name) {
-      grid.createEl("label", { text: name.label, cls: "tabulae-row-label" });
-      nameInput = grid.createEl("input", { type: "text", cls: "tabulae-row-input" });
-      nameInput.value = name.value;
-      nameInput.disabled = !name.editable;
-    }
     for (const f of fields) {
       const label = grid.createEl("label", { text: f.name, cls: "tabulae-row-label" });
       const input = grid.createEl("textarea", { cls: "tabulae-row-input", attr: { rows: "1" } });
@@ -751,7 +732,7 @@ export function editRow(
       .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
       .addButton((b) => b.setButtonText(t("row.edit_save")).setCta().onClick(save));
     m.open();
-    (nameInput && !nameInput.disabled ? nameInput : [...inputs.values()][0])?.focus();
+    [...inputs.values()][0]?.focus();
   });
 }
 
@@ -914,7 +895,6 @@ export function askComparison(app: App, column: string, ops: readonly string[], 
   });
 }
 
-/** A tela de novo CSV (GRD-03): o nome e "as linhas têm nome", marcado (DEC-40). */
 export type ConvertPreview = { kind: "ok"; text: string; records: number } | { kind: "failed"; reason: string };
 
 export function askConvert(
@@ -965,61 +945,3 @@ export function askConvert(
     void refresh();
   });
 }
-
-export function askNewCsv(app: App, folder: string): Promise<{ name: string; named: boolean } | null> {
-  return new Promise((resolve) => {
-    const m = new Base<{ name: string; named: boolean } | null>(app, resolve, null);
-    m.titleEl.setText(t("csv.new_title"));
-    m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("csv.new_folder", { folder: folder === "" ? "/" : folder }) });
-    let name = "";
-    let named = true;
-    const submit = () => {
-      if (name.trim() !== "") m.finish({ name: name.trim(), named });
-    };
-    new Setting(m.contentEl).setName(t("csv.new_name")).addText((text) => {
-      text.onChange((v) => (name = v));
-      text.inputEl.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          submit();
-        }
-      });
-      window.setTimeout(() => text.inputEl.focus(), 0);
-    });
-    new Setting(m.contentEl).setName(t("csv.named")).setDesc(t("csv.named_desc")).addToggle((toggle) => toggle.setValue(true).onChange((v) => (named = v)));
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) => b.setButtonText(t("csv.create")).setCta().onClick(submit));
-    m.open();
-  });
-}
-
-/** Uma tabela só para ler, num modal (o histórico, GRA-01). */
-export interface HistoryRow {
-  cells: string[];
-  detail: string;
-  action: string | null;
-}
-
-export function historyTable(app: App, title: string, header: string[], rows: HistoryRow[], empty: string): Promise<number | null> {
-  return new Promise((resolve) => {
-    const m = new Base<number | null>(app, resolve, null);
-    m.titleEl.setText(title);
-    if (rows.length === 0) m.contentEl.createEl("p", { text: empty });
-    else {
-      const table = m.contentEl.createEl("table", { cls: "tabulae-modal-table" });
-      const head = table.createEl("thead").createEl("tr");
-      for (const h of [...header, ""]) head.createEl("th", { text: h });
-      const body = table.createEl("tbody");
-      rows.forEach((row, i) => {
-        const tr = body.createEl("tr");
-        for (const cell of row.cells) tr.createEl("td", { text: cell });
-        tr.createEl("td", { cls: "tabulae-history-detail", text: row.detail });
-        const cell = tr.createEl("td");
-        if (row.action) cell.createEl("button", { text: row.action }).addEventListener("click", () => m.finish(i));
-      });
-    }
-    m.open();
-  });
-}
-

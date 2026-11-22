@@ -1,5 +1,5 @@
 /**
- * src/plugin/embed.ts
+ * src/ui/embed.ts
  *
  * O QUE É
  * O bloco ```tabulae numa nota (só leitura) e a prévia ao passar o mouse
@@ -13,8 +13,8 @@
  * arquivo muda.
  *
  * CONTRATO
- * - EmbedHost: o que o plugin dá aos dois (o ReadCache, a configuração, o
- *   caminho absoluto de um arquivo da vault).
+ * - EmbedHost: o que o plugin dá aos dois (o ReadCache, pelo caminho do
+ *   arquivo na vault, a configuração e abrir o CSV).
  * - Sem visualização (o bloco sem view, o link sem #), vale a padrão do
  *   CSV, a primeira da ordem (D-068).
  * - registerEmbeds(plugin, host) registra o processador do bloco e o
@@ -22,9 +22,8 @@
  * - O bloco lê só quando aparece na tela (IntersectionObserver); se
  *   redesenha quando o CSV muda ou quando a configuração muda
  *   (refreshEmbeds); um CSV ausente, uma visualização ou coluna que não
- *   existe e um filtro que o incisa recusaria mostram o motivo no lugar da
- *   tabela.
- * - A tabela mostra o nome da linha (ou o número), as colunas e até limit
+ *   existe e um filtro inválido mostram o motivo no lugar da tabela.
+ * - A tabela mostra o número da linha, as colunas e até limit
  *   linhas, com "… e mais N"; o botão abre o CSV na grade, na visualização
  *   do bloco.
  * - A prévia mostra as primeiras PREVIEW_ROWS linhas da visualização
@@ -42,8 +41,8 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: core/readCache, grid/table, view/config, view/embed, view/match, view/project, formula/load, formula/syntax, plugin/external, plugin/locale
- * Não pode importar: core/csvSession, plugin/gridView
+ * Pode importar: data/readCache, data/table, view/config, view/embed, view/match, view/project, formula/load, ui/external, ui/locale
+ * Não pode importar: data/session, ui/gridView
  *
  * TESTES
  * O texto do bloco em tests/embed.test.ts; a leitura compartilhada em
@@ -67,8 +66,8 @@
  */
 
 import { MarkdownRenderChild, HoverPopover, Modal, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
-import type { ReadCache } from "../core/readCache.js";
-import type { Table } from "../grid/table.js";
+import type { ReadCache } from "../data/readCache.js";
+import type { Table } from "../data/table.js";
 import { resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
 import { blockFilter, linkAt, parseBlock, splitLink, type Block } from "../view/embed.js";
 import type { Filter } from "../view/match.js";
@@ -82,7 +81,6 @@ const PREVIEW_ROWS = 8;
 export interface EmbedHost {
   readCache(): ReadCache;
   config(): PluginConfig;
-  absolutePath(file: TFile): string | null;
   openCsv(file: TFile, view: string): Promise<void>;
 }
 
@@ -114,26 +112,25 @@ async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: re
   await Promise.all(
     names.map(async (name) => {
       const target = resolveCsv(app, name, csv.path);
-      const path = target ? host.absolutePath(target) : null;
-      if (path) paths.push(path);
-      tables.set(name, path ? await host.readCache().get(path).catch(() => null) : null);
+      if (target) paths.push(target.path);
+      tables.set(name, target ? await host.readCache().get(target.path).catch(() => null) : null);
     }),
   );
   return { tables, paths };
 }
 
 /** Desenha a tabela de uma visualização (o bloco e a prévia). */
-function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: string[], formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>): string | null {
+function drawTable(el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>): string | null {
   const usable = engine ? formulas.filter((f) => !table.columns.includes(f.name)) : [];
   const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable, externals) : null;
   const texts = { yes: t("formula.true"), no: t("formula.false") };
   const formulaText = (row: number, k: number) => (sheet && engine ? engine.display(sheet.value(row, k), texts) : "");
-  const proj = project(table, view, intents, usable.map((f) => f.name), formulaText);
+  const proj = project(table, view, usable.map((f) => f.name), formulaText);
   let shown = proj.columns;
   if (columns) {
     const missing = columns.find((c) => !proj.columns.some((p) => p.name === c) && !table.columns.includes(c));
     if (missing !== undefined) return missing;
-    const all = project(table, { ...view, hidden: [] }, intents, usable.map((f) => f.name), formulaText).columns;
+    const all = project(table, { ...view, hidden: [] }, usable.map((f) => f.name), formulaText).columns;
     shown = columns.map((c) => all.find((p) => p.name === c)!).filter((c) => c !== undefined);
   }
   el.empty();
@@ -144,12 +141,12 @@ function drawTable(el: HTMLElement, table: Table, view: ViewConfig, intents: str
   const wrap = el.createDiv({ cls: "tabulae-embed-table" });
   const html = wrap.createEl("table");
   const head = html.createEl("thead").createEl("tr");
-  head.createEl("th", { text: table.named ? t("grid.key_named") : t("grid.key_line") });
+  head.createEl("th", { text: t("grid.key_line") });
   for (const c of shown) head.createEl("th", { text: c.name });
   const body = html.createEl("tbody");
   for (const row of proj.rows.slice(0, limit)) {
     const tr = body.createEl("tr");
-    tr.createEl("td", { text: table.titles[row]! });
+    tr.createEl("td", { text: String(row + 1) });
     for (const c of shown) tr.createEl("td", { text: c.formula >= 0 ? formulaText(row, c.formula) : c.file < 0 ? "" : table.values[c.file]![row]! });
   }
   const rest = proj.rows.length - limit;
@@ -209,13 +206,12 @@ class EmbedChild extends MarkdownRenderChild {
     const block = this.block();
     if (!block) return;
     const file = resolveCsv(this.app, block.source, this.notePath);
-    const abs = file ? this.host.absolutePath(file) : null;
-    if (!file || !abs) {
+    if (!file) {
       message(this.body, t("embed.missing", { source: block.source }));
       return;
     }
     this.stop?.();
-    this.stop = this.host.readCache().subscribe(abs, () => this.render());
+    this.stop = this.host.readCache().subscribe(file.path, () => this.render());
     const generation = ++this.generation;
     const note = this.app.vault.getAbstractFileByPath(this.notePath);
     const frontmatter = note instanceof TFile ? this.app.metadataCache.getFileCache(note)?.frontmatter : undefined;
@@ -235,13 +231,13 @@ class EmbedChild extends MarkdownRenderChild {
     const view: ViewConfig = { ...base, filter: combined };
     const formulas = csv?.formulas ?? [];
     const engine = formulas.length > 0 ? loadEngine() : Promise.resolve(null);
-    void Promise.all([this.host.readCache().get(abs), engine, readExternals(this.app, this.host, file, formulas)]).then(
+    void Promise.all([this.host.readCache().get(file.path), engine, readExternals(this.app, this.host, file, formulas)]).then(
       ([table, loaded, externals]) => {
         if (generation !== this.generation) return;
         this.stopExternals?.();
         const stops = externals.paths.map((p) => this.host.readCache().subscribe(p, () => this.render()));
         this.stopExternals = () => stops.forEach((stop) => stop());
-        const missing = drawTable(this.body, table, view, csv?.intents ?? [], formulas, loaded, block.limit, block.columns, externals.tables);
+        const missing = drawTable(this.body, table, view, formulas, loaded, block.limit, block.columns, externals.tables);
         if (missing !== null) message(this.body, t("embed.unknown_column", { column: missing, source: file.path }));
         else {
           const open = this.body.createEl("button", { cls: "tabulae-embed-open", text: t("embed.open") });
@@ -257,10 +253,8 @@ class EmbedChild extends MarkdownRenderChild {
 
 /** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */
 function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, viewName: string): void {
-  const abs = host.absolutePath(file);
   el.createDiv({ cls: "tabulae-hover-title", text: file.basename });
   const body = el.createDiv();
-  if (!abs) return;
   const csv = host.config().csvs[file.path];
   // A visualização que não existe tem o mesmo aviso do bloco (D-077).
   const view = resolveView(csv, viewName)?.view;
@@ -269,8 +263,8 @@ function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, vi
     return;
   }
   const formulas = csv?.formulas ?? [];
-  void Promise.all([host.readCache().get(abs), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
-    ([table, engine, externals]) => void drawTable(body, table, view, csv?.intents ?? [], formulas, engine, PREVIEW_ROWS, null, externals.tables),
+  void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
+    ([table, engine, externals]) => void drawTable(body, table, view, formulas, engine, PREVIEW_ROWS, null, externals.tables),
     (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
   );
 }
@@ -321,7 +315,7 @@ export function registerEmbeds(plugin: Plugin, host: EmbedHost): void {
       if (!info.hoverParent || !info.linktext) return;
       const { path, subpath: viewName } = splitLink(info.linktext);
       const file = app.metadataCache.getFirstLinkpathDest(path, info.sourcePath ?? "");
-      if (!(file instanceof TFile) || file.extension !== "csv" || !host.absolutePath(file)) return;
+      if (!(file instanceof TFile) || file.extension !== "csv") return;
       const popover = new HoverPopover(info.hoverParent, info.targetEl ?? null);
       drawPreview(app, popover.hoverEl.createDiv({ cls: "tabulae-hover" }), host, file, viewName);
     }),

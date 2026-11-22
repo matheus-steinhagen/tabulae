@@ -1,57 +1,47 @@
-// A leitura por colunas (especificação 2.4).
+// A tabela em memória (especificação 8.3, D-080, D-083).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTable, cellText, isList, rowCount, rowKey, typedValue } from "../src/grid/table.js";
+import { buildTable, isList, listText, newIds, rowCount, rowLabel, setCell, typedValue } from "../src/data/table.js";
 
-const P = "/v/Livros.csv";
-
-test("a chave vem do nome na ref, ou do número da linha", () => {
-  assert.deepEqual(rowKey(P, `${P}/Duna`), { named: true, key: "Duna" });
-  assert.deepEqual(rowKey(P, `${P}:12`), { named: false, key: "12" });
-  assert.deepEqual(rowKey(P, `${P}/A/B`), { named: true, key: "A/B" });
-});
-
-test("monta as colunas na ordem do collection.fields", () => {
-  const t = buildTable(P, ["autor", "tags"], [
-    { ref: `${P}/Duna`, hash: "h1", fields: { tags: ["ficcao", "classico"], autor: "Herbert" } },
-    { ref: `${P}/Solaris`, hash: "h2", fields: { autor: "Lem" } },
-  ]);
-  assert.equal(t.named, true);
+test("monta as colunas; a lista JSON de textos é lista, mostrada com vírgulas", () => {
+  const t = buildTable(["autor", "tags"], [["Herbert", '["ficcao", "classico"]'], ["Lem", ""]]);
   assert.equal(rowCount(t), 2);
-  assert.deepEqual(t.keys, ["Duna", "Solaris"]);
   assert.deepEqual(t.values, [["Herbert", "Lem"], ["ficcao, classico", ""]]);
   assert.equal(isList(t, 0, 1), true);
   assert.equal(isList(t, 1, 1), false);
+  assert.equal(t.source[1]![0], '["ficcao", "classico"]', "o texto do arquivo fica como veio");
 });
 
-test("o texto de uma célula", () => {
-  assert.equal(cellText(undefined), "");
-  assert.equal(cellText(null), "");
-  assert.equal(cellText(3), "3");
-  assert.equal(cellText(["a", "b"]), "a, b");
+test("ids nunca se repetem, nem entre tabelas", () => {
+  const a = buildTable(["x"], [["1"], ["2"]]);
+  const b = buildTable(["x"], [["1"]]);
+  const ids = [...a.ids, ...b.ids, ...newIds(2)];
+  assert.equal(new Set(ids).size, ids.length);
 });
 
-test("o nome repetido: a ref vem pelo número, a chave é #N, o rótulo é o nome (D-047)", () => {
-  const t = buildTable("/v/R.csv", ["a"], [
-    { ref: "/v/R.csv:2", hash: "h1", title: "Alfa", fields: { a: "1" } },
-    { ref: "/v/R.csv:3", hash: "h2", title: "alfa", fields: { a: "2" } },
-    { ref: "/v/R.csv/Beta", hash: "h3", title: "Beta", fields: { a: "3" } },
-  ]);
-  assert.equal(t.named, true);
-  assert.deepEqual(t.keys, ["#2", "#3", "Beta"]);
-  assert.deepEqual(t.titles, ["Alfa", "alfa", "Beta"]);
-  const all = buildTable("/v/R.csv", ["a"], [{ ref: "/v/R.csv:2", hash: "h", title: "X", fields: {} }, { ref: "/v/R.csv:3", hash: "h", title: "x", fields: {} }]);
-  assert.equal(all.named, true, "todos os nomes repetidos: ainda é um CSV com nome");
-  const unnamed = buildTable("/v/U.csv", ["a"], [{ ref: "/v/U.csv:2", hash: "h", title: "", fields: { a: "1" } }]);
-  assert.deepEqual([unnamed.named, unnamed.keys, unnamed.titles], [false, ["2"], ["2"]]);
+test("gravar uma célula: o texto, a lista na forma do arquivo, o vazio", () => {
+  const t = buildTable(["tags"], [[""]]);
+  setCell(t, 0, 0, ["a", "b"]);
+  assert.equal(t.source[0]![0], '["a", "b"]');
+  assert.equal(t.values[0]![0], "a, b");
+  setCell(t, 0, 0, '["c"]');
+  assert.deepEqual(t.lists[0]![0], ["c"], "o texto restaurado volta a ser lista");
+  setCell(t, 0, 0, null);
+  assert.equal(isList(t, 0, 0), false);
+  assert.equal(listText([]), "", "a lista vazia é a célula vazia");
 });
 
-test("o texto digitado vira valor por uma regra só (D-076)", () => {
+test("o rótulo da linha é a primeira coluna, ou o número", () => {
+  const t = buildTable(["a"], [["Ana"], [""]]);
+  assert.equal(rowLabel(t, 0), "Ana");
+  assert.equal(rowLabel(t, 1), "#2");
+});
+
+test("o texto digitado vira valor por uma regra só (D-076, D-083)", () => {
   assert.equal(typedValue("", false), null, "o vazio esvazia");
   assert.equal(typedValue("", true), null, "também na célula de lista");
   assert.deepEqual(typedValue('["a","b"]', false), ["a", "b"], "a lista JSON é lista em qualquer célula");
   assert.equal(typedValue("a, b", false), "a, b", "fora da lista, o texto");
-  assert.equal(typedValue("a, b", true), undefined, "na célula de lista, outro texto é recusado");
+  assert.deepEqual(typedValue("a, b", true), ["a, b"], "na lista, outro texto é um item");
   assert.equal(typedValue("[1,2]", false), "[1,2]", "só a lista de textos é lista");
 });
-

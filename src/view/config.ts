@@ -3,8 +3,8 @@
  *
  * O QUE É
  * A configuração da vault guardada no data.json do plugin (versão de
- * esquema 1): por CSV, as colunas de intenção, as colunas de fórmula e as
- * visualizações (a sem nome e as com nome), cada uma com a ordem, as
+ * esquema 1): por CSV, as colunas de fórmula e as visualizações
+ * (a sem nome e as com nome), cada uma com a ordem, as
  * larguras e as escondidas das colunas, a ordem das linhas, o filtro e o
  * rodapé. Valida a configuração lida, entrada por
  * entrada, e faz as mudanças como funções puras.
@@ -25,14 +25,15 @@
  * - config.quarantine guarda as entradas inválidas como vieram; serialize
  *   as devolve ao arquivo.
  * - A chave "" das visualizações é a visualização padrão; um nome de visualização não é vazio.
- * - displayColumns(view, fileColumns, intents, formulas) é a ordem da tela:
- *   as citadas na visualização que existem (no arquivo, como intenção ou
- *   como fórmula), depois as do arquivo não citadas, na ordem do arquivo,
- *   depois as intenções e as fórmulas não citadas; sem as escondidas.
+ * - displayColumns(view, fileColumns, formulas) é a ordem da tela: as
+ *   citadas na visualização que existem (no arquivo ou como fórmula), depois
+ *   as do arquivo não citadas, na ordem do arquivo, depois as fórmulas não
+ *   citadas; sem as escondidas. A chave intents de uma configuração antiga
+ *   é ignorada: a coluna criada vai ao arquivo na hora (DEC-81).
  * - renameColumnInCsv(csv, de, para) troca a coluna de pela para em toda a
  *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
  *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
- *   rodapé, e o agrupamento), nas colunas de fórmula (o nome e a fórmula) e nas intenções; devolve
+ *   rodapé, e o agrupamento), nas colunas de fórmula (o nome e a fórmula); devolve
  *   se algo mudou (D-040).
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
@@ -54,13 +55,11 @@
  *   mesmas chaves da capa, com a proporção padrão 0,5 (D-056);
  *   setKanbanOptions.
  *   setFormula(csv, nome, fórmula, colunas do arquivo) cria ou troca (false
- *   se o nome é vazio, do arquivo ou de uma intenção); removeFormula;
+ *   se o nome é vazio ou do arquivo); removeFormula;
  *   setFooter(view, coluna, fórmula ou null).
  * - As funções de mudança (moveColumn, setWidth, hideColumn, showAll,
- *   addIntent, adoptIntents, renameCsv, saveViewAs,
+ *   renameCsv, saveViewAs,
  *   renameView, deleteView) mudam o objeto recebido e não leem nada de fora.
- * - adoptIntents tira das intenções as colunas que já existem no arquivo,
- *   pela mesma grafia (DEC-41), e devolve as adotadas.
  * - exampleConfig() é o exemplo da versão 1, gerado por estas funções
  *   (VIS-06); invalidExample() é o exemplo com entradas estragadas.
  *
@@ -77,7 +76,7 @@
  *
  * DEPENDÊNCIAS
  * Pode importar: view/match, view/sort, view/cards, formula/syntax
- * Não pode importar: obsidian, incisa/transport
+ * Não pode importar: obsidian
  *
  * TESTES
  * tests/config.test.ts
@@ -226,7 +225,6 @@ export interface FormulaColumn {
 }
 
 export interface CsvConfig {
-  intents: string[];
   formulas?: FormulaColumn[];
   views: Record<string, ViewConfig>;
   /** A ordem das visualizações, com "" para a sem nome; a primeira é a padrão (D-068). */
@@ -339,12 +337,7 @@ export function parseConfig(raw: unknown): ParseResult {
       problems.push(path);
       continue;
     }
-    const csv: CsvConfig = { intents: [], views: {} };
-    if (isStringList(entry.intents)) csv.intents = [...new Set(entry.intents.filter((s) => s.trim() !== ""))];
-    else if (entry.intents !== undefined) {
-      config.quarantine.push({ path: `csvs/${path}/intents`, value: entry.intents });
-      problems.push(`${path} (intents)`);
-    }
+    const csv: CsvConfig = { views: {} };
     if (Array.isArray(entry.formulas) && entry.formulas.every(isFormulaColumn)) {
       const formulas = entry.formulas.filter((f, i) => entry.formulas !== undefined && (entry.formulas as FormulaColumn[]).findIndex((g) => g.name === f.name) === i);
       if (formulas.length > 0) csv.formulas = formulas.map((f) => ({ name: f.name, formula: f.formula }));
@@ -378,28 +371,28 @@ export function serialize(config: PluginConfig): Record<string, unknown> {
   const csvs: Record<string, unknown> = {};
   for (const [path, csv] of Object.entries(config.csvs)) {
     const formulas = csv.formulas ?? [];
-    if (csv.intents.length === 0 && formulas.length === 0 && Object.keys(csv.views).length === 0) continue;
-    csvs[path] = { intents: csv.intents, ...(formulas.length > 0 ? { formulas } : {}), views: csv.views, ...(csv.order && csv.order.length > 0 ? { order: csv.order } : {}) };
+    if (formulas.length === 0 && Object.keys(csv.views).length === 0) continue;
+    csvs[path] = { ...(formulas.length > 0 ? { formulas } : {}), views: csv.views, ...(csv.order && csv.order.length > 0 ? { order: csv.order } : {}) };
   }
   return { schema: SCHEMA, formulaSyntax: SYNTAX_VERSION, csvs, ...(config.quarantine.length > 0 ? { quarantine: config.quarantine } : {}) };
 }
 
 export function csvConfig(config: PluginConfig, path: string): CsvConfig {
-  return (config.csvs[path] ??= { intents: [], views: {} });
+  return (config.csvs[path] ??= { views: {} });
 }
 
 export function viewConfig(config: PluginConfig, path: string, name: string): ViewConfig {
   return (csvConfig(config, path).views[name] ??= emptyView());
 }
 
-export function displayColumns(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[], formulas: readonly string[] = []): string[] {
+export function displayColumns(view: ViewConfig, fileColumns: readonly string[], formulas: readonly string[] = []): string[] {
   const hidden = new Set(view.hidden);
-  return columnOrder(view, fileColumns, intents, formulas).filter((c) => !hidden.has(c));
+  return columnOrder(view, fileColumns, formulas).filter((c) => !hidden.has(c));
 }
 
 /** A ordem de todas as colunas da visualização, as escondidas no lugar delas (o menu Propriedades, D-067). */
-export function columnOrder(view: ViewConfig, fileColumns: readonly string[], intents: readonly string[], formulas: readonly string[] = []): string[] {
-  const known = new Set([...fileColumns, ...intents, ...formulas]);
+export function columnOrder(view: ViewConfig, fileColumns: readonly string[], formulas: readonly string[] = []): string[] {
+  const known = new Set([...fileColumns, ...formulas]);
   const seen = new Set<string>();
   const order: string[] = [];
   const push = (name: string) => {
@@ -410,7 +403,6 @@ export function columnOrder(view: ViewConfig, fileColumns: readonly string[], in
   };
   for (const c of view.columns) push(c.name);
   for (const c of fileColumns) push(c);
-  for (const c of intents) push(c);
   for (const c of formulas) push(c);
   return order;
 }
@@ -464,18 +456,6 @@ export function hideAll(view: ViewConfig, columns: readonly string[]): void {
   view.hidden = [...new Set([...view.hidden, ...columns])];
 }
 
-export function addIntent(csv: CsvConfig, column: string): boolean {
-  if (column.trim() === "" || csv.intents.includes(column)) return false;
-  csv.intents.push(column);
-  return true;
-}
-
-export function adoptIntents(csv: CsvConfig, fileColumns: readonly string[]): string[] {
-  const adopted = csv.intents.filter((c) => fileColumns.includes(c));
-  csv.intents = csv.intents.filter((c) => !fileColumns.includes(c));
-  return adopted;
-}
-
 /** A coluna de fórmula nova ou com a fórmula trocada; false se o nome é vazio ou de outra coluna. */
 export function setFormula(csv: CsvConfig, name: string, formula: string, taken: readonly string[]): boolean {
   const formulas = (csv.formulas ??= []);
@@ -484,7 +464,7 @@ export function setFormula(csv: CsvConfig, name: string, formula: string, taken:
     existing.formula = formula;
     return true;
   }
-  if (name.trim() === "" || taken.includes(name) || csv.intents.includes(name)) return false;
+  if (name.trim() === "" || taken.includes(name)) return false;
   formulas.push({ name, formula });
   return true;
 }
@@ -532,10 +512,6 @@ export function setFooter(view: ViewConfig, column: string, formula: string | nu
   else delete view.footer;
 }
 
-export function removeIntent(csv: CsvConfig, column: string): void {
-  csv.intents = csv.intents.filter((c) => c !== column);
-}
-
 /** Troca uma coluna por outra em toda a configuração do CSV (D-040); devolve se algo mudou. */
 export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boolean {
   const before = JSON.stringify(csv);
@@ -556,7 +532,6 @@ export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boo
     if (view.image) view.image = name(view.image);
   }
   if (csv.formulas) csv.formulas = csv.formulas.map((f) => ({ name: name(f.name), formula: renameReference(f.formula, from, to) }));
-  csv.intents = csv.intents.map(name);
   return JSON.stringify(csv) !== before;
 }
 
@@ -685,11 +660,8 @@ export function viewNames(csv: CsvConfig | undefined): string[] {
 export function exampleConfig(): Record<string, unknown> {
   const config = emptyConfig();
   const books = csvConfig(config, "Pasta/Livros.csv");
-  addIntent(books, "status");
-  addIntent(books, "nota");
-  adoptIntents(books, ["autor", "ano", "tags", "nota"]);
   const main = viewConfig(config, "Pasta/Livros.csv", "");
-  moveColumn(main, displayColumns(main, ["autor", "ano", "tags"], books.intents), 1, 0);
+  moveColumn(main, displayColumns(main, ["autor", "ano", "tags", "status"]), 1, 0);
   setWidth(main, "autor", 220);
   hideColumn(main, "tags");
   main.sort = [{ column: "ano", desc: true }];
@@ -700,14 +672,14 @@ export function exampleConfig(): Record<string, unknown> {
   return serialize(config);
 }
 
-/** O exemplo inválido (VIS-06): uma visualização e as intenções estragadas, uma visualização boa. */
+/** O exemplo inválido (VIS-06): uma visualização e as fórmulas estragadas, uma visualização boa. */
 export function invalidExample(): Record<string, unknown> {
   const good = exampleConfig() as { csvs: Record<string, { views: Record<string, unknown> }> };
   const books = good.csvs["Pasta/Livros.csv"]!;
   return {
     schema: SCHEMA,
     csvs: {
-      "Pasta/Livros.csv": { intents: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: { field: "ano", op: "between", value: "1" } } } },
+      "Pasta/Livros.csv": { formulas: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: { field: "ano", op: "between", value: "1" } } } },
       "Gastos.csv": 7,
     },
   };

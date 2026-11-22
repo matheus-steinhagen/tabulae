@@ -13,13 +13,13 @@
  * CONTRATO
  * - npm run bench:formulas [-- --reps=N]: grava
  *   bench/results/<cpu>-<data>-formulas.json e imprime o resumo.
- * - Os dados são os da medição (expensesCsv), lidos em memória sem o incisa
- *   (o custo da leitura é o da S-23/S-26; aqui só o do motor).
+ * - Os dados são os da medição (expensesCsv), lidos em memória por
+ *   data/csv; o tempo medido é só o do motor.
  * - Três colunas de fórmula por linha (conta, SE com texto, ANO de data) e
  *   o rodapé SUM([valor]), sobre todas as linhas.
  *
  * DEPENDÊNCIAS
- * Pode importar: formula/load, formula/engine, grid/table
+ * Pode importar: formula/load, formula/engine, data/csv, data/table
  * Não pode importar: obsidian
  *
  * TESTES
@@ -38,7 +38,8 @@
 
 import { cpus } from "node:os";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { buildTable, type IncisaRecord, type Table } from "../src/grid/table.js";
+import { parseCsv } from "../src/data/csv.js";
+import { buildTable, type Table } from "../src/data/table.js";
 import { expensesCsv } from "./data.js";
 
 const reps = Number(process.argv.find((a) => a.startsWith("--reps="))?.slice(7) ?? 5);
@@ -46,13 +47,9 @@ const gc = (globalThis as { gc?: () => void }).gc;
 const now = () => performance.now();
 
 function table(rows: number): Table {
-  const [header, ...lines] = expensesCsv(rows).trim().split("\n");
-  const columns = header!.split(",");
-  const records: IncisaRecord[] = lines.map((line, i) => {
-    const cells = line.split(",");
-    return { ref: `/b/Gastos.csv:${i + 2}`, hash: String(i), fields: Object.fromEntries(columns.map((c, k) => [c, cells[k]!])) };
-  });
-  return buildTable("/b/Gastos.csv", columns, records);
+  const r = parseCsv(expensesCsv(rows));
+  if (r.kind !== "ok") throw new Error(r.reason);
+  return buildTable(r.doc.header, r.doc.rows);
 }
 
 function stats(values: number[]) {
