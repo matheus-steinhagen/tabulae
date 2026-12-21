@@ -27,7 +27,8 @@
  *     com o filtro da visualização;
  *   - columns: as colunas mostradas, na ordem, separadas por vírgula ou em
  *     lista (sem ela, as da visualização);
- *   - limit: quantas linhas mostrar (padrão DEFAULT_LIMIT).
+ *   - limit: quantas linhas mostrar, no lugar do limite da visualização
+ *     (sem ele, o da visualização; D-088).
  *   Outra chave é erro (embed.bad_key), com as chaves que valem.
  * - blockWhere(filtro, tabela, fórmulas, texto da fórmula, tipo da coluna,
  *   nota, host) devolve o teste de cada linha: a coluna pelo tipo dela no
@@ -48,7 +49,7 @@
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086.
+ * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086, D-088.
  *
  * NOTAS PARA IA
  * O filtro é o do Bases, nunca uma sintaxe própria; a antiga filter: de uma
@@ -58,13 +59,13 @@
  * L-01 (2026-11-11): o bloco mostra no máximo DEFAULT_LIMIT linhas, a
  *   menos que limit: diga outro número. Por quê: a nota é lida, não
  *   rolada como a grade; 30 mil linhas numa nota travariam o Celeron, e o
- *   resto está a um clique, na grade. Status: ativa.
+ *   resto está a um clique, na grade. Status: revogada → D-088 (o bloco é a
+ *   grade, que desenha só o que se vê e rola; sem limit, todas as linhas,
+ *   como no Bases).
  */
 
 import { listOf, type Table } from "../data/table.js";
 import { compileFilter, fromText, testFilter, type ExprHost, type FileInfo, type Filter, type RowScope, type Value } from "./expr.js";
-
-export const DEFAULT_LIMIT = 100;
 
 const KEYS = ["source", "view", "filters", "columns", "limit"];
 
@@ -73,7 +74,8 @@ export interface Block {
   view: string;
   filters: Filter | null;
   columns: string[] | null;
-  limit: number;
+  /** null: sem limite próprio, vale o da visualização. */
+  limit: number | null;
 }
 
 export type BlockError = { kind: "error"; key: string; values: Record<string, string>; reason?: { key: string; values: Record<string, string> } };
@@ -102,7 +104,7 @@ function scalar(v: unknown): string | null {
 }
 
 export function readBlock(data: unknown): { kind: "ok"; block: Block } | BlockError {
-  const block: Block = { source: "", view: "", filters: null, columns: null, limit: DEFAULT_LIMIT };
+  const block: Block = { source: "", view: "", filters: null, columns: null, limit: null };
   if (data === null || data === undefined) return { kind: "error", key: "embed.no_source", values: {} };
   if (typeof data !== "object" || Array.isArray(data)) return { kind: "error", key: "embed.bad_key", values: { key: String(data), keys: KEYS.join(", ") } };
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {

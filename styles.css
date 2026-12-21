@@ -55,7 +55,9 @@
 .tabulae-embed-table table { border-collapse: collapse; font-size: var(--font-ui-small); }
 .tabulae-embed-table th, .tabulae-embed-table td { padding: var(--size-2-1) var(--size-4-2); border: 1px solid var(--background-modifier-border); white-space: nowrap; }
 .tabulae-embed-message, .tabulae-embed-more { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-2-2) 0; }
-.tabulae-embed-open { margin-top: var(--size-2-2); }
+/* O bloco numa nota é a grade (D-088): até 480 px de altura, e rola por dentro. */
+.tabulae-embed-grid { display: flex; flex-direction: column; max-height: 480px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
+.tabulae-embed-grid .tabulae-grid { flex: 1 1 auto; min-height: 0; }
 .tabulae-hover { padding: var(--size-4-2); max-width: 640px; overflow: auto; }
 .tabulae-hover-title { font-weight: var(--font-semibold); margin-bottom: var(--size-2-2); }
 .tabulae-convert-preview { max-height: 14em; overflow: auto; font-size: var(--font-ui-small); background: var(--background-secondary); padding: var(--size-4-2); }

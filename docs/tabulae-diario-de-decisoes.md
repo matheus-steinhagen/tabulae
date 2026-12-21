@@ -306,6 +306,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-84 | **O filtro do bloco ` ```tabulae ` é o do Bases:** recuado, com `and`, `or` e `not`, e com todos os recursos que o Bases oferece (as expressões, as funções e os métodos), para não haver mais problema com a sintaxe. Uma linguagem parecida com SQL foi considerada e recusada. Decisão do Stein, 2026-12-21 |
 | DEC-85 | **O tabulae é o mais fiel possível ao Bases.** O que o filtro do bloco fazia diferente do Bases foi corrigido para ser igual (a data sem aspas, a coluna que não existe, a célula vazia comparada com o texto vazio, o texto comparado com a data); a ideia de `![[imagem]]` mostrar a imagem na célula foi descartada, porque o Bases não faz isso. Decisão do Stein, 2026-12-21 |
 | DEC-86 | **A ordem das colunas se muda clicando e arrastando o cabeçalho, e muda também no CSV**, não só na visualização. Decisão do Stein, 2026-12-21 |
+| DEC-87 | **O bloco ```tabulae edita os dados**, com a mesma grade do arquivo aberto (a opção A), e não só uma edição de célula; junto, a divisão do `gridView.ts` (P-34). Decisão do Stein, 2026-12-21 |
+| DEC-88 | **O bloco é só o conteúdo, sem a barra e sem configurar a visualização**: a visualização se escolhe no YAML (`view:`), entre as que a pessoa já configurou no arquivo. Decisão do Stein, 2026-12-21 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -768,4 +770,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.30 | 2026-11-22 | DEC-80 a DEC-82: a independência começa; as três escolhas; o plugin puro |
 | 1.31 | 2026-12-21 | DEC-83: o link em qualquer valor, apagado quando a nota não existe |
 | 1.32 | 2026-12-21 | DEC-84: o filtro do bloco é o do Bases |
-| 1.33 | 2026-12-21 | DEC-85: o mais fiel possível ao Bases; DEC-86: arrastar a coluna muda o CSV |
+| 1.33 | 2026-12-21 | DEC-85: o mais fiel possível ao Bases; DEC-86: arrastar a coluna muda o CSV; DEC-87: o bloco edita; DEC-88: o bloco é só o conteúdo |

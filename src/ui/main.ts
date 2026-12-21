@@ -39,7 +39,7 @@
  *   valor ficar apagado ou aceso conforme a nota existe (D-085).
  *
  * DEPENDÊNCIAS
- * Pode importar: ui/gridView, ui/locale, ui/measure, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config
+ * Pode importar: ui/gridView, ui/grid, ui/locale, ui/measure, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config
  * Não pode importar: data/table
  *
  * TESTES
@@ -60,7 +60,8 @@
  */
 
 import { debounce, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
-import { GridView, VIEW_TYPE, WIDTH_STEP, type GridHost } from "./gridView.js";
+import { GridView, VIEW_TYPE } from "./gridView.js";
+import { liveGrids, WIDTH_STEP, type Grid, type GridHost } from "./grid.js";
 import { t, tn } from "./locale.js";
 import { askConvert, askText } from "./modals.js";
 import { blockErrorText, blockUnderCursor, parseBlockText, previewUnderCursor, refreshEmbeds, registerEmbeds, type EmbedHost } from "./embed.js";
@@ -98,15 +99,12 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     // Uma cópia de conflito do Syncthing chega ou sai como outro arquivo da pasta: as grades conferem de novo (D-036).
     const recheck = (file: unknown) => {
       if (!(file instanceof TFile) || file.extension !== "csv") return;
-      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-        const view = leaf.view;
-        if (view instanceof GridView && view.file && view.file !== file && view.file.parent === file.parent) void view.checkConflicts();
-      }
+      for (const grid of liveGrids) if (grid.file && grid.file !== file && grid.file.parent === file.parent) grid.checkConflicts();
     };
     // Um arquivo que nasce, some ou muda de nome muda quais links existem: grades e blocos redesenham, uma vez por rajada (D-085).
     const relink = debounce(
       () => {
-        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) if (leaf.view instanceof GridView) leaf.view.repaintLinks();
+        for (const grid of liveGrids) grid.repaintLinks();
         refreshEmbeds();
       },
       RELINK_MS,
@@ -127,6 +125,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     const embedHost: EmbedHost = {
       readCache: () => this.cache!,
       config: () => this.store!.config,
+      gridHost: () => this,
       openCsv: (file, view) => this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false),
     };
     registerEmbeds(this, embedHost);
@@ -199,7 +198,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         return true;
       },
     });
-    const gridActions: [string, (view: GridView) => Promise<void>][] = [
+    const gridActions: [string, (view: Grid) => Promise<void>][] = [
       ["add-row", (v) => v.addRow()],
       ["delete-row", (v) => v.deleteRow()],
       ["edit-row", (v) => v.editRow()],
@@ -291,17 +290,17 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     return this.store!;
   }
 
-  viewConfigChanged(source: GridView): void {
+  viewConfigChanged(source: Grid): void {
     this.refreshGrids(source);
   }
 
-  /** Redesenha as grades abertas (menos a que mudou, que já se redesenhou) e os blocos embutidos. */
-  private refreshGrids(source: GridView | null): void {
+  /**
+   * Redesenha as grades abertas, nos painéis e nos blocos (menos a que mudou,
+   * que já se redesenhou), e os blocos que ainda mostram um aviso.
+   */
+  private refreshGrids(source: Grid | null): void {
     refreshEmbeds();
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      const view = leaf.view;
-      if (view instanceof GridView && view !== source && (!source || view.file === source.file)) view.refresh();
-    }
+    for (const grid of liveGrids) if (grid !== source && (!source || grid.file === source.file)) grid.refresh();
   }
 
   readCache(): ReadCache {
@@ -356,14 +355,16 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     if (--shared.users <= 0) this.sessions.delete(file);
   }
 
-  changedCountUpdated(view: GridView): void {
+  changedCountUpdated(view: Grid): void {
     if (view === this.activeGrid()) this.refreshStatus();
   }
 
   /** A grade da área principal usada por último (não a folha ativa: um clique na barra lateral não a esconde). */
-  private activeGrid(): GridView | null {
+  private activeGrid(): Grid | null {
+    // A grade do bloco de uma nota vale enquanto tem o foco (D-088).
+    for (const grid of liveGrids) if (grid.embedded && grid.focusEl.contains(document.activeElement)) return grid;
     const view = this.app.workspace.getMostRecentLeaf()?.view;
-    return view instanceof GridView ? view : null;
+    return view instanceof GridView ? view.grid : null;
   }
 
   private refreshStatus(): void {
@@ -379,7 +380,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.statusEl.show();
   }
 
-  private async measure(view: GridView): Promise<void> {
+  private async measure(view: Grid): Promise<void> {
     if (this.measuring) {
       new Notice(t("measure.busy"));
       return;

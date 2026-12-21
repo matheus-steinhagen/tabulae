@@ -25,7 +25,7 @@
  *   (nada é gravado): os números seriam de dois arquivos.
  *
  * DEPENDÊNCIAS
- * Pode importar: ui/gridView, ui/files, data/session, data/table
+ * Pode importar: ui/grid, ui/files, data/session, data/table
  * Não pode importar: ui/main
  *
  * TESTES
@@ -50,7 +50,7 @@
  */
 
 import type { App } from "obsidian";
-import type { GridView } from "./gridView.js";
+import type { Grid } from "./grid.js";
 import { vaultFile } from "./files.js";
 import { CsvSession } from "../data/session.js";
 import { isList, rowCount } from "../data/table.js";
@@ -70,7 +70,7 @@ export function stats(values: number[]): Stats {
   return { n: s.length, median: at(0.5), p95: at(0.95), min: s[0]!, max: s[s.length - 1]! };
 }
 
-export async function measureView(app: App, view: GridView, reps: number): Promise<Record<string, unknown> | null> {
+export async function measureView(app: App, view: Grid, reps: number): Promise<Record<string, unknown> | null> {
   const file = view.file;
   if (!file) return null;
   const moved = () => view.file !== file;

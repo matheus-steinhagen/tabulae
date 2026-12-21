@@ -17,7 +17,9 @@ source: Eventos
 ```
 ````
 
-A nota mostra a tabela do `Eventos.csv`, só para ler, com até 100 linhas e o botão "Abrir no tabulae".
+A nota mostra o conteúdo do `Eventos.csv` na mesma grade de quando você abre o arquivo, sem a barra de cima: dá para editar as células, criar e apagar linhas e colunas, colar e desfazer com Ctrl+Z, com o mesmo teclado. O que você muda no bloco aparece na hora no CSV aberto em outra aba, e o contrário. O bloco vai até 480 px de altura e rola por dentro.
+
+O bloco não configura a visualização: ordenar, agrupar, filtrar, esconder colunas e mudar larguras se faz no arquivo aberto, numa visualização com nome, e o bloco a escolhe pela chave `view:`. O que o bloco escreve (`filters`, `columns`, `limit`) vale só nele. Para abrir o CSV numa aba, use o comando "Abrir o CSV do bloco sob o cursor".
 
 O bloco é **YAML**, como um arquivo `.base` do Obsidian: cada linha é `chave: valor`, e o que pertence a uma chave fica **recuado** embaixo dela.
 
@@ -31,7 +33,7 @@ O bloco é **YAML**, como um arquivo `.base` do Obsidian: cada linha é `chave: 
 | `view` | Uma visualização do CSV, criada na grade. Sem ela, a padrão | `view: Próximos` |
 | `filters` | O filtro, na linguagem do Bases (seções 3 a 6) | veja abaixo |
 | `columns` | Só estas colunas, nesta ordem | `columns: Data, Tipo, Cidade` |
-| `limit` | Quantas linhas mostrar (padrão 100) | `limit: 20` |
+| `limit` | Quantas linhas mostrar (sem ela, o limite da visualização, se houver) | `limit: 20` |
 
 Outra chave dá o aviso "Chave desconhecida", com a lista das que valem. A antiga `filter:` (no singular, uma por linha) não existe mais.
 
@@ -336,6 +338,10 @@ filters: Contato == this
 | "O CSV X não existe na vault" | Confira o nome e a pasta |
 | "A visualização X não existe" | Confira o nome em `view:` |
 | "Filtro não entendido: … (motivo)" | O motivo diz o que corrigir, por exemplo "faltou )", "o método nada() não existe para string", "um texto entre aspas não foi fechado" |
+| "A coluna X não existe em …" (na faixa da grade) | Confira o nome em `columns:` |
+| "No bloco, a visualização vem da chave view:" | Configure a visualização no arquivo aberto e escolha-a no bloco com `view:` |
+
+O filtro não entendido e a coluna que não existe aparecem na faixa, no alto da grade; os outros avisos aparecem no lugar da grade.
 
 ---
 

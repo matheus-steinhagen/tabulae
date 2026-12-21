@@ -2,19 +2,21 @@
  * src/ui/embed.ts
  *
  * O QUE É
- * O bloco ```tabulae numa nota (só leitura) e a prévia ao passar o mouse
- * sobre um link de .csv: as duas desenham uma tabela HTML simples a partir
- * da leitura compartilhada.
+ * O bloco ```tabulae numa nota, que monta nele a grade (ui/grid), a mesma
+ * do painel, com edição; e a prévia ao passar o mouse sobre um link de
+ * .csv, que desenha uma tabela HTML simples, só para ler, a partir da
+ * leitura compartilhada.
  *
  * POR QUE EXISTE
- * O bloco embutido é a DEC-06 (EMB-01); a prévia é a GRA-13, porque a
- * prévia de página do Obsidian não desenha .csv (F-06). Os dois só leem: a
- * leitura é a do ReadCache, uma por CSV (EMB-02, VIS-05), refeita quando o
- * arquivo muda.
+ * O bloco embutido é a DEC-06 (EMB-01), e edita como a visualização
+ * embutida do Bases (DEC-87); a prévia é a GRA-13, porque a prévia de
+ * página do Obsidian não desenha .csv (F-06), e só lê, pelo ReadCache, uma
+ * leitura por CSV (EMB-02, VIS-05), refeita quando o arquivo muda.
  *
  * CONTRATO
  * - EmbedHost: o que o plugin dá aos dois (o ReadCache, pelo caminho do
- *   arquivo na vault, a configuração e abrir o CSV).
+ *   arquivo na vault, o GridHost da grade do bloco, a configuração e abrir
+ *   o CSV).
  * - Sem visualização (o bloco sem view, o link sem #), vale a padrão do
  *   CSV, a primeira da ordem (D-068).
  * - registerEmbeds(plugin, host) registra o processador do bloco e o
@@ -24,19 +26,18 @@
  *   com o ExprHost daqui: agora, o moment do Obsidian e o arquivo achado
  *   pelo link a partir da nota (file.tags, file.links, as propriedades);
  *   this é a nota que tem o bloco. A expressão que não se avalia mostra a
- *   expressão e o motivo no lugar da tabela (D-086).
- * - O bloco lê só quando aparece na tela (IntersectionObserver); se
- *   redesenha quando o CSV muda ou quando a configuração muda
- *   (refreshEmbeds); um CSV ausente, uma visualização ou coluna que não
- *   existe e um filtro inválido mostram o motivo no lugar da tabela.
- * - A tabela mostra o número da linha, as colunas e até limit
- *   linhas, com "… e mais N"; o botão abre o CSV na grade, na visualização
- *   do bloco. Cada valor passa pelo renderValue, como na grade: o valor
- *   inteiro [[link]] é clicável, apagado quando a nota não existe (D-085).
+ *   expressão e o motivo na faixa da grade (D-086, D-088).
+ * - O bloco monta a grade só quando aparece na tela (IntersectionObserver),
+ *   só o conteúdo, sem a barra (D-089), com o filtro, as colunas e o limite
+ *   dele por cima da visualização (D-088); a grade divide a sessão com os painéis do mesmo CSV e se
+ *   redesenha sozinha. refreshEmbeds refaz o bloco que mostra um aviso
+ *   (o CSV ausente, a visualização que não existe, o YAML recusado), e o
+ *   que já mostra a grade do mesmo CSV fica como está.
  * - A prévia mostra as primeiras PREVIEW_ROWS linhas da visualização
- *   padrão (ou da citada no subcaminho do link).
+ *   padrão (ou da citada no subcaminho do link). Cada valor passa pelo
+ *   renderValue, como na grade (D-085).
  * - A fórmula que cita outro CSV (Compras[valor], 'Pasta/Compras'[valor])
- *   calcula no bloco e na prévia como na grade: o arquivo é achado pela regra
+ *   calcula na prévia como na grade: o arquivo é achado pela regra
  *   de links a partir do CSV do bloco, lido pela leitura compartilhada, e o
  *   bloco se redesenha quando ele muda; sem o arquivo ou a coluna, #REF!
  *   (D-066, D-074).
@@ -48,7 +49,7 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: data/readCache, data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/locale, ui/value, ui/types, view/expr
+ * Pode importar: data/readCache, data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/grid, ui/locale, ui/value, ui/types, view/expr
  * Não pode importar: data/session, ui/gridView
  *
  * TESTES
@@ -56,13 +57,13 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077, D-085, D-086. DEC-84.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077, D-085, D-086, D-088, D-089. DEC-84, DEC-87, DEC-88.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
  * on(nome) genérico, como na sondagem (F-06).
- * O bloco usa a mesma projeção da grade (filtro, ordem, fórmulas), nunca
- * uma regra própria. O motor das fórmulas só carrega se o CSV tem fórmula
+ * O bloco é a grade, nunca uma tabela própria com outro jeito de editar; a
+ * prévia usa a mesma projeção da grade (filtro, ordem, fórmulas). O motor das fórmulas só carrega se o CSV tem fórmula
  * (formula/load).
  *
  * DIÁRIO DE DECISÕES
@@ -75,9 +76,10 @@
 import { getAllTags, MarkdownRenderChild, HoverPopover, Modal, moment, parseYaml, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { ReadCache } from "../data/readCache.js";
 import type { Table } from "../data/table.js";
-import { resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
+import { defaultView, resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
+import { Grid, type GridHost } from "./grid.js";
 import { blockWhere, linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
-import { ExprError, type ExprHost, type FileInfo } from "../view/expr.js";
+import type { ExprHost, FileInfo } from "../view/expr.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
 import { citedTables, resolveCsv } from "./external.js";
@@ -89,6 +91,8 @@ const PREVIEW_ROWS = 8;
 
 export interface EmbedHost {
   readCache(): ReadCache;
+  /** O que a grade do bloco usa do plugin: a sessão dividida, a configuração, os avisos (D-088). */
+  gridHost(): GridHost;
   config(): PluginConfig;
   openCsv(file: TFile, view: string): Promise<void>;
 }
@@ -128,26 +132,18 @@ async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: re
   return { tables, paths };
 }
 
-/** Desenha a tabela de uma visualização (o bloco e a prévia). */
-type Where = (table: Table, formulaNames: string[], formulaText: (row: number, k: number) => string) => (row: number) => boolean;
-
-function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>, where: Where | null = null): string | null {
+/** Desenha a tabela de uma visualização, só para ler (a prévia do link). */
+function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, externals: ReadonlyMap<string, Table | null>): void {
   const usable = engine ? formulas.filter((f) => !table.columns.includes(f.name)) : [];
   const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable, externals) : null;
   const texts = { yes: t("formula.true"), no: t("formula.false") };
   const formulaText = (row: number, k: number) => (sheet && engine ? engine.display(sheet.value(row, k), texts) : "");
-  const proj = project(table, view, usable.map((f) => f.name), formulaText, where ? { where: where(table, usable.map((f) => f.name), formulaText) } : {});
-  let shown = proj.columns;
-  if (columns) {
-    const missing = columns.find((c) => !proj.columns.some((p) => p.name === c) && !table.columns.includes(c));
-    if (missing !== undefined) return missing;
-    const all = project(table, { ...view, hidden: [] }, usable.map((f) => f.name), formulaText).columns;
-    shown = columns.map((c) => all.find((p) => p.name === c)!).filter((c) => c !== undefined);
-  }
+  const proj = project(table, view, usable.map((f) => f.name), formulaText);
+  const shown = proj.columns;
   el.empty();
   if (proj.rows.length === 0 && table.columns.length === 0) {
     el.createDiv({ cls: "tabulae-embed-message", text: t("hover.empty") });
-    return null;
+    return;
   }
   const wrap = el.createDiv({ cls: "tabulae-embed-table" });
   const html = wrap.createEl("table");
@@ -162,17 +158,19 @@ function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view
   }
   const rest = proj.rows.length - limit;
   if (rest > 0) el.createDiv({ cls: "tabulae-embed-more", text: tn("embed.more", rest, { n: rest }) });
-  return null;
 }
 
+/**
+ * O bloco numa nota: a mesma grade do painel (ui/grid), montada quando o
+ * bloco aparece na tela, com o filtro, as colunas e o limite do bloco por
+ * cima da visualização (DEC-87, D-088). Sem o CSV ou sem a visualização, o
+ * motivo no lugar da grade.
+ */
 class EmbedChild extends MarkdownRenderChild {
   private visible = false;
-  private stop: (() => void) | null = null;
-  /** Ouvir os outros CSVs que as fórmulas citam: quando um muda, o bloco se redesenha (D-074). */
-  private stopExternals: (() => void) | null = null;
   private observer: IntersectionObserver | null = null;
   private body: HTMLElement;
-  private generation = 0;
+  private grid: Grid | null = null;
 
   constructor(
     el: HTMLElement,
@@ -199,8 +197,6 @@ class EmbedChild extends MarkdownRenderChild {
   onunload(): void {
     live.delete(this);
     this.observer?.disconnect();
-    this.stop?.();
-    this.stopExternals?.();
   }
 
   private block(): Block | null {
@@ -212,61 +208,58 @@ class EmbedChild extends MarkdownRenderChild {
     return parsed.block;
   }
 
+  /** Tira a grade montada (a sessão volta ao plugin). */
+  private drop(): void {
+    if (this.grid) this.removeChild(this.grid);
+    this.grid = null;
+  }
+
+  /** Monta a grade, ou mostra o motivo; a grade já montada no mesmo CSV fica (ela se redesenha sozinha). */
   render(): void {
     if (!this.visible) return;
     const block = this.block();
-    if (!block) return;
+    if (!block) {
+      this.drop();
+      return;
+    }
     const file = resolveCsv(this.app, block.source, this.notePath);
     if (!file) {
+      this.drop();
       message(this.body, t("embed.missing", { source: block.source }));
       return;
     }
-    this.stop?.();
-    this.stop = this.host.readCache().subscribe(file.path, () => this.render());
-    const generation = ++this.generation;
+    if (this.grid?.file === file) return;
     const csv = this.host.config().csvs[file.path];
     // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
-    const base = resolveView(csv, block.view)?.view;
-    if (!base) {
+    if (!resolveView(csv, block.view)) {
+      this.drop();
       message(this.body, t("embed.unknown_view", { view: block.view, source: file.path }));
       return;
     }
-    const view = base;
-    const formulas = csv?.formulas ?? [];
+    this.drop();
+    this.body.empty();
+    const holder = this.body.createDiv({ cls: "tabulae-embed-grid" });
     const filters = block.filters;
-    const where: Where | null = filters
-      ? (table, formulaNames, formulaText) => {
-          const note = this.app.vault.getAbstractFileByPath(this.notePath);
-          const self = note instanceof TFile ? fileInfo(this.app, note) : null;
-          return blockWhere(filters, table, formulaNames, formulaText, (c) => columnType(this.app, c), self, exprHost(this.app, this.notePath));
-        }
-      : null;
-    const engine = formulas.length > 0 ? loadEngine() : Promise.resolve(null);
-    void Promise.all([this.host.readCache().get(file.path), engine, readExternals(this.app, this.host, file, formulas)]).then(
-      ([table, loaded, externals]) => {
-        if (generation !== this.generation) return;
-        this.stopExternals?.();
-        const stops = externals.paths.map((p) => this.host.readCache().subscribe(p, () => this.render()));
-        this.stopExternals = () => stops.forEach((stop) => stop());
-        let missing: string | null;
-        try {
-          missing = drawTable(this.app, file.path, this.body, table, view, formulas, loaded, block.limit, block.columns, externals.tables, where);
-        } catch (e) {
-          // O filtro vem da nota: qualquer falha dele mostra o motivo no lugar da tabela, nunca um bloco em branco.
-          if (e instanceof ExprError) message(this.body, t("embed.bad_filter", { filter: e.statement, reason: t(`expr.${e.code}`, e.args) }));
-          else message(this.body, t("embed.failed", { source: file.path, reason: e instanceof Error ? e.message : String(e) }));
-          return;
-        }
-        if (missing !== null) message(this.body, t("embed.unknown_column", { column: missing, source: file.path }));
-        else {
-          const open = this.body.createEl("button", { cls: "tabulae-embed-open", text: t("embed.open") });
-          open.addEventListener("click", () => void this.host.openCsv(file, block.view));
-        }
+    const grid = new Grid(this.app, holder, this.host.gridHost(), {
+      block: {
+        where: filters
+          ? (table, formulaNames, formulaText) => {
+              const note = this.app.vault.getAbstractFileByPath(this.notePath);
+              const self = note instanceof TFile ? fileInfo(this.app, note) : null;
+              return blockWhere(filters, table, formulaNames, formulaText, (c) => columnType(this.app, c), self, exprHost(this.app, this.notePath));
+            }
+          : null,
+        columns: block.columns,
+        limit: block.limit,
+        source: file.path,
       },
-      (e: unknown) => {
-        if (generation === this.generation) message(this.body, t("embed.failed", { source: file.path, reason: e instanceof Error ? e.message : String(e) }));
-      },
-    );
+    });
+    grid.viewName = block.view === "" ? defaultView(csv) : block.view;
+    this.grid = this.addChild(grid);
+    grid.open(file).catch((e: unknown) => {
+      this.drop();
+      message(this.body, t("embed.failed", { source: file.path, reason: e instanceof Error ? e.message : String(e) }));
+    });
   }
 }
 
@@ -338,7 +331,7 @@ function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, vi
   }
   const formulas = csv?.formulas ?? [];
   void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
-    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, null, externals.tables),
+    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, externals.tables),
     (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
   );
 }

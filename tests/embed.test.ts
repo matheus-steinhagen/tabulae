@@ -1,7 +1,7 @@
 // O bloco ```tabulae (especificação 7; EMB-01; D-031; DEC-84, D-086).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockWhere, linkAt, readBlock, splitLink, untab, viewOfSubpath, DEFAULT_LIMIT } from "../src/view/embed.js";
+import { blockWhere, linkAt, readBlock, splitLink, untab, viewOfSubpath } from "../src/view/embed.js";
 import { ExprError, type ExprHost } from "../src/view/expr.js";
 import { tableOf } from "./tables.js";
 
@@ -20,7 +20,7 @@ test("lê as chaves do YAML; o filters é o do Bases", () => {
   const listed = readBlock({ source: "Livros.csv", columns: ["autor", "ano"] });
   assert.ok(listed.kind === "ok");
   assert.deepEqual(listed.block.columns, ["autor", "ano"], "columns também em lista");
-  assert.equal(listed.block.limit, DEFAULT_LIMIT);
+  assert.equal(listed.block.limit, null, "sem limit, vale o da visualização (D-088)");
   assert.equal(listed.block.filters, null);
 });
 

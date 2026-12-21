@@ -377,7 +377,7 @@ A referência a uma célula de outro CSV (`Compras[@valor]`, P-04); o número fi
 
 ### 7.1 Para quê
 
-Uma tabela de CSV dentro de uma nota, só para leitura, que se atualiza sozinha (DEC-06, EMB-01).
+Uma visualização de CSV dentro de uma nota, que se atualiza sozinha (DEC-06, EMB-01) e edita os dados com a mesma grade do arquivo aberto (DEC-87).
 
 ### 7.2 O que entra
 
@@ -401,17 +401,17 @@ limit: 20
 
 | # | Peça | Origem no diário |
 |---|---|---|
-| 1 | **O bloco é YAML**, lido pelo Obsidian, com as chaves `source:` (obrigatória; link, com ou sem `[[ ]]` e `.csv`), `view:`, `filters:`, `columns:` (por vírgula ou em lista) e `limit:` (padrão 100); outra chave é recusada, com as que valem | EMB-01, DEC-84; D-031, D-086 |
+| 1 | **O bloco é YAML**, lido pelo Obsidian, com as chaves `source:` (obrigatória; link, com ou sem `[[ ]]` e `.csv`), `view:`, `filters:`, `columns:` (por vírgula ou em lista) e `limit:` (sem ele, o limite da visualização; D-088); outra chave é recusada, com as que valem | EMB-01, DEC-84; D-031, D-086 |
 | 2 | **`filters:` é o filtro do Bases**: uma expressão, ou `and`, `or` e `not` recuados e aninhados (`not` é "nenhuma vale"; uma lista solta é `and`), com a linguagem do Bases: os operadores, as funções globais, os métodos de cada tipo, as datas e as durações (`today() - "1 week"`). Vale junto com o filtro da visualização | DEC-84; D-086 |
-| 3 | **Os nomes nas expressões**: a coluna solto, `note.x` ou `note["nome com espaço"]`; `formula.x`; `this` é a nota que tem o bloco (`this.autor`, `this.file.name`); a data sem aspas (`2026-09-10`) é data | EMB-01, F-04; D-086 |
-| 4 | **Só leitura**, com a mesma projeção da grade (filtro, ordem, colunas de fórmula); "… e mais N linhas"; o botão "Abrir no tabulae" e o comando "Abrir o CSV do bloco sob o cursor", na visualização do bloco | DEC-06, EMB-01 |
-| 5 | **A leitura compartilhada por CSV**, feita só quando o bloco aparece na tela, refeita quando o CSV muda; o bloco se redesenha também quando a configuração muda | EMB-02, VIS-05; D-026 |
-| 6 | **O motivo no lugar da tabela:** sem `source:`, CSV ausente, YAML inválido, chave ou valor que não valem, visualização ou coluna que não existe, e o filtro não entendido, com a expressão e o motivo | EMB-01; D-086 |
+| 3 | **Os nomes nas expressões**: a coluna solto, `note.x` ou `note["nome com espaço"]`; `formula.x`; `this` é a nota que tem o bloco (`this.autor`, `this.file.name`); a data vai entre aspas (`"2026-09-10"`) ou em `date()`, porque sem aspas é uma conta, como no Bases | EMB-01, F-04; DEC-85; D-086 |
+| 4 | **A grade do arquivo, com edição, só o conteúdo**: o mesmo teclado, os mesmos menus, as mesmas ordens e o mesmo desfazer do painel para os dados, rolando por dentro até 480 px; sem a barra, e nada no bloco configura a visualização (ordenar, agrupar, filtrar, colunas, larguras e visualizações só avisam): ela é a da chave `view:`, configurada no arquivo; o comando "Abrir o CSV do bloco sob o cursor" abre o CSV na visualização do bloco; os comandos agem na grade do bloco enquanto ela tem o foco | DEC-06, DEC-87, DEC-88, EMB-01; D-088, D-089 |
+| 5 | **A sessão do CSV dividida** com os painéis abertos (D-037), montada só quando o bloco aparece na tela: uma edição no bloco aparece no painel na hora, e o contrário; o bloco se redesenha também quando a configuração muda | EMB-02, VIS-05; D-026, D-088 |
+| 6 | **O motivo no lugar da grade:** sem `source:`, CSV ausente, YAML inválido, chave ou valor que não valem e visualização que não existe; na faixa da grade, a coluna do `columns:` que não existe e o filtro não entendido, com a expressão e o motivo | EMB-01; D-086, D-088 |
 
 ### 7.3 Aceite da fase 7
 
 1. `npm run check` e `npm test` passam; o bloco, o filtro e a linguagem do Bases têm testes puros (`tests/embed.test.ts`, `tests/expr.test.ts`).
-2. Na vault de teste: dois blocos do mesmo CSV numa nota (uma leitura), um bloco com `this.autor`, um bloco que se atualiza quando a grade grava, um CSV ausente e o comando que abre o CSV do bloco.
+2. Na vault de teste: dois blocos do mesmo CSV numa nota (uma leitura), um bloco com `this.autor`, um bloco que se atualiza quando a grade grava, uma célula editada no bloco que aparece no painel aberto, o Ctrl+Z no bloco, um CSV ausente e o comando que abre o CSV do bloco.
 
 ---
 
