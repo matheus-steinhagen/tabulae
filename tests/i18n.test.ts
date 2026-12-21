@@ -48,4 +48,7 @@ test("toda chave usada em src/ existe no locale", () => {
   for (const id of GRID_COMMANDS) assert.ok(`command.${id}` in messages, `command.${id}`);
   for (const op of FILTER_OPS) assert.ok(`filter.op.${op}` in messages, `filter.op.${op}`);
   for (const name of SUPPORTED) assert.ok(`function.${name.toLowerCase()}` in messages, `function.${name.toLowerCase()} (nome da função no locale)`);
+  // Os motivos de um filtro do bloco não entendido (view/expr) e as recusas do bloco (view/embed), montados em tempo de execução.
+  for (const m of readFileSync(join(ROOT, "src/view/expr.ts"), "utf8").matchAll(/ExprError\("([a-z_]+)"/g)) assert.ok(`expr.${m[1]}` in messages, `expr.${m[1]}`);
+  for (const m of readFileSync(join(ROOT, "src/view/embed.ts"), "utf8").matchAll(/key: "(embed\.[a-z_]+)"/g)) assert.ok(m[1]! in messages, m[1]!);
 });

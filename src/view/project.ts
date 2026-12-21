@@ -14,7 +14,8 @@
  * CONTRATO
  * - project(table, view, fórmulas, textoDaFórmula, opções) devolve
  *   { rows, columns, prefix, shown, matched, groups, lines, lineOf }: rows
- *   são os índices de linha da tabela que passam no filtro e na busca
+ *   são os índices de linha da tabela que passam no filtro, no teste a mais
+ *   (options.where, o filtro do bloco) e na busca
  *   (opções.search, sem acentos nem maiúsculas, em qualquer coluna mostrada:
  *   o Search do Bases), na ordem da visualização, até o limite (view.limit),
  *   sem as dos grupos recolhidos (opções.collapsed); shown tem também essas;
@@ -53,7 +54,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030, D-040, D-052, D-057, D-077.
+ * D-030, D-040, D-052, D-057, D-077, D-086.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -116,6 +117,8 @@ export interface ProjectOptions {
   search?: string;
   /** Os grupos recolhidos, pela chave. */
   collapsed?: ReadonlySet<string>;
+  /** Um teste a mais de cada linha, junto (E) com o filtro da visualização: o filtro do bloco (D-086). */
+  where?: (row: number) => boolean;
 }
 
 export interface Position {
@@ -149,7 +152,8 @@ export function project(
     const k = table.columns.includes(field) ? -1 : formulas.indexOf(field);
     return k < 0 ? undefined : formulaText(row, k);
   };
-  const filtered = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
+  const byView = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
+  const filtered = options.where ? byView.filter(options.where) : byView;
   const columns = displayColumns(view, table.columns, formulas).map((name) => {
     const file = table.columns.indexOf(name);
     return { name, file, formula: file < 0 ? formulas.indexOf(name) : -1, width: widthOf(view, name) };

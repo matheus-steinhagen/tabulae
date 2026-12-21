@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.28 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.32 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -302,6 +302,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-80 | **A independência (P-01) começa agora**, no desktop e no celular. O tabulae é um editor genérico de planilhas CSV, como o Google Sheets ou o Excel: não sabe do ecossistema do Alfred, nem do que o usuário guarda nele, nem do `@document-title`. A tela (as visualizações, tudo o que o usuário vê e usa) fica separada dos dados (ler, gravar, as fórmulas e as regras). Do ecossistema ele herda só o conceito do Obsidian, que o incisa conhece: cada coluna é uma propriedade de frontmatter, com todas as regras dela; cada linha é uma nota sem corpo; o CSV é uma coleção, como uma pasta de notas. Decisão do Stein, 2026-11-22 |
 | DEC-81 | **As três escolhas da independência** (recomendações aceitas pelo Stein, 2026-11-22): (1) a coluna criada entra no cabeçalho na hora e fica, mesmo vazia; a coluna de intenção deixa de existir; (2) o tipo da coluna é o tipo da propriedade no `.obsidian/types.json` da vault, lido e obedecido, e trocar o tipo pelo tabulae grava ali, como o Obsidian faz; (3) o desfazer é da sessão, em memória (DEC-63); o destaque do que outro programa mudou fica, pela comparação do arquivo de antes com o de agora; o painel do histórico guardado e o reverter de uma gravação antiga saem. Decisão do Stein, 2026-11-22 |
 | DEC-82 | **O tabulae é um plugin puro, autossuficiente e completo:** jamais se conecta com nada do ecossistema; não há mais manifesto nem protocolo, tudo é uma ferramenta só. O caminho é sempre o de menor código e mais desempenho, sem burocracia; a cada passo, revisar e tirar lixo, prolixidade, redundância e duplicação. Com o Stein fora, a dúvida segue a opção recomendada. Decisão do Stein, 2026-11-22 |
+| DEC-83 | **O link funciona igual em qualquer lugar onde um `[[link]]` aparece** como valor, na lista, no texto ou em qualquer outra forma, sem distinção; a nota que existe na vault dá o link ativo, e a que não existe, o link levemente apagado, como no Obsidian. Só o valor inteiro vira link; um texto com um link no meio fica texto (opção A). Decisão do Stein, 2026-12-21 |
+| DEC-84 | **O filtro do bloco ` ```tabulae ` é o do Bases:** recuado, com `and`, `or` e `not`, e com todos os recursos que o Bases oferece (as expressões, as funções e os métodos), para não haver mais problema com a sintaxe. Uma linguagem parecida com SQL foi considerada e recusada. Decisão do Stein, 2026-12-21 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -762,3 +764,5 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.28 | 2026-11-15 | DEC-77: o aceite das fases 5, 6 e 7 |
 | 1.29 | 2026-11-22 | DEC-78: a D-403 do incisa fica de fora; DEC-79: a revisão geral do código |
 | 1.30 | 2026-11-22 | DEC-80 a DEC-82: a independência começa; as três escolhas; o plugin puro |
+| 1.31 | 2026-12-21 | DEC-83: o link em qualquer valor, apagado quando a nota não existe |
+| 1.32 | 2026-12-21 | DEC-84: o filtro do bloco é o do Bases |

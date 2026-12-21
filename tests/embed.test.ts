@@ -1,35 +1,57 @@
-// O texto do bloco ```tabulae (especificação 7; EMB-01; D-031).
+// O bloco ```tabulae (especificação 7; EMB-01; D-031; DEC-84, D-086).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockFilter, linkAt, parseBlock, splitLink, viewOfSubpath, DEFAULT_LIMIT } from "../src/view/embed.js";
+import { blockWhere, linkAt, readBlock, splitLink, untab, viewOfSubpath, DEFAULT_LIMIT } from "../src/view/embed.js";
+import { ExprError, type ExprHost } from "../src/view/expr.js";
+import { tableOf } from "./tables.js";
 
-test("lê as linhas e troca this.<propriedade>", () => {
-  const r = parseBlock(`source: [[Pasta/Livros]]\nview: Emprestados\n# comentário\nfilter: autor == this.autor\nfilter: ano >= 1960\nfilter: !nota exists\nfilter: titulo contains "a b"\ncolumns: autor, ano\nlimit: 5`);
+const host: ExprHost = { now: () => new Date(2026, 11, 21).getTime(), format: () => "", relative: () => "", file: () => null };
+
+test("lê as chaves do YAML; o filters é o do Bases", () => {
+  const r = readBlock({ source: [["Pasta/Livros"]], view: "Emprestados", filters: { and: ["ano >= 1960", { or: ["autor == \"Ana\"", "autor == \"Bia\""] }] }, columns: "autor, ano", limit: 5 });
   assert.ok(r.kind === "ok");
-  assert.equal(r.block.source, "Pasta/Livros.csv");
+  assert.equal(r.block.source, "Pasta/Livros.csv", "o [[link]] sem aspas que o YAML lê como lista");
   assert.equal(r.block.view, "Emprestados");
   assert.deepEqual(r.block.columns, ["autor", "ano"]);
   assert.equal(r.block.limit, 5);
-  const f = blockFilter(r.block, (p) => (p === "autor" ? ["Ana", "Bia"] : undefined));
-  assert.deepEqual(f, {
-    kind: "ok",
-    filter: { all: [
-      { field: "autor", op: "eq", value: "Ana" },
-      { field: "ano", op: "gte", value: "1960" },
-      { field: "nota", op: "exists", value: false },
-      { field: "titulo", op: "contains", value: "a b" },
-    ] },
-  });
+  const table = tableOf(["autor", "ano"], [{ autor: "Ana", ano: "1970" }, { autor: "Bia", ano: "1950" }, { autor: "Caio", ano: "1990" }]);
+  const where = blockWhere(r.block.filters!, table, [], () => "", () => null, null, host);
+  assert.deepEqual([0, 1, 2].filter(where), [0]);
+  const listed = readBlock({ source: "Livros.csv", columns: ["autor", "ano"] });
+  assert.ok(listed.kind === "ok");
+  assert.deepEqual(listed.block.columns, ["autor", "ano"], "columns também em lista");
+  assert.equal(listed.block.limit, DEFAULT_LIMIT);
+  assert.equal(listed.block.filters, null);
 });
 
-test("erros: sem source, linha estranha, filtro que o bloco recusa", () => {
-  assert.deepEqual(parseBlock("view: x"), { kind: "error", key: "embed.no_source", values: {} });
-  assert.equal(parseBlock("source: A\nqualquer coisa").kind, "error");
-  const r = parseBlock("source: A.csv\nfilter: autor > this.autor");
+test("o recuo com tab ou espaço não separável vira espaço; o do meio da linha fica", () => {
+  assert.equal(untab("filters:\n\u00a0\u00a0and:\n\u00a0\u00a0\u00a0\u00a0- a == \"x\u00a0y\""), "filters:\n  and:\n    - a == \"x\u00a0y\"");
+  assert.equal(untab("filters:\n\tand:\n\t\t- a == \"x\ty\"\n  \t- b"), "filters:\n  and:\n    - a == \"x\ty\"\n    - b");
+});
+
+test("a coluna de fórmula e o tipo da coluna entram no filtro", () => {
+  const table = tableOf(["dia"], [{ dia: "2026-09-15" }, { dia: "2026-08-01" }]);
+  const r = readBlock({ source: "X", filters: ["dia >= 2026-09-01", "dobro > 3"] });
   assert.ok(r.kind === "ok");
-  assert.equal(r.block.limit, DEFAULT_LIMIT);
-  assert.equal(blockFilter(r.block, () => "Ana").kind, "error");
-  assert.deepEqual(blockFilter(r.block, () => "3"), { kind: "ok", filter: { field: "autor", op: "gt", value: "3" } });
+  const where = blockWhere(r.block.filters!, table, ["dobro"], (row) => String((row + 2) * 2), (c) => (c === "dia" ? "date" : null), null, host);
+  assert.deepEqual([0, 1].filter(where), [0]);
+  const missing = readBlock({ source: "X", filters: "nada == 1" });
+  assert.ok(missing.kind === "ok");
+  const bad = blockWhere(missing.block.filters!, table, [], () => "", () => null, null, host);
+  assert.throws(() => bad(0), (e: unknown) => e instanceof ExprError && e.code === "unknown_column");
+});
+
+test("erros: sem source, chave que não existe, valor estranho, filtro não entendido", () => {
+  assert.deepEqual(readBlock({ view: "x" }), { kind: "error", key: "embed.no_source", values: {} });
+  assert.deepEqual(readBlock(null), { kind: "error", key: "embed.no_source", values: {} });
+  assert.deepEqual(readBlock({ source: "A", filter: "x == 1" }), { kind: "error", key: "embed.bad_key", values: { key: "filter", keys: "source, view, filters, columns, limit" } });
+  assert.deepEqual(readBlock({ source: "A", limit: "muitos" }), { kind: "error", key: "embed.bad_value", values: { key: "limit" } });
+  assert.deepEqual(readBlock({ source: "A", filters: { or: ["x =="] } }), {
+    kind: "error",
+    key: "embed.bad_filter",
+    values: { filter: "x ==" },
+    reason: { key: "expr.incomplete", values: {} },
+  });
 });
 
 test("o link sob o cursor, com o subcaminho (D-039)", () => {

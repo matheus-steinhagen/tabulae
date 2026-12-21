@@ -235,6 +235,14 @@
 .tabulae-value-gap { color: var(--text-faint); }
 .tabulae-value-empty { color: var(--text-faint); }
 .tabulae-cell.is-list .tabulae-value-item { color: var(--text-normal); }
+/* O link de valor cuja nota não existe, apagado com as variáveis do tema, como o Obsidian o desenha (D-085). */
+.tabulae-link.is-unresolved {
+  color: var(--link-unresolved-color);
+  opacity: var(--link-unresolved-opacity);
+  filter: var(--link-unresolved-filter);
+  text-decoration-style: var(--link-unresolved-decoration-style);
+  text-decoration-color: var(--link-unresolved-decoration-color);
+}
 
 .tabulae-bar-view, .tabulae-bar-labeled { display: inline-flex; align-items: center; gap: 4px; }
 .tabulae-bar-icon-span { display: flex; }

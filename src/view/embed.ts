@@ -2,33 +2,36 @@
  * src/view/embed.ts
  *
  * O QUE É
- * O texto de um bloco ```tabulae numa nota: as linhas source:, view:,
- * filter:, columns: e limit:, lidas e conferidas, e o filtro do bloco com
- * this.<propriedade> trocado pelo valor da nota.
+ * O bloco ```tabulae numa nota, já lido como YAML: as chaves source, view,
+ * filters, columns e limit, conferidas, e o filtro do bloco aplicado a cada
+ * linha com a linguagem do Bases (view/expr).
  *
  * POR QUE EXISTE
  * O bloco embutido mostra uma tabela de CSV dentro de uma nota, só para
- * leitura (DEC-06, EMB-01), com a sintaxe do bloco ```base onde couber;
- * this.<propriedade> é como o Bases cita a nota (F-04). A leitura do texto é
- * pura, testável sem o Obsidian.
+ * leitura (DEC-06, EMB-01), com a sintaxe do bloco ```base: o YAML e o
+ * filters com and, or e not (DEC-84). A conferência é pura, testável sem o
+ * Obsidian; quem lê o YAML é o Obsidian (parseYaml, em ui/embed).
  *
  * CONTRATO
- * - parseBlock(texto) devolve { kind: "ok", block } ou
- *   { kind: "error", key, values } (key de locale embed.*):
- *   - source: o CSV, como um link (com ou sem [[ ]] e .csv); obrigatório;
+ * - untab(texto) troca o recuo de cada linha por espaços comuns (o tab por
+ *   dois; o espaço não separável e os outros espaços do Unicode por um),
+ *   antes de o YAML ser lido.
+ * - readBlock(dados do YAML) devolve { kind: "ok", block } ou
+ *   { kind: "error", key, values, reason? } (key de locale embed.*; reason,
+ *   a chave expr.* do motivo de um filtro não entendido):
+ *   - source: o CSV, como um link (com ou sem [[ ]] e .csv; o [[x]] sem
+ *     aspas, que o YAML lê como lista dentro de lista, também); obrigatório;
  *   - view: o nome de uma visualização do CSV (vazio é a padrão);
- *   - filter: uma condição por linha "campo op valor", op ==, !=, >, <, >=,
- *     <=, contains; o valor entre aspas, um número, uma palavra ou
- *     this.<propriedade>; "campo exists" e "!campo exists"; várias valem
- *     juntas (E), e juntas com o filtro da visualização;
- *   - columns: a lista de colunas mostradas, separadas por vírgula, na
- *     ordem (sem ela, as da visualização);
+ *   - filters: o filtro do Bases (view/expr, compileFilter): uma expressão,
+ *     uma lista delas (todas valem) ou and, or e not recuados; vale junto
+ *     com o filtro da visualização;
+ *   - columns: as colunas mostradas, na ordem, separadas por vírgula ou em
+ *     lista (sem ela, as da visualização);
  *   - limit: quantas linhas mostrar (padrão DEFAULT_LIMIT).
- *   Linha vazia e linha começada por # são ignoradas.
- * - blockFilter(block, propriedade) devolve o Filter do bloco (null sem
- *   condições), com this.x trocado pelo texto da propriedade da nota (uma
- *   lista vira o primeiro item; ausente vira vazio), ou o erro
- *   embed.bad_filter quando a condição é inválida (isValidComparison).
+ *   Outra chave é erro (embed.bad_key), com as chaves que valem.
+ * - blockWhere(filtro, tabela, fórmulas, texto da fórmula, tipo da coluna,
+ *   nota, host) devolve o teste de cada linha: a coluna pelo tipo dela no
+ *   Obsidian (expr.fromText), a coluna de fórmula pelo texto calculado.
  * - splitLink(link) separa o caminho e a visualização (depois do #,
  *   decodificada); viewOfSubpath(subpath) dá o nome da visualização de um
  *   "#Nome". É a regra única do link, da prévia e da grade (D-077).
@@ -38,18 +41,18 @@
  *   null (a prévia pelo teclado, GRA-13, D-039).
  *
  * DEPENDÊNCIAS
- * Pode importar: view/match
+ * Pode importar: view/expr, data/table
  * Não pode importar: obsidian
  *
  * TESTES
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. D-031, D-039, D-077.
+ * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086.
  *
  * NOTAS PARA IA
- * Os operadores são os do filtro das visualizações ;
- * nada de expressão nova.
+ * O filtro é o do Bases, nunca uma sintaxe própria; a antiga filter: de uma
+ * linha saiu sem leitura de compatibilidade (DEC-84).
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): o bloco mostra no máximo DEFAULT_LIMIT linhas, a
@@ -58,54 +61,22 @@
  *   resto está a um clique, na grade. Status: ativa.
  */
 
-import { isValidComparison, type Comparison, type Filter, type Op } from "./match.js";
+import { listOf, type Table } from "../data/table.js";
+import { compileFilter, fromText, testFilter, type ExprHost, type FileInfo, type Filter, type RowScope, type Value } from "./expr.js";
 
 export const DEFAULT_LIMIT = 100;
 
-export type Operand = { text: string } | { property: string };
-
-export interface BlockCondition {
-  field: string;
-  op: Op;
-  value: Operand | boolean;
-}
+const KEYS = ["source", "view", "filters", "columns", "limit"];
 
 export interface Block {
   source: string;
   view: string;
-  conditions: BlockCondition[];
+  filters: Filter | null;
   columns: string[] | null;
   limit: number;
 }
 
-export type BlockError = { kind: "error"; key: string; values: Record<string, string> };
-
-const OPERATORS: [string, Op][] = [["==", "eq"], ["!=", "ne"], [">=", "gte"], ["<=", "lte"], [">", "gt"], ["<", "lt"]];
-
-function operand(text: string): Operand {
-  const t = text.trim();
-  const quoted = /^"(.*)"$/.exec(t) ?? /^'(.*)'$/.exec(t);
-  if (quoted) return { text: quoted[1]! };
-  const prop = /^this\.(.+)$/.exec(t);
-  if (prop) return { property: prop[1]!.trim() };
-  return { text: t };
-}
-
-function condition(text: string): BlockCondition | null {
-  const exists = /^(!?)\s*(.+?)\s+exists$/.exec(text);
-  if (exists) return { field: exists[2]!.trim(), op: "exists", value: exists[1] !== "!" };
-  const contains = /^(.+?)\s+contains\s+(.+)$/.exec(text);
-  if (contains) return { field: contains[1]!.trim(), op: "contains", value: operand(contains[2]!) };
-  for (const [symbol, op] of OPERATORS) {
-    const at = text.indexOf(symbol);
-    if (at > 0) {
-      const field = text.slice(0, at).trim();
-      const value = text.slice(at + symbol.length);
-      if (field !== "" && value.trim() !== "") return { field, op, value: operand(value) };
-    }
-  }
-  return null;
-}
+export type BlockError = { kind: "error"; key: string; values: Record<string, string>; reason?: { key: string; values: Record<string, string> } };
 
 function cleanSource(text: string): string {
   let s = text.trim().replace(/^\[\[/, "").replace(/\]\]$/, "").trim();
@@ -113,48 +84,87 @@ function cleanSource(text: string): string {
   return /\.csv$/i.test(s) ? s : `${s}.csv`;
 }
 
-export function parseBlock(text: string): { kind: "ok"; block: Block } | BlockError {
-  const block: Block = { source: "", view: "", conditions: [], columns: null, limit: DEFAULT_LIMIT };
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const m = /^(source|view|filter|columns|limit)\s*:\s*(.*)$/.exec(line);
-    if (!m) return { kind: "error", key: "embed.bad_line", values: { line } };
-    const value = m[2]!.trim();
-    if (m[1] === "source") block.source = value === "" ? "" : cleanSource(value);
-    else if (m[1] === "view") block.view = value;
-    else if (m[1] === "columns") block.columns = value.split(",").map((c) => c.trim()).filter((c) => c !== "");
-    else if (m[1] === "limit") {
-      if (!/^\d+$/.test(value) || Number(value) < 1) return { kind: "error", key: "embed.bad_line", values: { line } };
-      block.limit = Number(value);
+/**
+ * O recuo vira espaço comum: o tab, dois espaços (o editor do Obsidian recua
+ * com tab por padrão); o espaço não separável e os outros espaços do
+ * Unicode (o texto copiado de uma página ou de um chat), um. O YAML só
+ * aceita o espaço comum no recuo (D-086).
+ */
+export function untab(text: string): string {
+  return text.replace(/^[ \t\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]+/gm, (indent) => indent.replace(/\t/g, "  ").replace(/[\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]/g, " "));
+}
+
+/** O texto de um valor simples do YAML; o [[x]] sem aspas chega como [["x"]]. */
+function scalar(v: unknown): string | null {
+  if (typeof v === "string" || typeof v === "number") return String(v);
+  if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) && v[0].length === 1 && typeof v[0][0] === "string") return v[0][0];
+  return null;
+}
+
+export function readBlock(data: unknown): { kind: "ok"; block: Block } | BlockError {
+  const block: Block = { source: "", view: "", filters: null, columns: null, limit: DEFAULT_LIMIT };
+  if (data === null || data === undefined) return { kind: "error", key: "embed.no_source", values: {} };
+  if (typeof data !== "object" || Array.isArray(data)) return { kind: "error", key: "embed.bad_key", values: { key: String(data), keys: KEYS.join(", ") } };
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (!KEYS.includes(key)) return { kind: "error", key: "embed.bad_key", values: { key, keys: KEYS.join(", ") } };
+    if (value === null || value === undefined) continue;
+    const bad: BlockError = { kind: "error", key: "embed.bad_value", values: { key } };
+    if (key === "source") {
+      const text = scalar(value);
+      if (text === null) return bad;
+      block.source = text.trim() === "" ? "" : cleanSource(text);
+    } else if (key === "view") {
+      const text = scalar(value);
+      if (text === null) return bad;
+      block.view = text.trim();
+    } else if (key === "columns") {
+      const items = typeof value === "string" ? value.split(",") : Array.isArray(value) ? value.map((v) => scalar(v) ?? "") : null;
+      if (items === null) return bad;
+      block.columns = items.map((c) => c.trim()).filter((c) => c !== "");
+    } else if (key === "limit") {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 1) return bad;
+      block.limit = value;
     } else {
-      const c = condition(value);
-      if (!c) return { kind: "error", key: "embed.bad_filter", values: { filter: value } };
-      block.conditions.push(c);
+      const compiled = compileFilter(value);
+      if (compiled.kind === "error") {
+        return { kind: "error", key: "embed.bad_filter", values: { filter: compiled.statement }, reason: { key: `expr.${compiled.code}`, values: compiled.args } };
+      }
+      block.filters = compiled.filter;
     }
   }
   if (block.source === "") return { kind: "error", key: "embed.no_source", values: {} };
   return { kind: "ok", block };
 }
 
-export function blockFilter(block: Block, property: (name: string) => unknown): { kind: "ok"; filter: Filter | null } | BlockError {
-  const all: Comparison[] = [];
-  for (const c of block.conditions) {
-    let value: string | boolean;
-    if (typeof c.value === "boolean") value = c.value;
-    else if ("text" in c.value) value = c.value.text;
-    else {
-      const p = property(c.value.property);
-      const first = Array.isArray(p) ? p[0] : p;
-      value = first === undefined || first === null ? "" : String(first);
-    }
-    const comparison: Comparison = { field: c.field, op: c.op, value };
-    if (!isValidComparison(comparison as unknown as Record<string, unknown>)) {
-      return { kind: "error", key: "embed.bad_filter", values: { filter: `${c.field} ${c.op} ${String(value)}` } };
-    }
-    all.push(comparison);
-  }
-  return { kind: "ok", filter: all.length === 0 ? null : all.length === 1 ? all[0]! : { all } };
+/** O teste de cada linha da tabela pelo filtro do bloco; lança ExprError quando a expressão não se avalia. */
+export function blockWhere(
+  filter: Filter,
+  table: Table,
+  formulas: readonly string[],
+  formulaText: (row: number, k: number) => string,
+  typeOf: (column: string) => string | null,
+  self: FileInfo | null,
+  host: ExprHost,
+): (row: number) => boolean {
+  const types = table.columns.map(typeOf);
+  return (row) => {
+    const scope: RowScope = {
+      column: (name) => {
+        const col = table.columns.indexOf(name);
+        if (col < 0) return undefined;
+        const items = listOf(table, row, col);
+        if (items) return items.map((i): Value => fromText(i));
+        return fromText(table.values[col]![row]!, types[col]!);
+      },
+      formula: (name) => {
+        const k = table.columns.includes(name) ? -1 : formulas.indexOf(name);
+        return k < 0 ? undefined : fromText(formulaText(row, k));
+      },
+      self,
+      host,
+    };
+    return testFilter(filter, scope);
+  };
 }
 
 /** Um link como o cache de metadados do Obsidian o dá: o alvo e a posição na nota. */

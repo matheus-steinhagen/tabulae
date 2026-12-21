@@ -34,16 +34,19 @@
  *   .csv a descartam; uma mudança da configuração redesenha também os blocos.
  * - "Abrir o CSV do bloco sob o cursor" abre a grade na visualização do
  *   bloco (D-031).
+ * - O create, delete e rename de qualquer arquivo redesenham as grades e os
+ *   blocos abertos, juntos numa rajada de RELINK_MS, para o [[link]] de um
+ *   valor ficar apagado ou aceso conforme a nota existe (D-085).
  *
  * DEPENDÊNCIAS
- * Pode importar: ui/gridView, ui/locale, ui/measure, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config, view/embed
+ * Pode importar: ui/gridView, ui/locale, ui/measure, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config
  * Não pode importar: data/table
  *
  * TESTES
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-014, D-021, D-025, D-026, D-031, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-014, D-021, D-025, D-026, D-031, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:
@@ -56,14 +59,13 @@
  *   getActiveViewOfType deixava de achar a grade. Status: ativa.
  */
 
-import { MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { debounce, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { GridView, VIEW_TYPE, WIDTH_STEP, type GridHost } from "./gridView.js";
 import { t, tn } from "./locale.js";
 import { askConvert, askText } from "./modals.js";
-import { blockUnderCursor, previewUnderCursor, refreshEmbeds, registerEmbeds, type EmbedHost } from "./embed.js";
+import { blockErrorText, blockUnderCursor, parseBlockText, previewUnderCursor, refreshEmbeds, registerEmbeds, type EmbedHost } from "./embed.js";
 import { ReadCache } from "../data/readCache.js";
 import { CsvSession } from "../data/session.js";
-import { parseBlock } from "../view/embed.js";
 import { measureView } from "./measure.js";
 import { ConfigStore } from "./configStore.js";
 import { renameCsv } from "../view/config.js";
@@ -73,6 +75,8 @@ import { loadTypes } from "./types.js";
 
 const MEASURE_FILE = ".tabulae-medicao.jsonl";
 const MEASURE_REPS = 10;
+/** A rajada de arquivos criados, apagados ou renomeados (uma sincronização) vira um redesenho só. */
+const RELINK_MS = 300;
 
 export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
@@ -99,11 +103,21 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         if (view instanceof GridView && view.file && view.file !== file && view.file.parent === file.parent) void view.checkConflicts();
       }
     };
-    this.registerEvent(this.app.vault.on("delete", (file) => (invalidate(file), recheck(file))));
-    this.registerEvent(this.app.vault.on("create", (file) => (invalidate(file), recheck(file))));
+    // Um arquivo que nasce, some ou muda de nome muda quais links existem: grades e blocos redesenham, uma vez por rajada (D-085).
+    const relink = debounce(
+      () => {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) if (leaf.view instanceof GridView) leaf.view.repaintLinks();
+        refreshEmbeds();
+      },
+      RELINK_MS,
+      true,
+    );
+    this.registerEvent(this.app.vault.on("delete", (file) => (invalidate(file), recheck(file), relink())));
+    this.registerEvent(this.app.vault.on("create", (file) => (invalidate(file), recheck(file), relink())));
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         invalidate(file, oldPath);
+        relink();
         if (!(file instanceof TFile) || file.extension !== "csv" || !this.store) return;
         // As fórmulas que citam o CSV pelo nome acompanham a renomeação (FOR-04, D-066).
         const moved = renameCsv(this.store.config, oldPath, file.path);
@@ -143,13 +157,13 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       name: t("command.open_embed_source"),
       editorCallback: (editor, ctx) => {
         const text = blockUnderCursor(editor);
-        const parsed = text === null ? null : parseBlock(text);
+        const parsed = text === null ? null : parseBlockText(text);
         if (!parsed) {
           new Notice(t("embed.no_block"));
           return;
         }
         if (parsed.kind === "error") {
-          new Notice(t(parsed.key, parsed.values));
+          new Notice(blockErrorText(parsed));
           return;
         }
         const from = ctx instanceof MarkdownView ? (ctx.file?.path ?? "") : "";

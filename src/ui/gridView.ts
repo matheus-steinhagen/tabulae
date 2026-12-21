@@ -82,7 +82,12 @@
  *   por grupo; arrastar um cartão (ou "Mover para a coluna…") grava o valor
  *   do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
- *   separado, o [[link]] clicável e "—" na lista vazia (ui/value, D-059).
+ *   separado e "—" na lista vazia (ui/value, D-059).
+ * - Todo valor desenhado (a célula de texto, o item de lista, a fórmula, o
+ *   título e as propriedades do cartão, a lista, o rótulo do grupo e a coluna
+ *   do kanban) passa pelo renderValue: o valor inteiro [[link]] é clicável e
+ *   fica apagado quando a nota não existe (DEC-83, D-085). repaintLinks()
+ *   redesenha quando a vault ganha, perde ou renomeia um arquivo.
  * - A fórmula que cita outro CSV (Compras[valor]) recebe a leitura dele pela
  *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
  * - "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam o derivado ao lado
@@ -143,10 +148,10 @@
  * project). Aceite das fases 2, 3 e 4 e da seção 8.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
+ * DEC-83. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -207,7 +212,7 @@ import {
   type Band, type CardMetrics, type KanbanColumn,
 } from "../view/cards.js";
 import { paintCover, renderImage } from "./image.js";
-import { renderList } from "./value.js";
+import { renderList, renderValue } from "./value.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { viewOfSubpath } from "../view/embed.js";
 import { exportFods, type FodsExport } from "../formula/fods.js";
@@ -571,6 +576,11 @@ export class GridView extends FileView {
     this.refresh();
     if (result.reread) void this.checkLock();
     this.host.changedCountUpdated(this);
+  }
+
+  /** Redesenha sem refazer a projeção: uma nota nasceu, sumiu ou mudou de nome, e os links acompanham (D-085). */
+  repaintLinks(): void {
+    this.schedulePaint();
   }
 
   /** Refaz a projeção pela visualização aberta e redesenha (depois de ler ou de mudar a visualização). */
@@ -1674,14 +1684,16 @@ export class GridView extends FileView {
       if (source) paintCover(this.app, cover, source, this.csvPath(), face.contain);
     }
     const body = card.createDiv({ cls: "tabulae-card-body" });
-    body.createDiv({ cls: "tabulae-card-title", text: face.titleColumn ? this.shownText(table, row, face.titleColumn) : rowLabel(table, row) });
+    const title = body.createDiv({ cls: "tabulae-card-title" });
+    if (face.titleColumn) renderValue(this.app, title, this.shownText(table, row, face.titleColumn), this.csvPath());
+    else title.setText(rowLabel(table, row));
     for (const column of face.props) {
       const line = body.createDiv({ cls: "tabulae-card-prop", attr: { title: column.name } });
       const picture = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
       const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
       if (picture) renderImage(this.app, line, picture, "");
       else if (items) renderList(this.app, line, items, this.csvPath());
-      else line.setText(this.shownText(table, row, column));
+      else renderValue(this.app, line, this.shownText(table, row, column), this.csvPath());
     }
   }
 
@@ -1736,7 +1748,7 @@ export class GridView extends FileView {
         const span = el.createSpan({ cls: "tabulae-list-value", attr: { title: p.column } });
         if (p.image) renderImage(this.app, span, p.image, "");
         else if (p.items) renderList(this.app, span, p.items, this.csvPath());
-        else span.setText(p.text);
+        else renderValue(this.app, span, p.text, this.csvPath());
       };
       const first = item.createDiv({ cls: "tabulae-list-line" });
       marker(first, band.n ?? 1);
@@ -1771,7 +1783,7 @@ export class GridView extends FileView {
     const el = this.spacerEl.createDiv({ cls: "tabulae-card-group", attr: { "data-group": String(group), role: "button", "aria-expanded": String(!g.collapsed) } });
     el.style.top = `${top}px`;
     el.createSpan({ cls: "tabulae-group-chevron", text: g.collapsed ? "▸" : "▾" });
-    el.createSpan({ text: this.groupLabel(g.key) });
+    this.paintGroupLabel(el.createSpan(), g.key);
     el.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
   }
 
@@ -1896,7 +1908,7 @@ export class GridView extends FileView {
       head.style.left = `${column.left}px`;
       head.style.width = `${width}px`;
       head.style.top = `${Math.max(KANBAN_CSS.pad, top)}px`;
-      head.createSpan({ cls: "tabulae-kanban-title", text: this.groupLabel(g.key) });
+      this.paintGroupLabel(head.createSpan({ cls: "tabulae-kanban-title" }), g.key);
       head.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
       // Mover e esconder a coluna passam à ordem manual, como no Bases (D-057).
       for (const [icon, label, action] of [
@@ -2139,11 +2151,18 @@ export class GridView extends FileView {
       }
     }
     label.createSpan({ cls: "tabulae-group-chevron", text: group.collapsed ? "▸" : "▾" });
-    label.createSpan({ text: this.groupLabel(group.key) });
+    this.paintGroupLabel(label.createSpan(), group.key);
     label.createSpan({ cls: "tabulae-group-count", text: String(group.size) });
   }
 
-  /** O valor do grupo como a célula o mostra (a lista em itens, não em JSON); o grupo sem valor, "(sem valor)". */
+  /** O valor do grupo desenhado como a célula o mostra (a lista em itens, o [[link]] clicável, D-085). */
+  private paintGroupLabel(el: HTMLElement, key: string): void {
+    const list = key === "" ? null : parseListText(key);
+    if (list) renderList(this.app, el, list, this.csvPath());
+    else renderValue(this.app, el, this.groupLabel(key), this.csvPath());
+  }
+
+  /** O valor do grupo como texto (a lista em itens, não em JSON); o grupo sem valor, "(sem valor)". */
   private groupLabel(key: string): string {
     if (key === "") return t("group.empty");
     const list = parseListText(key);
@@ -2439,7 +2458,7 @@ export class GridView extends FileView {
         if (column.formula >= 0) {
           const image = this.formulaImage(row, column.formula);
           if (image) renderImage(this.app, cell, image, "");
-          else cell.setText(this.formulaText(row, column.formula));
+          else renderValue(this.app, cell, this.formulaText(row, column.formula), this.csvPath());
           cell.addClass("is-formula");
         } else {
           const items = listOf(table, row, column.file);
@@ -2450,7 +2469,7 @@ export class GridView extends FileView {
             cell.addClass("is-list");
             cell.createSpan({ cls: "tabulae-sr", text: t("cell.list") });
           } else if (type === "checkbox" && (text === "true" || text === "false")) cell.setText(text === "true" ? "☑" : "☐");
-          else cell.setText(text);
+          else renderValue(this.app, cell, text, this.csvPath());
           if (type === "number") cell.addClass("is-number");
         }
         if (r === this.active.row && c === this.active.col) {

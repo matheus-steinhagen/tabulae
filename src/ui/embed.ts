@@ -19,13 +19,20 @@
  *   CSV, a primeira da ordem (D-068).
  * - registerEmbeds(plugin, host) registra o processador do bloco e o
  *   ouvinte do hover-link.
+ * - O texto do bloco é lido pelo YAML do Obsidian (parseBlockText) e
+ *   conferido por view/embed; o filters é a linguagem do Bases (view/expr),
+ *   com o ExprHost daqui: agora, o moment do Obsidian e o arquivo achado
+ *   pelo link a partir da nota (file.tags, file.links, as propriedades);
+ *   this é a nota que tem o bloco. A expressão que não se avalia mostra a
+ *   expressão e o motivo no lugar da tabela (D-086).
  * - O bloco lê só quando aparece na tela (IntersectionObserver); se
  *   redesenha quando o CSV muda ou quando a configuração muda
  *   (refreshEmbeds); um CSV ausente, uma visualização ou coluna que não
  *   existe e um filtro inválido mostram o motivo no lugar da tabela.
  * - A tabela mostra o número da linha, as colunas e até limit
  *   linhas, com "… e mais N"; o botão abre o CSV na grade, na visualização
- *   do bloco.
+ *   do bloco. Cada valor passa pelo renderValue, como na grade: o valor
+ *   inteiro [[link]] é clicável, apagado quando a nota não existe (D-085).
  * - A prévia mostra as primeiras PREVIEW_ROWS linhas da visualização
  *   padrão (ou da citada no subcaminho do link).
  * - A fórmula que cita outro CSV (Compras[valor], 'Pasta/Compras'[valor])
@@ -41,7 +48,7 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: data/readCache, data/table, view/config, view/embed, view/match, view/project, formula/load, ui/external, ui/locale
+ * Pode importar: data/readCache, data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/locale, ui/value, ui/types, view/expr
  * Não pode importar: data/session, ui/gridView
  *
  * TESTES
@@ -49,7 +56,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077, D-085, D-086. DEC-84.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -65,16 +72,18 @@
  *   Status: ativa.
  */
 
-import { MarkdownRenderChild, HoverPopover, Modal, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
+import { getAllTags, MarkdownRenderChild, HoverPopover, Modal, moment, parseYaml, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { ReadCache } from "../data/readCache.js";
 import type { Table } from "../data/table.js";
 import { resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
-import { blockFilter, linkAt, parseBlock, splitLink, type Block } from "../view/embed.js";
-import type { Filter } from "../view/match.js";
+import { blockWhere, linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
+import { ExprError, type ExprHost, type FileInfo } from "../view/expr.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
 import { citedTables, resolveCsv } from "./external.js";
 import { t, tn } from "./locale.js";
+import { renderValue } from "./value.js";
+import { columnType } from "./types.js";
 
 const PREVIEW_ROWS = 8;
 
@@ -120,12 +129,14 @@ async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: re
 }
 
 /** Desenha a tabela de uma visualização (o bloco e a prévia). */
-function drawTable(el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>): string | null {
+type Where = (table: Table, formulaNames: string[], formulaText: (row: number, k: number) => string) => (row: number) => boolean;
+
+function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, columns: string[] | null, externals: ReadonlyMap<string, Table | null>, where: Where | null = null): string | null {
   const usable = engine ? formulas.filter((f) => !table.columns.includes(f.name)) : [];
   const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable, externals) : null;
   const texts = { yes: t("formula.true"), no: t("formula.false") };
   const formulaText = (row: number, k: number) => (sheet && engine ? engine.display(sheet.value(row, k), texts) : "");
-  const proj = project(table, view, usable.map((f) => f.name), formulaText);
+  const proj = project(table, view, usable.map((f) => f.name), formulaText, where ? { where: where(table, usable.map((f) => f.name), formulaText) } : {});
   let shown = proj.columns;
   if (columns) {
     const missing = columns.find((c) => !proj.columns.some((p) => p.name === c) && !table.columns.includes(c));
@@ -147,7 +158,7 @@ function drawTable(el: HTMLElement, table: Table, view: ViewConfig, formulas: { 
   for (const row of proj.rows.slice(0, limit)) {
     const tr = body.createEl("tr");
     tr.createEl("td", { text: String(row + 1) });
-    for (const c of shown) tr.createEl("td", { text: c.formula >= 0 ? formulaText(row, c.formula) : c.file < 0 ? "" : table.values[c.file]![row]! });
+    for (const c of shown) renderValue(app, tr.createEl("td"), c.formula >= 0 ? formulaText(row, c.formula) : c.file < 0 ? "" : table.values[c.file]![row]!, origin);
   }
   const rest = proj.rows.length - limit;
   if (rest > 0) el.createDiv({ cls: "tabulae-embed-more", text: tn("embed.more", rest, { n: rest }) });
@@ -193,9 +204,9 @@ class EmbedChild extends MarkdownRenderChild {
   }
 
   private block(): Block | null {
-    const parsed = parseBlock(this.source);
+    const parsed = parseBlockText(this.source);
     if (parsed.kind === "error") {
-      message(this.body, t(parsed.key, parsed.values));
+      message(this.body, blockErrorText(parsed));
       return null;
     }
     return parsed.block;
@@ -213,13 +224,6 @@ class EmbedChild extends MarkdownRenderChild {
     this.stop?.();
     this.stop = this.host.readCache().subscribe(file.path, () => this.render());
     const generation = ++this.generation;
-    const note = this.app.vault.getAbstractFileByPath(this.notePath);
-    const frontmatter = note instanceof TFile ? this.app.metadataCache.getFileCache(note)?.frontmatter : undefined;
-    const filter = blockFilter(block, (p) => frontmatter?.[p]);
-    if (filter.kind === "error") {
-      message(this.body, t(filter.key, filter.values));
-      return;
-    }
     const csv = this.host.config().csvs[file.path];
     // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
     const base = resolveView(csv, block.view)?.view;
@@ -227,9 +231,16 @@ class EmbedChild extends MarkdownRenderChild {
       message(this.body, t("embed.unknown_view", { view: block.view, source: file.path }));
       return;
     }
-    const combined: Filter | null = filter.filter === null ? base.filter : base.filter === null ? filter.filter : { all: [base.filter, filter.filter] };
-    const view: ViewConfig = { ...base, filter: combined };
+    const view = base;
     const formulas = csv?.formulas ?? [];
+    const filters = block.filters;
+    const where: Where | null = filters
+      ? (table, formulaNames, formulaText) => {
+          const note = this.app.vault.getAbstractFileByPath(this.notePath);
+          const self = note instanceof TFile ? fileInfo(this.app, note) : null;
+          return blockWhere(filters, table, formulaNames, formulaText, (c) => columnType(this.app, c), self, exprHost(this.app, this.notePath));
+        }
+      : null;
     const engine = formulas.length > 0 ? loadEngine() : Promise.resolve(null);
     void Promise.all([this.host.readCache().get(file.path), engine, readExternals(this.app, this.host, file, formulas)]).then(
       ([table, loaded, externals]) => {
@@ -237,7 +248,15 @@ class EmbedChild extends MarkdownRenderChild {
         this.stopExternals?.();
         const stops = externals.paths.map((p) => this.host.readCache().subscribe(p, () => this.render()));
         this.stopExternals = () => stops.forEach((stop) => stop());
-        const missing = drawTable(this.body, table, view, formulas, loaded, block.limit, block.columns, externals.tables);
+        let missing: string | null;
+        try {
+          missing = drawTable(this.app, file.path, this.body, table, view, formulas, loaded, block.limit, block.columns, externals.tables, where);
+        } catch (e) {
+          // O filtro vem da nota: qualquer falha dele mostra o motivo no lugar da tabela, nunca um bloco em branco.
+          if (e instanceof ExprError) message(this.body, t("embed.bad_filter", { filter: e.statement, reason: t(`expr.${e.code}`, e.args) }));
+          else message(this.body, t("embed.failed", { source: file.path, reason: e instanceof Error ? e.message : String(e) }));
+          return;
+        }
         if (missing !== null) message(this.body, t("embed.unknown_column", { column: missing, source: file.path }));
         else {
           const open = this.body.createEl("button", { cls: "tabulae-embed-open", text: t("embed.open") });
@@ -249,6 +268,61 @@ class EmbedChild extends MarkdownRenderChild {
       },
     );
   }
+}
+
+/** O texto do bloco lido pelo YAML do Obsidian e conferido (D-086). */
+export function parseBlockText(text: string): ReturnType<typeof readBlock> {
+  let data: unknown;
+  try {
+    data = parseYaml(untab(text));
+  } catch (e) {
+    return { kind: "error", key: "embed.bad_yaml", values: { reason: e instanceof Error ? e.message.split("\n")[0]! : String(e) } };
+  }
+  return readBlock(data);
+}
+
+/** A mensagem de um bloco recusado, com o motivo do filtro quando houver. */
+export function blockErrorText(e: BlockError): string {
+  return t(e.key, { ...e.values, reason: e.reason ? t(e.reason.key, e.reason.values) : "" });
+}
+
+/** Um arquivo da vault como a linguagem do Bases o vê (file.name, file.tags, file.links…). */
+function fileInfo(app: App, file: TFile): FileInfo {
+  const cache = app.metadataCache.getFileCache(file);
+  return {
+    name: file.name,
+    basename: file.basename,
+    path: file.path,
+    folder: file.parent && !file.parent.isRoot() ? file.parent.path : "",
+    ext: file.extension,
+    size: file.stat.size,
+    ctime: file.stat.ctime,
+    mtime: file.stat.mtime,
+    tags: cache ? (getAllTags(cache) ?? []) : [],
+    links: Object.keys(app.metadataCache.resolvedLinks[file.path] ?? {}),
+    properties: (cache?.frontmatter as Record<string, unknown> | undefined) ?? {},
+  };
+}
+
+/** O moment que o Obsidian traz (o mesmo do Bases); os tipos dele o declaram como módulo, não como função. */
+const clock = moment as unknown as (ms: number) => { format(pattern: string): string; fromNow(): string };
+
+/** O que só o Obsidian sabe para a linguagem do Bases: agora, o moment e achar um arquivo pelo link. */
+function exprHost(app: App, from: string): ExprHost {
+  // Um desenho pergunta o mesmo arquivo a cada linha: a resposta fica guardada até o próximo desenho.
+  const found = new Map<string, FileInfo | null>();
+  return {
+    now: () => Date.now(),
+    format: (ms, pattern) => clock(ms).format(pattern),
+    relative: (ms) => clock(ms).fromNow(),
+    file: (path) => {
+      if (!found.has(path)) {
+        const file = app.metadataCache.getFirstLinkpathDest(path.replace(/#.*$/, ""), from) ?? app.vault.getAbstractFileByPath(path);
+        found.set(path, file instanceof TFile ? fileInfo(app, file) : null);
+      }
+      return found.get(path)!;
+    },
+  };
 }
 
 /** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */
@@ -264,7 +338,7 @@ function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, vi
   }
   const formulas = csv?.formulas ?? [];
   void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
-    ([table, engine, externals]) => void drawTable(body, table, view, formulas, engine, PREVIEW_ROWS, null, externals.tables),
+    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, null, externals.tables),
     (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
   );
 }

@@ -246,7 +246,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 15 | **O kanban** (em "Configurar visualização", o leiaute Kanban e as opções dele): uma coluna por grupo; arrastar o cartão (ou "Mover para a coluna…") grava o valor do grupo, com desfazer; largura da coluna, imagem, ajuste e proporção, como o Bases | DEC-52; D-056 |
 | 16 | **Os grupos** ("Grupo" na barra, num menu suspenso preso ao botão, com o cabeçalho "Agrupar por" e a linha coluna, ordem e lixeira, D-070, D-071): a coluna, a ordem crescente, decrescente ou manual (marcar, esconder, subir, descer, adicionar grupo, como o `groupOrder` do Bases); com rodapé, o resumo de cada grupo, com o SUBTOTAL do grupo e o SOMA de todas as linhas | DEC-58; DEC-60; D-057 |
 | 17 | **A barra da visualização**, como a do Bases: à esquerda a visualização (o ícone do tipo e o nome; o botão direito abre "Configurar visualização") e a contagem, que só informa (D-072); à direita "Grupos", "Propriedades" e a busca; o menu do botão direito da grade fica com a linha e a coluna | DEC-59, DEC-71; D-069 |
-| 18 | **A lista como o Bases**: cada item separado, o `[[link]]` clicável, "—" na lista vazia, em todo tipo de visualização | DEC-61; D-059 |
+| 18 | **A lista como o Bases**: cada item separado, "—" na lista vazia, em todo tipo de visualização; **o `[[link]]` em qualquer valor**: a célula, o item de lista, a fórmula, o cartão, a lista, o grupo, o kanban, o bloco e a prévia; o valor inteiro vira link clicável, apagado quando a nota não existe na vault | DEC-61, DEC-83; D-059, D-085 |
 | 19 | **Recolher os grupos**: o clique no cabeçalho, ou pelo teclado os comandos "Recolher ou abrir o grupo da linha" e "Recolher ou abrir grupos…"; o recolher fica lembrado neste aparelho, por visualização, como no Bases | D-060 |
 | 20 | **Seguir as linhas novas** (opção da visualização): abre no fim e, no fim, mostra sozinha as linhas que chegam; rolar para cima pausa; tabela, cartões e lista | DEC-66; D-061 |
 | 21 | **Propriedades** (botão da barra, com o nome escrito, num menu suspenso preso a ele, como no Bases; D-070, D-071; "Adicionar fórmula" nas ações): a busca e as colunas da visualização, com a caixa de mostrar, a ordem por arrastar ou Alt+↑/↓, e "Ocultar tudo" ou "Mostrar tudo" | DEC-70, DEC-71; D-067 |
@@ -382,10 +382,17 @@ Uma tabela de CSV dentro de uma nota, só para leitura, que se atualiza sozinha 
 
 ````markdown
 ```tabulae
-source: [[Livros]]
+source: "[[Livros]]"
 view: Emprestados
-filter: autor == this.autor
-filter: ano >= 1960
+filters:
+  and:
+    - ano >= 1960
+    - autor == this.autor
+    - or:
+        - 'genero == "romance"'
+        - tags.contains("clássico")
+    - not:
+        - lido
 columns: autor, ano, nota
 limit: 20
 ```
@@ -393,15 +400,16 @@ limit: 20
 
 | # | Peça | Origem no diário |
 |---|---|---|
-| 1 | **As chaves** `source:` (obrigatória; link, com ou sem `[[ ]]` e `.csv`), `view:`, `filter:` (uma condição por linha, com os operadores do `where` do incisa: `==`, `!=`, `>`, `<`, `>=`, `<=`, `contains`, `campo exists`, `!campo exists`), `columns:` e `limit:` (padrão 100). As condições valem juntas, e juntas com o filtro da visualização | EMB-01; D-031 |
-| 2 | **`this.<propriedade>`**: o valor da propriedade da nota que tem o bloco (numa lista, o primeiro item) | EMB-01, F-04 |
-| 3 | **Só leitura**, com a mesma projeção da grade (filtro, ordem, colunas de fórmula); "… e mais N linhas"; o botão "Abrir no tabulae" e o comando "Abrir o CSV do bloco sob o cursor", na visualização do bloco | DEC-06, EMB-01 |
-| 4 | **A leitura compartilhada por CSV**, feita só quando o bloco aparece na tela, refeita quando o CSV muda; o bloco se redesenha também quando a configuração muda | EMB-02, VIS-05; D-026 |
-| 5 | **O motivo no lugar da tabela:** sem `source:`, CSV ausente, visualização ou coluna que não existe, linha não entendida, filtro que o incisa recusaria | EMB-01 |
+| 1 | **O bloco é YAML**, lido pelo Obsidian, com as chaves `source:` (obrigatória; link, com ou sem `[[ ]]` e `.csv`), `view:`, `filters:`, `columns:` (por vírgula ou em lista) e `limit:` (padrão 100); outra chave é recusada, com as que valem | EMB-01, DEC-84; D-031, D-086 |
+| 2 | **`filters:` é o filtro do Bases**: uma expressão, ou `and`, `or` e `not` recuados e aninhados (`not` é "nenhuma vale"; uma lista solta é `and`), com a linguagem do Bases: os operadores, as funções globais, os métodos de cada tipo, as datas e as durações (`today() - "1 week"`). Vale junto com o filtro da visualização | DEC-84; D-086 |
+| 3 | **Os nomes nas expressões**: a coluna solto, `note.x` ou `note["nome com espaço"]`; `formula.x`; `this` é a nota que tem o bloco (`this.autor`, `this.file.name`); a data sem aspas (`2026-09-10`) é data | EMB-01, F-04; D-086 |
+| 4 | **Só leitura**, com a mesma projeção da grade (filtro, ordem, colunas de fórmula); "… e mais N linhas"; o botão "Abrir no tabulae" e o comando "Abrir o CSV do bloco sob o cursor", na visualização do bloco | DEC-06, EMB-01 |
+| 5 | **A leitura compartilhada por CSV**, feita só quando o bloco aparece na tela, refeita quando o CSV muda; o bloco se redesenha também quando a configuração muda | EMB-02, VIS-05; D-026 |
+| 6 | **O motivo no lugar da tabela:** sem `source:`, CSV ausente, YAML inválido, chave ou valor que não valem, visualização ou coluna que não existe, e o filtro não entendido, com a expressão e o motivo | EMB-01; D-086 |
 
 ### 7.3 Aceite da fase 7
 
-1. `npm run check` e `npm test` passam; o texto do bloco e o filtro com `this.` têm testes puros.
+1. `npm run check` e `npm test` passam; o bloco, o filtro e a linguagem do Bases têm testes puros (`tests/embed.test.ts`, `tests/expr.test.ts`).
 2. Na vault de teste: dois blocos do mesmo CSV numa nota (uma leitura), um bloco com `this.autor`, um bloco que se atualiza quando a grade grava, um CSV ausente e o comando que abre o CSV do bloco.
 
 ---
