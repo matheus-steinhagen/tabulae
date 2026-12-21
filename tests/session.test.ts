@@ -85,6 +85,20 @@ test("linhas: a vazia vale, apagar e desfazer volta no lugar com a mesma id", as
   assert.equal((await s.edit(first, "a", "9")).kind, "done");
 });
 
+test("a ordem das colunas no arquivo: cada coluna leva as células; desfazer volta (D-087)", async () => {
+  const { file, s } = await open("a,b,c\n1,2,3\n4,,\"x,y\"\n");
+  assert.deepEqual(await s.reorderColumns(["c", "a", "b"]), { kind: "done" });
+  assert.equal(file.text, "c,a,b\n3,1,2\n\"x,y\",4,\n");
+  assert.deepEqual(await s.undo(), { kind: "done", reordered: true }, "o desfazer avisa a tela para acertar a visualização");
+  assert.equal(file.text, "a,b,c\n1,2,3\n4,,\"x,y\"\n");
+  await s.redo();
+  assert.equal(file.text, "c,a,b\n3,1,2\n\"x,y\",4,\n");
+  const writes = file.writes;
+  assert.deepEqual(await s.reorderColumns(["c", "a", "b"]), { kind: "done" }, "a mesma ordem não grava");
+  assert.equal(file.writes, writes);
+  assert.deepEqual(await s.reorderColumns(["c", "a"]), { kind: "refused", code: "column.missing", typed: "" });
+});
+
 test("colunas: a nova entra no cabeçalho vazia; renomear; apagar; desfazer", async () => {
   const { file, s } = await open("a,b\n1,2\n");
   await s.insertColumn("nota");

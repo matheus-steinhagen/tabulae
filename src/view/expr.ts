@@ -22,14 +22,17 @@
  *   expressão em statement, quando ela não pode ser avaliada (coluna, função
  *   ou método que não existem, número inválido).
  * - Valores: null, booleano, número, texto, lista, data, duração, link,
- *   expressão regular, arquivo e objeto. A célula vazia é null; o null é
- *   igual ao texto vazio e à lista vazia.
+ *   expressão regular, arquivo e objeto. A célula vazia é null, e a coluna
+ *   que não existe também.
+ * - A semântica é a do Bases, lida no código do Obsidian 1.15.1 (D-086):
+ *   == é o looseEquals (8 == "8"; a lista de um item é igual ao item; a data
+ *   sem hora compara o dia; null só é igual a null); a ordem com null dá
+ *   null, e só a data (ou a duração) à esquerda lê o texto à direita; && e
+ *   || dão booleano; ! e - de null dão null; + com texto junta; a conta que
+ *   o Bases recusa dá null; o verdadeiro de uma lista é não estar vazia.
  * - Operadores, da menor para a maior precedência (a do JavaScript, que o
  *   Bases segue): ||; &&; == !=; < > <= >=; + -; * / %; ! e - unários;
- *   . [] () depois do valor. || e && devolvem um dos lados, como no JavaScript.
- * - Comparar uma data com um texto lê o texto como data; um número com um
- *   texto numérico compara os números; um link com um texto compara o alvo
- *   ou o que se mostra; um link com um arquivo, pelo arquivo que o link acha.
+ *   . [] () depois do valor.
  * - Data ± duração (um texto como "1 week", "1M", "4h" ou duration(...)) é
  *   uma data; data − data é uma duração; duração × número só com a duração à
  *   esquerda. As unidades: y, M, w, d, h, m, s, por extenso em inglês no
@@ -37,9 +40,9 @@
  * - Um nome solto é a coluna da linha, ou a coluna de fórmula; note.x e
  *   note["x"] também; formula.x é só a fórmula; this é a nota que tem o
  *   bloco (this.x é a propriedade, this.file o arquivo); file, numa linha de
- *   CSV, é null (a linha não é arquivo). A coluna que não existe é erro.
- * - Uma data escrita sem aspas (2026-09-10, ou 2026-09-10T14:30) é uma data,
- *   e não a conta 2026 − 9 − 10 (D-086).
+ *   CSV, é null (a linha não é arquivo).
+ * - Não há data sem aspas: 2026-09-10 é a conta 2026 − 9 − 10, como no Bases;
+ *   a data é date("2026-09-10"), ou o texto à direita de uma data.
  * - Somar meses corta o dia no fim do mês (31/01 + 1M = 28/02), como o
  *   moment. O texto só vira número quando volta igual ("0800" fica texto).
  *   O nome, o caminho e a pasta de um arquivo são sempre texto.
@@ -234,70 +237,97 @@ export function toText(v: Value): string {
   }
 }
 
+/** O verdadeiro do Bases: null, falso, 0, NaN, o texto vazio, a lista vazia e o objeto vazio são falsos. */
 export function truthy(v: Value): boolean {
-  if (v === null || v === false || v === "" || v === 0) return false;
-  if (typeof v === "number") return !Number.isNaN(v);
+  if (v === null) return false;
+  if (typeof v === "number") return v !== 0 && !Number.isNaN(v);
+  if (typeof v === "string" || typeof v === "boolean") return Boolean(v);
+  if (Array.isArray(v)) return v.length > 0;
+  if (v.t === "object") return Object.keys(v.entries).length > 0;
   return true;
 }
 
-const isEmptyValue = (v: Value) => v === null || v === "" || (Array.isArray(v) && v.length === 0);
-
-/** O mesmo alvo para o Obsidian: o arquivo achado, ou o texto sem a extensão .md. */
+/** O mesmo alvo para o Obsidian: o arquivo achado; sem o host, o texto igual. */
 function samePlace(a: string, b: string, host: ExprHost | null): boolean {
-  const plain = (s: string) => s.replace(/#.*$/, "").replace(/\.md$/i, "").toLowerCase();
-  if (plain(a) === plain(b)) return true;
+  if (a === b) return true;
   if (!host) return false;
   const fa = host.file(a);
   const fb = host.file(b);
   return fa !== null && fb !== null && fa.path === fb.path;
 }
 
+const isPrimitive = (v: Value): v is string | number | boolean => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+
+/** O == do Bases (looseEquals): tenta o lado de cá e o de lá. */
 export function equals(a: Value, b: Value, host: ExprHost | null = null): boolean {
-  if (isEmptyValue(a) || isEmptyValue(b)) return isEmptyValue(a) && isEmptyValue(b);
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => equals(x, b[i]!, host));
-  }
-  if (isDate(a) || isDate(b)) {
-    const x = asDate(a);
-    const y = asDate(b);
-    return x !== null && y !== null && x.ms === y.ms;
-  }
-  if (isLink(a) || isLink(b)) {
-    const [link, other] = isLink(a) ? [a, b] : [b as LinkV, a];
-    if (isLink(other)) return samePlace(link.target, other.target, host);
-    if (isFile(other)) return samePlace(link.target, other.info.path, host);
-    if (typeof other === "string") return samePlace(link.target, other, null) || link.display === other;
-    return false;
-  }
-  if (isFile(a) || isFile(b)) return isFile(a) && isFile(b) && a.info.path === b.info.path;
-  if (isDuration(a) && isDuration(b)) return durationMs(a) === durationMs(b);
-  if (typeof a === "number" && typeof b === "string") return NUMBER.test(b.trim()) && a === Number(b);
-  if (typeof b === "number" && typeof a === "string") return NUMBER.test(a.trim()) && b === Number(a);
-  if (isObj(a) || isObj(b)) return a === b;
-  return a === b;
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return loose(a, b, host) || loose(b, a, host);
 }
 
-function asDate(v: Value): DateV | null {
-  if (isDate(v)) return v;
-  if (typeof v === "string") return parseDate(v);
-  return null;
+function loose(a: Value, b: Value, host: ExprHost | null): boolean {
+  if (isPrimitive(a)) return isPrimitive(b) && a == b; // eslint-disable-line eqeqeq -- o == solto do Bases: 8 == "8"
+  if (Array.isArray(a)) {
+    if (Array.isArray(b)) return a.length === b.length && a.every((x, i) => equals(x, b[i]!, host));
+    return a.length === 1 && equals(a[0]!, b, host);
+  }
+  if (a === null || b === null) return false;
+  switch (a.t) {
+    case "date": {
+      const other = typeof b === "string" ? (parseDate(b) ?? b) : b;
+      if (!isDate(other)) return false;
+      // Sem a hora de um dos lados, compara o dia.
+      if (!a.time || !other.time) return dayOf(a.ms) === dayOf(other.ms);
+      return a.ms === other.ms;
+    }
+    case "duration": {
+      const other = typeof b === "string" ? (parseDuration(b) ?? b) : b;
+      return isDuration(other) && durationMs(a) === durationMs(other);
+    }
+    case "link":
+      if (isLink(b)) return samePlace(a.target, b.target, host);
+      if (isFile(b)) return samePlace(a.target, b.info.path, host);
+      return typeof b === "string" && a.target === b;
+    case "file":
+      return (isFile(b) && a.info.path === b.info.path) || (typeof b === "string" && a.info.path === b);
+    case "object":
+      return isObj(b) && b.t === "object" && Object.keys(a.entries).length === Object.keys(b.entries).length && Object.keys(a.entries).every((k) => Object.hasOwn(b.entries, k) && equals(a.entries[k]!, b.entries[k]!, host));
+    case "regex":
+      return isObj(b) && b.t === "regex" && String(a.re) === String(b.re);
+  }
 }
 
-/** A ordem de dois valores, ou null quando não se comparam (a comparação dá falso). */
-function order(a: Value, b: Value): number | null {
+function dayOf(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/** O lado de uma ordem como o Bases o compara: data e duração em milissegundos, número, ou o texto. */
+function ordinal(v: Value): number | string {
+  if (typeof v === "number") return v;
+  if (isDate(v)) return v.ms;
+  if (isDuration(v)) return durationMs(v);
+  return toText(v);
+}
+
+/**
+ * <, >, <=, >= do Bases: com null de um lado, null; com uma data (ou duração)
+ * à esquerda, o texto à direita é lido como data (ou duração); depois, a
+ * comparação do JavaScript.
+ */
+function compare(op: string, a: Value, b: Value): Value {
   if (a === null || b === null) return null;
-  if (isDate(a) || isDate(b)) {
-    const x = asDate(a);
-    const y = asDate(b);
-    return x && y ? x.ms - y.ms : null;
+  let right = b;
+  if (isDate(a) && typeof b === "string") right = parseDate(b) ?? b;
+  else if (isDuration(a) && typeof b === "string") right = parseDuration(b) ?? b;
+  const x = ordinal(a);
+  const y = ordinal(right);
+  switch (op) {
+    case "<": return x < y;
+    case ">": return x > y;
+    case "<=": return x <= y;
+    default: return x >= y;
   }
-  if (isDuration(a) && isDuration(b)) return durationMs(a) - durationMs(b);
-  const num = (v: Value) => (typeof v === "number" ? v : typeof v === "string" && NUMBER.test(v.trim()) ? Number(v) : null);
-  const x = num(a);
-  const y = num(b);
-  if (x !== null && y !== null) return x - y;
-  if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
-  return null;
 }
 
 function asDuration(v: Value): DurationV | null {
@@ -306,33 +336,33 @@ function asDuration(v: Value): DurationV | null {
   return null;
 }
 
+/** As contas do Bases; a conta que o Bases recusa dá null (a linha não passa). */
 function arithmetic(op: string, a: Value, b: Value): Value {
-  if (op === "+" || op === "-") {
-    const sign = op === "+" ? 1 : -1;
-    if (isDate(a)) {
-      if (op === "-" && (isDate(b) || (typeof b === "string" && parseDate(b)))) return { t: "duration", months: 0, ms: a.ms - asDate(b)!.ms };
-      const d = asDuration(b);
-      if (d) return addDuration(a, d, sign);
+  if (typeof a === "number" && typeof b === "number") {
+    switch (op) {
+      case "+": return a + b;
+      case "-": return a - b;
+      case "*": return a * b;
+      case "/": return a / b;
+      default: return a % b;
     }
-    if (op === "+" && isDuration(a) && isDate(b)) return addDuration(b, a, 1);
-    if (isDuration(a) && isDuration(b)) return { t: "duration", months: a.months + sign * b.months, ms: a.ms + sign * b.ms };
-    if (op === "+" && (typeof a === "string" || typeof b === "string")) return toText(a) + toText(b);
-    if (op === "+" && Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+  }
+  if (isDate(a)) {
+    const d = typeof b === "string" ? parseDuration(b) : isDuration(b) ? b : null;
+    if (d) return op === "+" || op === "-" ? addDuration(a, d, op === "+" ? 1 : -1) : null;
   }
   if (isDuration(a) && typeof b === "number" && (op === "*" || op === "/")) {
     const k = op === "*" ? b : 1 / b;
     return { t: "duration", months: a.months * k, ms: a.ms * k };
   }
-  const x = typeof a === "number" ? a : typeof a === "string" && NUMBER.test(a.trim()) ? Number(a) : null;
-  const y = typeof b === "number" ? b : typeof b === "string" && NUMBER.test(b.trim()) ? Number(b) : null;
-  if (x === null || y === null) return null;
-  switch (op) {
-    case "+": return x + y;
-    case "-": return x - y;
-    case "*": return x * y;
-    case "/": return x / y;
-    default: return x % y;
+  if (isDuration(a) && isDuration(b) && (op === "+" || op === "-")) {
+    const sign = op === "+" ? 1 : -1;
+    return { t: "duration", months: a.months + sign * b.months, ms: a.ms + sign * b.ms };
   }
+  if (op === "+" && Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+  if (op === "+" && (typeof a === "string" || typeof b === "string")) return toText(a) + toText(b);
+  if (op === "-" && isDate(a) && isDate(b)) return { t: "duration", months: 0, ms: a.ms - b.ms };
+  return null;
 }
 
 // ----- a leitura do texto -----
@@ -340,7 +370,6 @@ function arithmetic(op: string, a: Value, b: Value): Value {
 type Token =
   | { k: "num"; v: number }
   | { k: "str"; v: string }
-  | { k: "date"; v: DateV }
   | { k: "re"; v: RegExp }
   | { k: "id"; v: string }
   | { k: "op"; v: string };
@@ -365,14 +394,6 @@ function tokenize(text: string): Token[] {
       continue;
     }
     const rest = text.slice(i);
-    const date = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?(?![\w.])/.exec(rest);
-    if (date) {
-      const d = parseDate(date[0]);
-      if (!d) throw new ExprError("bad_date", { text: date[0] });
-      out.push({ k: "date", v: d });
-      i += date[0].length;
-      continue;
-    }
     const num = /^\d+(?:\.\d+)?/.exec(rest);
     if (num) {
       out.push({ k: "num", v: Number(num[0]) });
@@ -481,8 +502,6 @@ function parse(text: string): Node {
     switch (t.k) {
       case "num":
       case "str":
-        return { k: "lit", v: t.v };
-      case "date":
         return { k: "lit", v: t.v };
       case "re":
         return { k: "lit", v: { t: "regex", re: t.v } };
@@ -604,29 +623,25 @@ function evaluate(node: Node, scope: RowScope, vars: Vars): Value {
       return identifier(node.name, scope, vars);
     case "un": {
       const a = evaluate(node.a, scope, vars);
+      // Como no Bases: o ! e o - de null dão null; o - só nega número.
+      if (a === null) return null;
       if (node.op === "!") return !truthy(a);
-      if (typeof a === "number") return -a;
-      if (isDuration(a)) return { t: "duration", months: -a.months, ms: -a.ms };
-      return null;
+      return typeof a === "number" ? -a : null;
     }
     case "bin": {
-      if (node.op === "&&") {
-        const a = evaluate(node.a, scope, vars);
-        return truthy(a) ? evaluate(node.b, scope, vars) : a;
-      }
-      if (node.op === "||") {
-        const a = evaluate(node.a, scope, vars);
-        return truthy(a) ? a : evaluate(node.b, scope, vars);
-      }
+      // && e || dão verdadeiro ou falso, como no Bases.
+      if (node.op === "&&") return truthy(evaluate(node.a, scope, vars)) && truthy(evaluate(node.b, scope, vars));
+      if (node.op === "||") return truthy(evaluate(node.a, scope, vars)) || truthy(evaluate(node.b, scope, vars));
       const a = evaluate(node.a, scope, vars);
       const b = evaluate(node.b, scope, vars);
       switch (node.op) {
         case "==": return equals(a, b, scope.host);
         case "!=": return !equals(a, b, scope.host);
-        case "<": { const o = order(a, b); return o !== null && o < 0; }
-        case ">": { const o = order(a, b); return o !== null && o > 0; }
-        case "<=": { const o = order(a, b); return o !== null && o <= 0; }
-        case ">=": { const o = order(a, b); return o !== null && o >= 0; }
+        case "<":
+        case ">":
+        case "<=":
+        case ">=":
+          return compare(node.op, a, b);
         default: return arithmetic(node.op, a, b);
       }
     }
@@ -655,11 +670,9 @@ function evaluate(node: Node, scope: RowScope, vars: Vars): Value {
 }
 
 function column(name: string, scope: RowScope): Value {
-  // A célula vazia é null e existe; só undefined é a coluna que não existe.
+  // A coluna que não existe é null, como a propriedade ausente no Bases.
   const cell = scope.column(name);
-  const v = cell !== undefined ? cell : scope.formula(name);
-  if (v === undefined) throw new ExprError("unknown_column", { name });
-  return v;
+  return cell !== undefined ? cell : (scope.formula(name) ?? null);
 }
 
 function identifier(name: string, scope: RowScope, vars: Vars): Value {
@@ -828,7 +841,11 @@ function method(o: Value, name: string, args: Value[], scope: RowScope): Value {
       case "flat": return o.flatMap((x) => (Array.isArray(x) ? x : [x]));
       case "reverse": return [...o].reverse();
       case "slice": return o.slice(Number(a(0)), args[1] === undefined ? undefined : Number(a(1)));
-      case "sort": return [...o].sort((x, y) => order(x, y) ?? toText(x).localeCompare(toText(y)));
+      case "sort": {
+        // Uma ordem que não depende da entrada: o vazio por último; depois a comparação do Bases; o que ela não ordena, pelo texto.
+        const last = (v: Value) => (v === null ? 1 : 0);
+        return [...o].sort((x, y) => last(x) - last(y) || (compare("<", x, y) === true ? -1 : compare(">", x, y) === true ? 1 : toText(x).localeCompare(toText(y))));
+      }
       case "unique": return o.filter((x, i) => o.findIndex((y) => equals(x, y, scope.host)) === i);
     }
   } else if (o.t === "date") {

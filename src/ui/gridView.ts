@@ -83,6 +83,11 @@
  *   do grupo (paintKanban, D-056).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado e "—" na lista vazia (ui/value, D-059).
+ * - Arrastar o cabeçalho de uma coluna da tabela muda a ordem dela; a ordem
+ *   mudada na visualização (o arraste, Alt+←/→, o menu Propriedades) vale
+ *   também no cabeçalho do arquivo, com as escondidas no lugar (syncFileOrder);
+ *   desfazer e refazer essa ordem levam a visualização junto
+ *   (followFileOrder). DEC-86, D-087.
  * - Todo valor desenhado (a célula de texto, o item de lista, a fórmula, o
  *   título e as propriedades do cartão, a lista, o rótulo do grupo e a coluna
  *   do kanban) passa pelo renderValue: o valor inteiro [[link]] é clicável e
@@ -148,10 +153,10 @@
  * project). Aceite das fases 2, 3 e 4 e da seção 8.
  *
  * REFERÊNCIAS
- * DEC-83. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
+ * DEC-83, DEC-86. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -250,6 +255,8 @@ const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
 export const WIDTH_STEP = 40;
 const RESIZE_HANDLE = 6;
+/** Quanto o mouse anda no cabeçalho antes de o clique virar arraste da coluna. */
+const COLUMN_DRAG_PX = 5;
 /** A releitura depois do evento de mudança: espera um pouco, dobrando até o teto (ARQ-04). */
 const FIRST_DELAY_MS = 300;
 const MAX_DELAY_MS = 2000;
@@ -328,6 +335,8 @@ export class GridView extends FileView {
   private newColumns = new Set<string>();
   private searchText = "";
   private resize: Resize | null = null;
+  /** A coluna arrastada pelo cabeçalho: de onde saiu, onde o mouse começou e onde ela entraria (D-087). */
+  private colDrag: { from: number; startX: number; moved: boolean; insert: number } | null = null;
   private barEl!: HTMLElement;
   private bannerEl!: HTMLElement;
   private searchEl!: HTMLElement;
@@ -896,11 +905,17 @@ export class GridView extends FileView {
   }
 
   async undo(): Promise<void> {
-    if (this.session && this.writable()) this.afterWrite(await this.session.undo());
+    if (!this.session || !this.writable()) return;
+    const r = await this.session.undo();
+    this.afterWrite(r);
+    if (r.kind === "done" && r.reordered) this.followFileOrder();
   }
 
   async redo(): Promise<void> {
-    if (this.session && this.writable()) this.afterWrite(await this.session.redo());
+    if (!this.session || !this.writable()) return;
+    const r = await this.session.redo();
+    this.afterWrite(r);
+    if (r.kind === "done" && r.reordered) this.followFileOrder();
   }
 
   // ----- a visualização (especificação 4.2) -----
@@ -1075,6 +1090,7 @@ export class GridView extends FileView {
         if (from < 0) return;
         next.splice(c.to, 0, next.splice(from, 1)[0]!);
         this.editView((v) => setColumnOrder(v, next));
+        this.syncFileOrder(true);
       }
     }, () => void this.newFormulaColumn());
     this.gridEl.focus();
@@ -1293,7 +1309,37 @@ export class GridView extends FileView {
     const to = this.active.col + delta;
     if (to < 0 || to >= shown.length) return;
     this.editView((view) => moveColumn(view, shown, this.active.col, to));
+    this.syncFileOrder();
     this.setActive({ row: this.active.row, col: to });
+  }
+
+  /**
+   * A ordem das colunas mudada na visualização vale também no arquivo (DEC-86,
+   * D-087): as colunas do CSV ficam no cabeçalho na ordem em que a
+   * visualização as tem, com as escondidas no lugar delas. Num arquivo só de
+   * leitura, só a visualização muda.
+   */
+  private syncFileOrder(withHidden = false): void {
+    const table = this.table();
+    if (!this.session || !table || !this.writable()) return;
+    const hidden = new Set(withHidden ? [] : this.readView().hidden);
+    // As colunas que mudaram de lugar (todas, pelo menu; senão, as mostradas) ocupam, na ordem nova, as casas que já eram delas no arquivo; as outras não saem do lugar.
+    const inFile = new Set(table.columns.filter((c) => !hidden.has(c)));
+    const moved = columnOrder(this.readView(), table.columns, this.formulas().map((f) => f.name)).filter((c) => inFile.has(c));
+    let k = 0;
+    const order = table.columns.map((c) => (inFile.has(c) ? moved[k++]! : c));
+    void this.session.reorderColumns(order).then((r) => this.afterWrite(r));
+  }
+
+  /** Depois de desfazer ou refazer uma ordem do arquivo, a visualização segue a ordem dele (D-087). */
+  private followFileOrder(): void {
+    const table = this.table();
+    if (!table) return;
+    const inFile = new Set(table.columns);
+    const full = columnOrder(this.readView(), table.columns, this.formulas().map((f) => f.name));
+    let k = 0;
+    const next = full.map((c) => (inFile.has(c) ? table.columns[k++]! : c));
+    this.editView((v) => setColumnOrder(v, next));
   }
 
   /** O tipo da propriedade da coluna ativa, trocado na vault como no Obsidian (D-083). */
@@ -2427,6 +2473,12 @@ export class GridView extends FileView {
         h.createSpan({ cls: "tabulae-sr", text: t("column.new_sr") });
       }
       h.createDiv({ cls: "tabulae-resize", attr: { "data-resize": String(c), "aria-hidden": "true" } });
+      const drag = this.colDrag;
+      if (drag?.moved) {
+        if (c === drag.from) h.addClass("is-dragging");
+        if (c === drag.insert) h.addClass("is-drop-before");
+        if (c === proj.columns.length - 1 && drag.insert === proj.columns.length) h.addClass("is-drop-after");
+      }
     }
 
     for (let line = rRange.first; line <= rRange.last; line++) {
@@ -2587,6 +2639,14 @@ export class GridView extends FileView {
       }
       return;
     }
+    const header = headerAt(e);
+    if (header !== null) {
+      // Arrastar o cabeçalho muda a ordem da coluna (D-087); o clique sem arrastar segue como antes.
+      e.preventDefault();
+      this.gridEl.focus();
+      this.colDrag = { from: header, startX: e.clientX, moved: false, insert: header };
+      return;
+    }
     const cell = cellAt(e);
     if (!cell) return;
     const now = performance.now();
@@ -2601,6 +2661,10 @@ export class GridView extends FileView {
   }
 
   private onResizeMove(e: MouseEvent): void {
+    if (this.colDrag) {
+      this.onColumnDrag(e);
+      return;
+    }
     const r = this.resize;
     if (!r || !this.proj) return;
     const column = this.proj.columns.find((c) => c.name === r.column);
@@ -2612,7 +2676,40 @@ export class GridView extends FileView {
     this.schedulePaint();
   }
 
+  /** O arraste da coluna: passa de COLUMN_DRAG_PX, marca onde ela entraria, entre duas colunas. */
+  private onColumnDrag(e: MouseEvent): void {
+    const d = this.colDrag!;
+    const proj = this.proj;
+    if (!proj) return;
+    if (!d.moved && Math.abs(e.clientX - d.startX) < COLUMN_DRAG_PX) return;
+    d.moved = true;
+    const x = e.clientX - this.gridEl.getBoundingClientRect().left + this.gridEl.scrollLeft - KEY_W;
+    let insert = proj.columns.length;
+    for (let c = 0; c < proj.columns.length; c++) {
+      if (x < proj.prefix[c]! + proj.columns[c]!.width / 2) {
+        insert = c;
+        break;
+      }
+    }
+    if (insert !== d.insert) {
+      d.insert = insert;
+      this.schedulePaint();
+    }
+  }
+
   private onResizeEnd(): void {
+    const d = this.colDrag;
+    if (d) {
+      this.colDrag = null;
+      const to = d.insert > d.from ? d.insert - 1 : d.insert;
+      const shown = this.proj?.columns.map((c) => c.name) ?? [];
+      if (d.moved && to !== d.from && to >= 0 && to < shown.length) {
+        this.editView((view) => moveColumn(view, shown, d.from, to));
+        this.syncFileOrder();
+        this.setActive({ row: this.active.row, col: to });
+      } else this.schedulePaint();
+      return;
+    }
     const r = this.resize;
     if (!r) return;
     this.resize = null;

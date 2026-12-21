@@ -31,14 +31,18 @@ test("o recuo com tab ou espaço não separável vira espaço; o do meio da linh
 
 test("a coluna de fórmula e o tipo da coluna entram no filtro", () => {
   const table = tableOf(["dia"], [{ dia: "2026-09-15" }, { dia: "2026-08-01" }]);
-  const r = readBlock({ source: "X", filters: ["dia >= 2026-09-01", "dobro > 3"] });
+  const r = readBlock({ source: "X", filters: ["dia >= \"2026-09-01\"", "dobro > 3"] });
   assert.ok(r.kind === "ok");
   const where = blockWhere(r.block.filters!, table, ["dobro"], (row) => String((row + 2) * 2), (c) => (c === "dia" ? "date" : null), null, host);
   assert.deepEqual([0, 1].filter(where), [0]);
   const missing = readBlock({ source: "X", filters: "nada == 1" });
   assert.ok(missing.kind === "ok");
-  const bad = blockWhere(missing.block.filters!, table, [], () => "", () => null, null, host);
-  assert.throws(() => bad(0), (e: unknown) => e instanceof ExprError && e.code === "unknown_column");
+  const none = blockWhere(missing.block.filters!, table, [], () => "", () => null, null, host);
+  assert.equal(none(0), false, "a coluna que não existe é null, como no Bases");
+  const wrong = readBlock({ source: "X", filters: "dia.nada()" });
+  assert.ok(wrong.kind === "ok");
+  const bad = blockWhere(wrong.block.filters!, table, [], () => "", () => "date", null, host);
+  assert.throws(() => bad(0), (e: unknown) => e instanceof ExprError && e.code === "unknown_method");
 });
 
 test("erros: sem source, chave que não existe, valor estranho, filtro não entendido", () => {

@@ -42,6 +42,11 @@
 .tabulae-resize:hover { background: var(--interactive-accent); }
 .tabulae-modal-area { width: 100%; min-height: 12em; font-family: var(--font-monospace); }
 .tabulae-header .tabulae-cell.is-formula { font-style: italic; color: var(--text-muted); }
+/* A coluna arrastada pelo cabeçalho e o lugar onde ela entraria (D-087). */
+.tabulae-header .tabulae-cell { cursor: grab; }
+.tabulae-header .tabulae-cell.is-dragging { opacity: 0.5; }
+.tabulae-header .tabulae-cell.is-drop-before { box-shadow: inset 3px 0 0 var(--interactive-accent); }
+.tabulae-header .tabulae-cell.is-drop-after { box-shadow: inset -3px 0 0 var(--interactive-accent); }
 .tabulae-cell.is-formula { background: var(--background-secondary); font-variant-numeric: tabular-nums; }
 .tabulae-footer { z-index: 2; }
 .tabulae-footer .tabulae-cell { background: var(--background-secondary-alt); font-weight: var(--font-semibold); border-top: 1px solid var(--background-modifier-border); }

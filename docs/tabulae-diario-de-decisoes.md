@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.32 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.33 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -304,6 +304,8 @@ Todas de 2026-11-11, `aceito`.
 | DEC-82 | **O tabulae é um plugin puro, autossuficiente e completo:** jamais se conecta com nada do ecossistema; não há mais manifesto nem protocolo, tudo é uma ferramenta só. O caminho é sempre o de menor código e mais desempenho, sem burocracia; a cada passo, revisar e tirar lixo, prolixidade, redundância e duplicação. Com o Stein fora, a dúvida segue a opção recomendada. Decisão do Stein, 2026-11-22 |
 | DEC-83 | **O link funciona igual em qualquer lugar onde um `[[link]]` aparece** como valor, na lista, no texto ou em qualquer outra forma, sem distinção; a nota que existe na vault dá o link ativo, e a que não existe, o link levemente apagado, como no Obsidian. Só o valor inteiro vira link; um texto com um link no meio fica texto (opção A). Decisão do Stein, 2026-12-21 |
 | DEC-84 | **O filtro do bloco ` ```tabulae ` é o do Bases:** recuado, com `and`, `or` e `not`, e com todos os recursos que o Bases oferece (as expressões, as funções e os métodos), para não haver mais problema com a sintaxe. Uma linguagem parecida com SQL foi considerada e recusada. Decisão do Stein, 2026-12-21 |
+| DEC-85 | **O tabulae é o mais fiel possível ao Bases.** O que o filtro do bloco fazia diferente do Bases foi corrigido para ser igual (a data sem aspas, a coluna que não existe, a célula vazia comparada com o texto vazio, o texto comparado com a data); a ideia de `![[imagem]]` mostrar a imagem na célula foi descartada, porque o Bases não faz isso. Decisão do Stein, 2026-12-21 |
+| DEC-86 | **A ordem das colunas se muda clicando e arrastando o cabeçalho, e muda também no CSV**, não só na visualização. Decisão do Stein, 2026-12-21 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -766,3 +768,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.30 | 2026-11-22 | DEC-80 a DEC-82: a independência começa; as três escolhas; o plugin puro |
 | 1.31 | 2026-12-21 | DEC-83: o link em qualquer valor, apagado quando a nota não existe |
 | 1.32 | 2026-12-21 | DEC-84: o filtro do bloco é o do Bases |
+| 1.33 | 2026-12-21 | DEC-85: o mais fiel possível ao Bases; DEC-86: arrastar a coluna muda o CSV |

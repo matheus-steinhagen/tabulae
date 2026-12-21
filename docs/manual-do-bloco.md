@@ -1,6 +1,7 @@
 # Manual do bloco ` ```tabulae `, dos links e das listas
 
 > **Para quem:** o Stein, escrevendo notas no Obsidian. **Criado em:** 2026-12-21.
+> **Fiel ao Bases (DEC-85):** o filtro se comporta como o do Bases, inclusive nos casos estranhos (seção 5).
 > **O que manda:** a especificação (`docs/especificacao.md`, seção 7) e as decisões D-059, D-085 e D-086 (`docs/decisoes.md`). Este manual só ensina; se ele e a especificação discordarem, vale a especificação.
 > **Os exemplos** usam um CSV inventado, `Eventos.csv`, com as colunas `Data`, `Tipo`, `Cidade`, `Status`, `Nota`, `Tags` (uma lista) e `Contato` (um link).
 
@@ -61,7 +62,7 @@ filters: Status == "confirmado"
 ```yaml
 filters:
   and:
-    - Data >= 2026-09-01
+    - Data >= "2026-09-01"
     - Status == "confirmado"
 ```
 
@@ -69,7 +70,7 @@ Uma lista solta, sem o `and:`, também vale como E:
 
 ```yaml
 filters:
-  - Data >= 2026-09-01
+  - Data >= "2026-09-01"
   - Status == "confirmado"
 ```
 
@@ -98,7 +99,7 @@ filters:
 ```yaml
 filters:
   and:
-    - Data >= 2026-09-01
+    - Data >= "2026-09-01"
     - or:
         - Tipo == "show"
         - Tipo == "ensaio"
@@ -128,7 +129,7 @@ Cada condição é uma **expressão**, como no Bases: compara, calcula e chama f
 | `this.file.name`, `this.file.folder` | O nome e a pasta da nota que tem o bloco |
 | `this` | A própria nota (para comparar com um link: `Contato == this`) |
 
-O nome é exato: `Cidade` e `cidade` são colunas diferentes. A coluna que não existe dá o aviso "a coluna X não existe".
+O nome é exato: `Cidade` e `cidade` são colunas diferentes. **A coluna que não existe é vazia (`null`), sem aviso**, como a propriedade ausente no Bases: um nome digitado errado faz o filtro não achar nada. Se o bloco ficar vazio, confira os nomes primeiro.
 
 ### 4.2 Os valores escritos na expressão
 
@@ -136,7 +137,7 @@ O nome é exato: `Cidade` e `cidade` são colunas diferentes. A coluna que não 
 |---|---|---|
 | Texto | Entre aspas, duplas ou simples | `"show"`, `'show'` |
 | Número | Com ponto decimal | `8`, `2.5` |
-| Data | Sem aspas, `AAAA-MM-DD`, ou `date("...")` | `2026-09-10`, `date("2026-09-10 20:00")` |
+| Data | `date("...")`, ou um texto `AAAA-MM-DD` à direita de uma coluna de data | `date("2026-09-10 20:00")`, `Data >= "2026-09-10"` |
 | Verdadeiro e falso | Sem aspas | `true`, `false` |
 | Nada | Sem aspas | `null` |
 | Lista | Entre colchetes | `["show", "ensaio"]` |
@@ -145,11 +146,13 @@ O nome é exato: `Cidade` e `cidade` são colunas diferentes. A coluna que não 
 
 **Texto sempre entre aspas.** `Tipo == show` procura uma coluna chamada `show`.
 
+**Data sempre entre aspas ou em `date()`.** Sem aspas, `2026-09-10` é a conta 2026 − 9 − 10 = 2007, como no Bases, e `Data >= 2026-09-10` deixa passar todas as datas.
+
 ### 4.3 Como o valor da célula é lido
 
 - Pelo **tipo da propriedade** no Obsidian (o menu de tipo da coluna): Número, Data, Caixa de seleção, Lista, Texto.
 - Sem tipo, pelo que o texto parece: `8` é número, `2026-09-10` é data, `true` é verdadeiro, `[[Ana]]` é link, o resto é texto.
-- **A célula vazia é `null`**, e é igual ao texto vazio `""` e à lista vazia.
+- **A célula vazia é `null`.** Ela só é igual a `null`: `Status == ""` é falso, e `Status == null` é verdadeiro. Para saber se está vazia, use `Status.isEmpty()`.
 
 ---
 
@@ -169,10 +172,14 @@ A ordem é a da matemática e do JavaScript: primeiro `!`, depois `* / %`, `+ -`
 
 Detalhes que ajudam:
 
-- **Data comparada com texto** lê o texto como data: `Data == "2026-09-15"` funciona.
-- **Número comparado com texto numérico** compara os números: `Nota == "8"` funciona.
-- **Link comparado com texto** compara o alvo ou o que se mostra: `Contato == "Ana"`.
-- **O vazio** não é maior nem menor que nada: `Nota > 3` é falso na célula vazia.
+- **Data comparada com texto** lê o texto como data, **se a data estiver à esquerda**: `Data >= "2026-09-15"` funciona; `"2026-09-15" <= Data`, não. Ponha a coluna sempre à esquerda.
+- **Data sem hora** comparada com `==` compara o dia: `Data == "2026-09-15"` vale também para `2026-09-15 20:00`.
+- **Número e texto numérico** são iguais no `==`: `Nota == "8"` funciona.
+- **Link comparado com texto** compara o alvo, exato: `Contato == "Ana"` vale para `[[Ana]]`, não para `[[Pessoas/Ana]]`.
+- **Lista de um item** é igual ao item: `Tags == "rock"` vale para `["rock"]`, mas não para `["rock", "mpb"]`. Para lista, use `.contains()`.
+- **O vazio** não passa em nada: `Nota > 3`, `!Nota` e `Nota == ""` são todos falsos na célula vazia. Só `Nota.isEmpty()` e `Nota == null` pegam o vazio.
+- **`&&` e `||`** dão sempre verdadeiro ou falso.
+- **`+` com texto** junta: `8 + "1"` é `"81"`. Uma conta impossível (`Cidade - 1`) faz a linha não passar.
 - **Maiúsculas contam**, como no Bases: `"Show" == "show"` é falso. Use `.lower()` (seção 6.2).
 
 ---
@@ -243,8 +250,8 @@ Num valor vazio, `.isEmpty()` é verdadeiro, e os outros métodos dão `null` (a
 
 | Quer | Escreva |
 |---|---|
-| A partir de uma data | `Data >= 2026-09-10` |
-| Um período | `and:` com `Data >= 2026-09-01` e `Data <= 2026-09-30` |
+| A partir de uma data | `Data >= "2026-09-10"` |
+| Um período | `and:` com `Data >= "2026-09-01"` e `Data <= "2026-09-30"` |
 | De hoje em diante | `Data >= today()` |
 | Só o que já passou | `Data < today()` |
 | Os últimos 7 dias | `Data >= today() - "7d"` |
@@ -295,7 +302,7 @@ filters: Contato        # preenchida
 ```
 
 ```yaml
-filters: '!Contato'     # vazia (entre aspas, veja a seção 9)
+filters: Contato.isEmpty()     # vazia (o !Contato não pega o vazio, como no Bases)
 ```
 
 **Os eventos da pessoa da nota** (a nota de uma pessoa, com o bloco, e a coluna `Contato` com links):
@@ -310,7 +317,7 @@ filters: Contato == this
 
 | Problema | Por quê | Como escrever |
 |---|---|---|
-| A condição começa com `!` | No YAML, `!` no começo é outra coisa | `- '!Contato'` |
+| A condição começa com `!` | No YAML, `!` no começo é outra coisa | `- '!(Tipo == "show")'` |
 | A condição começa com aspas | O YAML acha que o texto acaba nas aspas | `- '"show" == Tipo'`, ou inverta: `- Tipo == "show"` |
 | Aspas dentro de aspas | Use o outro tipo por fora | `- 'Status != "cancelado"'` |
 | `: ` (dois-pontos e espaço) no meio | O YAML lê como uma chave | ponha a condição inteira entre aspas simples |
@@ -328,7 +335,7 @@ filters: Contato == this
 | "Falta a linha source:" | Ponha `source:` |
 | "O CSV X não existe na vault" | Confira o nome e a pasta |
 | "A visualização X não existe" | Confira o nome em `view:` |
-| "Filtro não entendido: … (motivo)" | O motivo diz o que corrigir, por exemplo "a coluna Cidde não existe", "faltou )", "um texto entre aspas não foi fechado" |
+| "Filtro não entendido: … (motivo)" | O motivo diz o que corrigir, por exemplo "faltou )", "o método nada() não existe para string", "um texto entre aspas não foi fechado" |
 
 ---
 
@@ -354,4 +361,4 @@ Uma célula com vários valores é uma lista em **JSON**: colchetes, cada item e
 - Chaves `{ }` e aspas simples não formam lista.
 - Numa coluna do tipo **Lista**, digitar um valor só (`rock`) grava uma lista de um item.
 - A vírgula sozinha não separa: `rock, mpb` vira um item só, com a vírgula dentro.
-- No filtro, a lista se procura com `.contains()`: `Tags.contains("rock")`. `Tags == "rock"` é sempre falso, porque uma lista nunca é igual a um texto.
+- No filtro, a lista se procura com `.contains()`: `Tags.contains("rock")`. `Tags == "rock"` só vale para a lista de um item só.

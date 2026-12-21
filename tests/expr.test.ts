@@ -50,20 +50,29 @@ function scope(row: Record<string, string | string[]>, formulas: Record<string, 
 const ROW = { Data: "2026-09-15", Tipo: "show", Nota: "8", Quem: "[[Ana]]", Tags: ["rock", "mpb"], Vazio: "", "Título longo": "Noite Boa" };
 const ev = (text: string, row: Record<string, string | string[]> = ROW) => evaluateText(text, scope(row, { total: "12" }));
 
-test("comparações, datas sem aspas e o texto lido como data", () => {
-  assert.equal(ev("Data >= 2026-09-10"), true, "a data sem aspas é data, não a conta");
+test("comparações como no Bases (looseEquals e a ordem)", () => {
+  assert.equal(ev("Data >= \"2026-09-10\""), true, "a data à esquerda lê o texto à direita");
   assert.equal(ev("Data >= date(\"2026-09-20\")"), false);
   assert.equal(ev("Data == \"2026-09-15\""), true);
+  assert.equal(ev("Data >= 2026-09-10"), true, "sem aspas é a conta 2007, e a data em milissegundos é maior: como no Bases");
+  assert.equal(ev("\"2026-09-10\" <= Data"), false, "o texto à esquerda não é lido como data, como no Bases");
   assert.equal(ev("Data < today()"), true);
+  assert.equal(ev("date(\"2026-09-15 20:00\") == Data"), true, "sem a hora de um lado, compara o dia");
   assert.equal(ev("Nota > 5 && Nota <= 8"), true);
-  assert.equal(ev("Nota == \"8\""), true, "número e texto numérico");
+  assert.equal(ev("Nota == \"8\""), true, "o == solto: 8 == \"8\"");
   assert.equal(ev("Tipo == \"show\" || Tipo == \"ensaio\""), true);
+  assert.equal(ev("Nota && Tipo"), true, "&& dá booleano");
   assert.equal(ev("!(Tipo == \"show\")"), false);
   assert.equal(ev("Tipo != 'ensaio'"), true);
-  assert.equal(ev("Vazio == \"\""), true, "a célula vazia é null, igual ao texto vazio");
+  assert.equal(ev("Vazio == \"\""), false, "null só é igual a null");
+  assert.equal(ev("Vazio == null"), true);
   assert.equal(ev("Vazio"), null);
-  assert.equal(ev("!Vazio"), true);
-  assert.equal(ev("Vazio > 3"), false, "o vazio não entra numa ordem");
+  assert.equal(ev("!Vazio"), null, "o ! de null é null: a linha vazia não passa, como no Bases");
+  assert.equal(ev("Vazio.isEmpty()"), true);
+  assert.equal(ev("Vazio > 3"), null, "a ordem com null é null");
+  assert.equal(ev("[\"rock\"] == \"rock\""), true, "a lista de um item é igual ao item");
+  assert.equal(ev("Tags == \"rock\""), false);
+  assert.equal(ev("if([], 1, 2)"), 2, "a lista vazia é falsa");
 });
 
 test("aritmética, precedência e durações", () => {
@@ -73,6 +82,9 @@ test("aritmética, precedência e durações", () => {
   assert.equal(ev("Tipo + \" ao vivo\""), "show ao vivo");
   assert.equal(toText(ev("date(\"2024-12-01\") + \"1M\" + \"4h\" + \"3m\"")), "2025-01-01 04:03:00");
   assert.equal(ev("Data > today() - \"1 year\""), true);
+  assert.equal(ev("8 + \"1\""), "81", "+ com texto junta, como no Bases");
+  assert.equal(ev("Nota - 1"), 7);
+  assert.equal(ev("Tipo - 1"), null, "a conta que o Bases recusa dá null");
   assert.equal(ev("Data > now() - \"1 week\""), false);
   assert.equal(ev("(today() - Data) > duration(\"90d\")"), true);
   assert.equal(ev("now() + (duration(\"1d\") * 2) > now()"), true);
@@ -94,7 +106,7 @@ test("nomes: coluna solta, note.x, note[\"x\"], formula.x, this e file", () => {
   assert.equal(ev("this.nota + 1"), 5);
   assert.equal(ev("file"), null, "a linha do CSV não é arquivo");
   assert.equal(ev("file.name"), null);
-  assert.throws(() => ev("Tipoo == 1"), (e: unknown) => e instanceof ExprError && e.code === "unknown_column" && e.args.name === "Tipoo");
+  assert.equal(ev("Tipoo"), null, "a coluna que não existe é null, como a propriedade ausente no Bases");
   assert.throws(() => ev("formula.nada"), (e: unknown) => e instanceof ExprError && e.code === "unknown_formula");
 });
 
@@ -148,6 +160,8 @@ test("métodos de texto, número, lista, data, link, arquivo, objeto e regex", (
   assert.deepEqual(ev("[1,[2,3]].flat()"), [1, 2, 3]);
   assert.deepEqual(ev("[\"c\", \"a\", \"b\"].sort()"), ["a", "b", "c"]);
   assert.deepEqual(ev("[1,2,2,3].unique()"), [1, 2, 3]);
+  assert.deepEqual(ev("[3, null, \"b\", 1, \"a\"].sort()"), [1, 3, "a", "b", null], "o vazio por último, e a ordem não depende da entrada");
+  assert.deepEqual(ev("[\"a\", null, 1, \"b\", 3].sort()"), [1, 3, "a", "b", null]);
   assert.deepEqual(ev("[1,2,3,4].slice(1,3).reverse()"), [3, 2]);
   assert.equal(ev("[1,2,3][1]"), 2);
   assert.equal(ev("Data.year == 2026 && Data.month == 9 && Data.day == 15"), true);
@@ -190,11 +204,10 @@ test("os erros dizem a expressão e o motivo", () => {
   assert.deepEqual(compileFilter("Data >= "), { kind: "error", statement: "Data >= ", code: "incomplete", args: {} });
   assert.deepEqual(compileFilter({ and: ["Tipo == \"show"] }), { kind: "error", statement: "Tipo == \"show", code: "unclosed_text", args: {} });
   assert.deepEqual(compileFilter({ e: ["x"] }), { kind: "error", statement: "e", code: "bad_group", args: {} });
-  assert.deepEqual(compileFilter("Data >= 2026-02-30"), { kind: "error", statement: "Data >= 2026-02-30", code: "bad_date", args: { text: "2026-02-30" } });
   assert.deepEqual(compileFilter("Tipo == show show"), { kind: "error", statement: "Tipo == show show", code: "unexpected", args: { text: "show" } });
-  const c = compileFilter(["Nota > 1", "Tipoo == 2"]);
+  const c = compileFilter(["Nota > 1", "Tipo.nada()"]);
   assert.ok(c.kind === "ok");
-  assert.throws(() => testFilter(c.filter, scope(ROW)), (e: unknown) => e instanceof ExprError && e.statement === "Tipoo == 2");
+  assert.throws(() => testFilter(c.filter, scope(ROW)), (e: unknown) => e instanceof ExprError && e.statement === "Tipo.nada()");
 });
 
 test("o que o revisor achou: mês curto, zeros, nome de arquivo, herança, limites", () => {

@@ -252,6 +252,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 | 21 | **Propriedades** (botão da barra, com o nome escrito, num menu suspenso preso a ele, como no Bases; D-070, D-071; "Adicionar fórmula" nas ações): a busca e as colunas da visualização, com a caixa de mostrar, a ordem por arrastar ou Alt+↑/↓, e "Ocultar tudo" ou "Mostrar tudo" | DEC-70, DEC-71; D-067 |
 | 22 | **O menu das visualizações** (o botão com o nome, como no Bases): a busca, as visualizações com o ícone do tipo e a aberta marcada, a ordem por arrastar, a seta para "Configurar visualização" e "Adicionar visualização"; a padrão é a primeira, que abre quando o pedido não diz qual | DEC-70, DEC-71; D-068 |
 | 23 | **Configurar visualização** (pela seta do menu, pelo botão direito no nome ou pelo comando): o nome, o leiaute e as opções do leiaute numa janela só; o limite de linhas fica logo acima das opções do leiaute (D-072); o ⋮ tem "Visualização padrão", "Duplicar visualização" e "Excluir visualização", e não há o × de fechar (D-070). A tela usa a fonte da tabela do Bases | DEC-71; D-069 |
+| 24 | **A ordem das colunas por arrastar o cabeçalho** da tabela, com a marca de onde a coluna entra; toda mudança de ordem (o arraste, Alt+←/→, o menu Propriedades) vale também no cabeçalho do CSV, com desfazer; a coluna de fórmula só na visualização | DEC-86; D-087 |
 
 ### 4.3 O que não entra
 

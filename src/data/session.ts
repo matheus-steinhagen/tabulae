@@ -31,7 +31,9 @@
  *   addRows(linhas) (cada linha é um mapa coluna → valor; a linha vazia
  *   vale), deleteRows(ids),
  *   insertColumn(nome), deleteColumn(nome), renameColumn(de, para),
- *   undo(), redo(). { kind: "done", ids?, renamed? } ou { kind: "refused",
+ *   reorderColumns(ordem) (as mesmas colunas, noutra ordem no arquivo),
+ *   undo(), redo(). { kind: "done", ids?, renamed?, reordered? } (reordered:
+ *   o desfazer ou refazer mudou a ordem das colunas) ou { kind: "refused",
  *   code, typed }: read_only, row_gone, column.missing, column.exists,
  *   column.name_invalid, nothing_to_undo, nothing_to_redo, file.changed
  *   (o arquivo mudou por fora antes de a gravação sair: a sessão relê, e as
@@ -52,7 +54,7 @@
  * tests/session.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 8.3. D-037, D-048, D-080, D-081, D-082.
+ * Especificação, seção 8.3. D-037, D-048, D-080, D-081, D-082, D-087.
  *
  * NOTAS PARA IA
  * A ordem aplica na memória antes de gravar; a releitura pedida enquanto há
@@ -82,12 +84,14 @@ export type LoadResult =
   | { kind: "error"; code: string };
 
 export type Renamed = { from: string; to: string };
-export type WriteResult = { kind: "done"; ids?: number[]; renamed?: Renamed } | { kind: "refused"; code: string; typed: string };
+export type WriteResult = { kind: "done"; ids?: number[]; renamed?: Renamed; reordered?: true } | { kind: "refused"; code: string; typed: string };
 
 interface Step {
   undo(t: Table): boolean;
   redo(t: Table): boolean;
   renamed?: Renamed;
+  /** O passo muda a ordem das colunas: quem desfaz ou refaz acerta a visualização (D-087). */
+  reordered?: true;
 }
 
 const encoder = new TextEncoder();
@@ -282,7 +286,7 @@ export class CsvSession {
     return null;
   }
 
-  private commit(typed: string, done: { ids?: number[]; renamed?: Renamed }): Promise<WriteResult> {
+  private commit(typed: string, done: { ids?: number[]; renamed?: Renamed; reordered?: true }): Promise<WriteResult> {
     const seq = ++this.seq;
     this.table = { ...this.table! };
     this.emit([], false);
@@ -452,6 +456,25 @@ export class CsvSession {
     return this.apply({ redo: swap(from, to), undo: swap(to, from), renamed: { from, to } }, to);
   }
 
+  /** O cabeçalho numa ordem nova, com as mesmas colunas: cada coluna leva as células dela (D-087). */
+  reorderColumns(order: readonly string[]): Promise<WriteResult> {
+    const blocked = this.ready();
+    if (blocked) return Promise.resolve(blocked);
+    const before = [...this.table!.columns];
+    if (order.length !== before.length || !before.every((c) => order.includes(c))) return Promise.resolve(refused("column.missing"));
+    if (order.every((c, i) => c === before[i])) return Promise.resolve({ kind: "done" });
+    const to = (target: readonly string[]) => (tb: Table) => {
+      const at = target.map((c) => tb.columns.indexOf(c));
+      if (at.some((k) => k < 0) || at.length !== tb.columns.length) return false;
+      tb.columns = at.map((k) => tb.columns[k]!);
+      tb.source = at.map((k) => tb.source[k]!);
+      tb.values = at.map((k) => tb.values[k]!);
+      tb.lists = at.map((k) => tb.lists[k]!);
+      return true;
+    };
+    return this.apply({ redo: to([...order]), undo: to(before), reordered: true }, "");
+  }
+
   undo(): Promise<WriteResult> {
     return this.step(this.undoStack, this.redoStack, "undo");
   }
@@ -468,7 +491,7 @@ export class CsvSession {
     if (!step[way](this.table!)) return Promise.resolve(refused("row_gone"));
     to.push(step);
     const renamed = step.renamed && (way === "undo" ? { from: step.renamed.to, to: step.renamed.from } : step.renamed);
-    return this.commit("", renamed ? { renamed } : {});
+    return this.commit("", { ...(renamed ? { renamed } : {}), ...(step.reordered ? { reordered: true as const } : {}) });
   }
 }
 
