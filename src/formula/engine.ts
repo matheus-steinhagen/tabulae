@@ -21,8 +21,9 @@
  *   no motor (e no arquivo exportado e no da bateria): vazio é célula vazia; ^-?\d+(\.\d+)?$ é número; AAAA-MM-DD é
  *   data; o resto é texto, nunca interpretado (nem "=", nem "TRUE", nem
  *   "R$ 5").
- * - sheetFor(tabela, fórmulas) devolve a planilha calculada, guardada por
- *   tabela e por lista de fórmulas (uma vez por leitura, ARQ-09 rodada 8).
+ * - sheetFor(tabela, fórmulas) devolve a planilha calculada; fica guardada
+ *   só a última de cada tabela, com a lista de fórmulas e os outros CSVs
+ *   (uma vez por leitura, ARQ-09 rodada 8).
  *   sheet.value(linha, índice) dá o FormulaValue da célula.
  * - footerValue(tabela, visíveis, fórmula, valorExtra) calcula a fórmula do
  *   rodapé sobre todas as linhas do arquivo (SOMA conta todas) e, dentro do
@@ -30,9 +31,9 @@
  *   LibreOffice com as linhas escondidas pelo filtro (R-05, D-045), com as
  *   colunas do arquivo e as de fórmula (pelo valorExtra); [@x] no rodapé
  *   é #REF!. Com dono (a planilha das fórmulas, ou a tabela sem fórmula), o
- *   resultado fica guardado por dono, fórmula, outros CSVs e, só quando a
- *   fórmula tem SUBTOTAL, pelas visíveis: a mesma conta não se refaz a cada
- *   desenho (D-075).
+ *   resultado fica guardado por dono, fórmula e outros CSVs; com SUBTOTAL,
+ *   até 64 conjuntos de visíveis (o total e os grupos): a mesma conta não se refaz a cada
+ *   desenho, e a memória não cresce a cada busca (D-075).
  * - A coluna cuja fórmula é inteira IMAGE(x) (o image() do Bases) calcula x
  *   e dá { kind: "image", source: texto de x }; a tela desenha a imagem
  *   (D-051). No rodapé, IMAGE é #NAME?.
@@ -122,8 +123,6 @@ const ERROR_TEXT: Record<string, string> = {
   CYCLE: "Err:522",
   REF: "#REF!",
 };
-
-export { cellInput };
 
 function read(hf: HyperFormula, col: number, row: number): FormulaValue {
   const address = { sheet: 0, col, row };
@@ -244,7 +243,8 @@ function externalColumns(formulas: readonly string[], externals: Externals, firs
   return { columns, at };
 }
 
-const sheets = new WeakMap<Table, Map<string, FormulaSheet>>();
+/** A última planilha de cada tabela, com a chave dela; a anterior sai da memória ao ser trocada (só a referência: quem ainda a desenha continua lendo). */
+const sheets = new WeakMap<Table, { key: string; sheet: FormulaSheet }>();
 const tableIds = new WeakMap<Table, number>();
 let nextTableId = 1;
 const tableId = (t: Table | null) => {
@@ -256,16 +256,10 @@ const tableId = (t: Table | null) => {
 
 export function sheetFor(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): FormulaSheet {
   const key = JSON.stringify([formulas, [...externals].map(([n, t]) => [n, tableId(t)])]);
-  let byKey = sheets.get(table);
-  if (!byKey) {
-    byKey = new Map();
-    sheets.set(table, byKey);
-  }
-  let sheet = byKey.get(key);
-  if (!sheet) {
-    sheet = FormulaSheet.build(table, formulas, externals);
-    byKey.set(key, sheet);
-  }
+  const last = sheets.get(table);
+  if (last?.key === key) return last.sheet;
+  const sheet = FormulaSheet.build(table, formulas, externals);
+  sheets.set(table, { key, sheet });
   return sheet;
 }
 
@@ -290,16 +284,25 @@ export function footerValue(
   if (imageInner(formula) !== null || unsupported(formula).length > 0) return { kind: "error", code: "#NAME?" };
   const marked = renameInside(formula, "SUBTOTAL", (c) => c + VISIBLE);
   if (!owner) return computeFooter(table, visible, marked, extraColumns, extra, externals);
-  // O SOMA não depende das linhas mostradas; só o SUBTOTAL (D-045).
-  const key = JSON.stringify([formula, extraColumns, [...externals].map(([n, t]) => [n, tableId(t)]), marked === formula ? null : visible.join(",")]);
+  // O SOMA não depende das linhas mostradas; só o SUBTOTAL (D-045). Por dono e
+  // fórmula ficam no máximo FOOTER_CAP conjuntos de visíveis (o total e os grupos):
+  // a memória não cresce a cada busca.
+  const key = JSON.stringify([formula, extraColumns, [...externals].map(([n, t]) => [n, tableId(t)])]);
+  const shown = marked === formula ? "" : visible.join(",");
   let byKey = footers.get(owner);
   if (!byKey) footers.set(owner, (byKey = new Map()));
-  let value = byKey.get(key);
-  if (!value) byKey.set(key, (value = computeFooter(table, visible, marked, extraColumns, extra, externals)));
+  let byShown = byKey.get(key);
+  if (!byShown) byKey.set(key, (byShown = new Map()));
+  const hit = byShown.get(shown);
+  if (hit) return hit;
+  const value = computeFooter(table, visible, marked, extraColumns, extra, externals);
+  if (byShown.size >= FOOTER_CAP) byShown.clear();
+  byShown.set(shown, value);
   return value;
 }
 
-const footers = new WeakMap<object, Map<string, FormulaValue>>();
+const FOOTER_CAP = 64;
+const footers = new WeakMap<object, Map<string, Map<string, FormulaValue>>>();
 
 function computeFooter(table: Table, visible: readonly number[], marked: string, extraColumns: readonly string[], extra: (row: number, name: string) => string, externals: Externals): FormulaValue {
   const cited = new Set(references(marked).filter((r) => r.table === undefined).map((r) => r.column));
@@ -362,11 +365,4 @@ export function display(v: FormulaValue, texts: { yes: string; no: string }): st
 export function fullText(v: FormulaValue): string | null {
   if (v.kind !== "number") return null;
   return v.date ? `${isoDate(v.value)} (${String(v.value)})` : String(v.value);
-}
-
-/** O texto do número como o LibreOffice o escreve no CSV (15 algarismos significativos). */
-export function oracleText(v: FormulaValue): string {
-  if (v.kind === "number") return canonicalNumber(v.value);
-  if (v.kind === "bool") return v.value ? "TRUE" : "FALSE";
-  return display(v, { yes: "TRUE", no: "FALSE" });
 }

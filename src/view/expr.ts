@@ -51,24 +51,29 @@
  *   funções e as propriedades próprias, nunca as herdadas do JavaScript.
  *
  * DEPENDÊNCIAS
- * Pode importar: nenhum módulo de src/
+ * Pode importar: view/value
  * Não pode importar: obsidian
  *
  * TESTES
  * tests/expr.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. DEC-84. D-086.
+ * Especificação, seção 7. DEC-84. D-085, D-086.
  *
  * NOTAS PARA IA
  * As funções e os métodos são os da página "Functions" da ajuda do Bases
  * (2026-12-21). Os que só desenham (html, image, icon) ficam de fora: o
  * filtro só decide se a linha entra. Nada de eval nem de Function: o
- * analisador é próprio, e a expressão vem da nota.
+ * analisador é próprio, e a expressão vem da nota. A data lida de um texto
+ * é guardada (até DATE_MEMO textos) e dividida entre as linhas: nunca mude
+ * uma DateV, crie outra. O [[link]] de um valor é a regra de view/value
+ * (D-085).
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
  */
+
+import { valueItem } from "./value.js";
 
 export interface FileInfo {
   name: string;
@@ -103,12 +108,12 @@ export interface RowScope {
   host: ExprHost;
 }
 
-export type DateV = { t: "date"; ms: number; time: boolean };
-export type DurationV = { t: "duration"; months: number; ms: number };
-export type LinkV = { t: "link"; target: string; display: string };
-export type RegexV = { t: "regex"; re: RegExp };
-export type FileV = { t: "file"; info: FileInfo };
-export type ObjectV = { t: "object"; entries: Record<string, Value> };
+type DateV = { t: "date"; ms: number; time: boolean };
+type DurationV = { t: "duration"; months: number; ms: number };
+type LinkV = { t: "link"; target: string; display: string };
+type RegexV = { t: "regex"; re: RegExp };
+type FileV = { t: "file"; info: FileInfo };
+type ObjectV = { t: "object"; entries: Record<string, Value> };
 export type Value = null | boolean | number | string | Value[] | DateV | DurationV | LinkV | RegexV | FileV | ObjectV;
 
 export class ExprError extends Error {
@@ -132,12 +137,24 @@ const isFile = (v: Value): v is FileV => isObj(v) && v.t === "file";
 
 const MOMENT = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
-const LINK = /^\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]$/;
+
+/** As datas já lidas (só os textos com a forma de data): a mesma coluna repete as datas; esvaziada acima de DATE_MEMO entradas. A DateV nunca é mudada, então é dividida. */
+const DATE_MEMO = 10_000;
+const dates = new Map<string, DateV | null>();
 
 /** O texto lido como data: AAAA-MM-DD, com ou sem a hora; null se não é uma data que existe. */
-export function parseDate(text: string): DateV | null {
+function parseDate(text: string): DateV | null {
   const m = MOMENT.exec(text.trim());
   if (!m) return null;
+  let date = dates.get(text);
+  if (date !== undefined) return date;
+  if (dates.size >= DATE_MEMO) dates.clear();
+  date = readDate(m);
+  dates.set(text, date);
+  return date;
+}
+
+function readDate(m: RegExpExecArray): DateV | null {
   const [y, mo, d, h, mi, s] = [m[1], m[2], m[3], m[4] ?? "0", m[5] ?? "0", m[6] ?? "0"].map(Number) as [number, number, number, number, number, number];
   const date = new Date(y, mo - 1, d, h, mi, s);
   if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d || h > 23 || mi > 59 || s > 59) return null;
@@ -187,7 +204,7 @@ function addDuration(d: DateV, dur: DurationV, sign: 1 | -1): DateV {
 const durationMs = (d: DurationV) => d.months * 30 * 86_400_000 + d.ms;
 
 /** Um valor vindo do YAML (a propriedade de uma nota) como valor da linguagem. */
-export function fromYaml(v: unknown): Value {
+function fromYaml(v: unknown): Value {
   if (v === null || v === undefined) return null;
   if (typeof v === "boolean" || typeof v === "number") return v;
   if (typeof v === "string") return fromText(v);
@@ -199,11 +216,8 @@ export function fromYaml(v: unknown): Value {
 /** O texto de uma célula, pelo tipo da coluna no Obsidian; sem tipo, pelo que o texto parece. */
 export function fromText(text: string, type: string | null = null): Value {
   if (text === "") return null;
-  const link = LINK.exec(text.trim());
-  if (link) {
-    const target = link[1]!.trim();
-    return { t: "link", target, display: link[2]?.trim() || target.replace(/#.*$/, "") || target };
-  }
+  const item = valueItem(text);
+  if (item.kind === "link") return { t: "link", target: item.target, display: item.display };
   if (type === "text" || type === "multitext") return text;
   if ((type === null || type === "checkbox") && (text === "true" || text === "false")) return text === "true";
   // Só o número que volta igual ao texto: "0800" e um código de 20 dígitos ficam texto.
@@ -238,7 +252,7 @@ export function toText(v: Value): string {
 }
 
 /** O verdadeiro do Bases: null, falso, 0, NaN, o texto vazio, a lista vazia e o objeto vazio são falsos. */
-export function truthy(v: Value): boolean {
+function truthy(v: Value): boolean {
   if (v === null) return false;
   if (typeof v === "number") return v !== 0 && !Number.isNaN(v);
   if (typeof v === "string" || typeof v === "boolean") return Boolean(v);
@@ -259,7 +273,7 @@ function samePlace(a: string, b: string, host: ExprHost | null): boolean {
 const isPrimitive = (v: Value): v is string | number | boolean => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
 /** O == do Bases (looseEquals): tenta o lado de cá e o de lá. */
-export function equals(a: Value, b: Value, host: ExprHost | null = null): boolean {
+function equals(a: Value, b: Value, host: ExprHost | null = null): boolean {
   if (a === b) return true;
   if (a === null || b === null) return false;
   return loose(a, b, host) || loose(b, a, host);
@@ -548,7 +562,7 @@ function parse(text: string): Node {
 
 export type Filter = { and: Filter[] } | { or: Filter[] } | { not: Filter[] } | { expr: Node; text: string };
 
-export type Compiled = { kind: "ok"; filter: Filter } | { kind: "error"; statement: string; code: string; args: Record<string, string> };
+type Compiled = { kind: "ok"; filter: Filter } | { kind: "error"; statement: string; code: string; args: Record<string, string> };
 
 export function compileFilter(value: unknown): Compiled {
   try {
@@ -597,7 +611,7 @@ export function testFilter(filter: Filter, scope: RowScope): boolean {
   if ("or" in filter) return filter.or.some((f) => testFilter(f, scope));
   if ("not" in filter) return !filter.not.some((f) => testFilter(f, scope));
   try {
-    return truthy(evaluate(filter.expr, scope, new Map()));
+    return truthy(evaluate(filter.expr, scope, NO_VARS));
   } catch (e) {
     if (e instanceof ExprError && e.statement === "") e.statement = filter.text;
     throw e;
@@ -606,12 +620,15 @@ export function testFilter(filter: Filter, scope: RowScope): boolean {
 
 /** Avalia uma expressão solta (o teste e quem mais precisar). */
 export function evaluateText(text: string, scope: RowScope): Value {
-  return evaluate(parse(text), scope, new Map());
+  return evaluate(parse(text), scope, NO_VARS);
 }
 
 // ----- a avaliação -----
 
 type Vars = ReadonlyMap<string, Value>;
+
+/** As variáveis de fora de um filter/map/reduce: nenhuma; a mesma para toda linha, porque nada muda um Vars. */
+const NO_VARS: Vars = new Map();
 
 function evaluate(node: Node, scope: RowScope, vars: Vars): Value {
   switch (node.k) {
@@ -714,6 +731,12 @@ function needArgs(name: string, args: readonly unknown[], min: number): void {
   if (args.length < min) throw new ExprError("missing_argument", { name });
 }
 
+/** O texto sem os [[ ]] das pontas. */
+const unbracketed = (v: Value) => toText(v).replace(/^\[\[|\]\]$/g, "");
+
+/** O caminho do arquivo que um valor aponta (o arquivo, o link ou o texto), achado pelo host. */
+const pathOf = (v: Value, host: ExprHost) => (isFile(v) ? v.info.path : host.file(isLink(v) ? v.target : toText(v))?.path);
+
 const GLOBALS: Record<string, (args: Value[], scope: RowScope) => Value> = {
   date: ([s]) => (isDate(s ?? null) ? (s as DateV) : parseDate(toText(s ?? null))),
   duration: ([s]) => {
@@ -725,21 +748,18 @@ const GLOBALS: Record<string, (args: Value[], scope: RowScope) => Value> = {
   file: ([s], scope) => {
     const v = s ?? null;
     if (isFile(v)) return v;
-    const info = scope.host.file(isLink(v) ? v.target : toText(v).replace(/^\[\[|\]\]$/g, ""));
+    const info = scope.host.file(isLink(v) ? v.target : unbracketed(v));
     return info ? { t: "file", info } : null;
   },
   link: ([s, display]) => {
-    const target = isFile(s ?? null) ? (s as FileV).info.path : toText(s ?? null).replace(/^\[\[|\]\]$/g, "");
+    const target = isFile(s ?? null) ? (s as FileV).info.path : unbracketed(s ?? null);
     return { t: "link", target, display: display === undefined || display === null ? target.replace(/#.*$/, "") : toText(display) };
   },
   list: ([v]) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]),
   max: (args) => (args.length === 0 ? null : Math.max(...args.map((a) => Number(a)))),
   min: (args) => (args.length === 0 ? null : Math.min(...args.map((a) => Number(a)))),
   now: (_, scope) => ({ t: "date", ms: scope.host.now(), time: true }),
-  today: (_, scope) => {
-    const d = new Date(scope.host.now());
-    return { t: "date", ms: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), time: false };
-  },
+  today: (_, scope) => ({ t: "date", ms: dayOf(scope.host.now()), time: false }),
   number: ([v]) => {
     const x = v ?? null;
     if (typeof x === "number") return x;
@@ -850,10 +870,7 @@ function method(o: Value, name: string, args: Value[], scope: RowScope): Value {
     }
   } else if (o.t === "date") {
     switch (name) {
-      case "date": {
-        const d = new Date(o.ms);
-        return { t: "date", ms: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), time: false };
-      }
+      case "date": return { t: "date", ms: dayOf(o.ms), time: false };
       case "format": return scope.host.format(o.ms, toText(a(0)));
       case "time": return scope.host.format(o.ms, "HH:mm:ss");
       case "relative": return scope.host.relative(o.ms);
@@ -867,8 +884,7 @@ function method(o: Value, name: string, args: Value[], scope: RowScope): Value {
       }
       case "linksTo": {
         const info = scope.host.file(o.target);
-        const other = a(0);
-        const path = isFile(other) ? other.info.path : scope.host.file(isLink(other) ? other.target : toText(other))?.path;
+        const path = pathOf(a(0), scope.host);
         return info !== null && path !== undefined && info.links.includes(path);
       }
       case "isEmpty": return false;
@@ -885,8 +901,7 @@ function method(o: Value, name: string, args: Value[], scope: RowScope): Value {
         });
       }
       case "hasLink": {
-        const other = a(0);
-        const path = isFile(other) ? other.info.path : scope.host.file(isLink(other) ? other.target : toText(other))?.path;
+        const path = pathOf(a(0), scope.host);
         return path !== undefined && info.links.includes(path);
       }
       case "hasProperty": return Object.prototype.hasOwnProperty.call(info.properties, toText(a(0)));

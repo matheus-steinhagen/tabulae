@@ -20,7 +20,8 @@
  * - createCsv(app, pasta, nome) cria o CSV vazio; devolve o TFile ou a frase
  *   do motivo.
  * - ENCODINGS são as codificações da conversão (nomes do TextDecoder);
- *   convertPreview(app, arquivo, codificação) decodifica e lê, sem gravar;
+ *   convertPreview(app, arquivo, codificação) decodifica e lê, sem gravar
+ *   (o ConvertPreview que a janela da conversão mostra);
  *   convertCsv(app, arquivo, codificação, nome) grava o CSV novo em UTF-8 ao
  *   lado (D-035).
  * - conflictCopies(arquivo) são as cópias de conflito do Syncthing do CSV,
@@ -30,7 +31,7 @@
  *   conteúdo de antes, na própria cópia (D-036).
  *
  * DEPENDÊNCIAS
- * Pode importar: data/csv, data/session, data/table, ui/locale
+ * Pode importar: data/csv, data/session, data/table, ui/locale, ui/modals
  * Não pode importar: ui/gridView
  *
  * TESTES
@@ -57,6 +58,7 @@ import { decodeCsv, parseCsv } from "../data/csv.js";
 import type { CsvFile } from "../data/session.js";
 import { buildTable, type Table } from "../data/table.js";
 import { errorText } from "./locale.js";
+import type { ConvertPreview } from "./modals.js";
 
 export const ENCODINGS = ["windows-1252", "iso-8859-15", "macintosh", "utf-16le", "utf-16be"] as const;
 
@@ -110,7 +112,7 @@ async function decodeAs(app: App, file: TFile, encoding: string): Promise<string
   return new TextDecoder(encoding).decode(await app.vault.readBinary(file));
 }
 
-export async function convertPreview(app: App, file: TFile, encoding: string): Promise<{ kind: "ok"; text: string; records: number } | { kind: "failed"; reason: string }> {
+export async function convertPreview(app: App, file: TFile, encoding: string): Promise<ConvertPreview> {
   const text = await decodeAs(app, file, encoding);
   const r = parseCsv(text);
   return r.kind === "ok" ? { kind: "ok", text, records: r.doc.rows.length } : { kind: "failed", reason: errorText(r.reason) };

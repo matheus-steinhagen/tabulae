@@ -17,7 +17,8 @@
  *   chave "view"); o subpath "#Nome" de um link abre a visualização com esse nome
  *   (F-06). Precedência: o subpath, o estado da folha, a visualização padrão
  *   (a primeira da ordem, D-068).
- * - grid é a grade do painel: os comandos agem nela.
+ * - grid é a grade do painel: os comandos agem nela; a visualização padrão
+ *   vem da configuração do CSV que ela lê (grid.csv()).
  *
  * DEPENDÊNCIAS
  * Pode importar: ui/grid, ui/locale, view/config
@@ -75,7 +76,7 @@ export class GridView extends FileView {
     const wanted = typeof (state as { view?: unknown })?.view === "string" ? ((state as { view: string }).view) : null;
     await super.setState(state, result);
     // Sem visualização pedida (abrir o arquivo, link sem #), a padrão: a primeira da ordem (D-068).
-    this.grid.openView(wanted ?? defaultView(this.grid.csvConfig()), false);
+    this.grid.openView(wanted ?? defaultView(this.grid.csv()), false);
   }
 
   setEphemeralState(state: unknown): void {

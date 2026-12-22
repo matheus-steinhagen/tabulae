@@ -16,8 +16,8 @@
  * - PaintContext: o app, os elementos da grade e do espaçador, a tabela, a
  *   projeção, a visualização, a linha ativa, as linhas mudadas por fora, o
  *   caminho do CSV, o texto mostrado e a imagem de fórmula de uma célula, o
- *   valor da capa, achar uma coluna pelo nome, o rótulo do grupo e as faixas
- *   guardadas por projeção (bands).
+ *   valor da capa, achar uma coluna pelo nome, o rótulo do grupo e o leiaute
+ *   guardado por projeção e por forma (bands: as faixas, o do kanban).
  * - paintCards(ctx) desenha só as fileiras visíveis e devolve a geometria
  *   (as faixas, a faixa de cada linha, as medidas), que a grade guarda para o
  *   teclado e a rolagem (D-054).
@@ -55,12 +55,6 @@ import type { DisplayColumn, Projection } from "../../view/project.js";
 import { paintCover, renderImage } from "../image.js";
 import { renderList, renderValue } from "../value.js";
 
-export interface BandLayout {
-  bands: Band[];
-  height: number;
-  bandOfRow: number[];
-}
-
 /** A geometria dos cartões ou da lista desenhados, para o teclado e a rolagem. */
 export interface CardGeometry {
   bands: Band[];
@@ -84,11 +78,11 @@ export interface PaintContext {
   coverValue(row: number, column: DisplayColumn): string | string[];
   anyColumn(name: string): DisplayColumn | null;
   paintGroupLabel(el: HTMLElement, key: string): void;
-  /** As faixas guardadas por projeção e por forma: a rolagem só as lê (D-075). */
-  bands(shape: string, compute: () => BandLayout): BandLayout;
+  /** O leiaute (as faixas, o do kanban) guardado por projeção e por forma: a rolagem só o lê (D-075). */
+  bands<T>(shape: string, compute: () => T): T;
 }
 
-export interface CardFace {
+interface CardFace {
   props: DisplayColumn[];
   titleColumn: DisplayColumn | null;
   imageColumn: DisplayColumn | null;

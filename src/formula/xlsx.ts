@@ -43,6 +43,8 @@
  * A SheetJS vem do CDN dela (xlsx-0.20.3, Apache-2.0), não do registro do
  * npm, onde o pacote parou na 0.18.5. Usa a build "mini" (xlsx/dist/xlsx.mini.min),
  * que escreve o .xlsx e pesa cerca de um quarto da completa no main.js.
+ * Os nomes seguros das folhas (sheetNames) saem de uma vez, para a lista
+ * inteira: o (2) de um nome repetido depende dos anteriores.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-14): a fórmula vai sem o valor calculado. Por quê: o valor
@@ -113,7 +115,8 @@ export async function exportXlsx(e: FodsExport): Promise<Uint8Array> {
   const loaded = (await import("xlsx/dist/xlsx.mini.min")) as typeof import("xlsx") & { default?: typeof import("xlsx") };
   const X = loaded.default?.utils ? loaded.default : loaded;
   const original = [e.name, ...(e.externals ?? []).map((x) => x.name)];
-  const safe = new Map(original.map((n, i) => [n, sheetNames(original)[i]!]));
+  const names = sheetNames(original);
+  const safe = new Map(original.map((n, i) => [n, names[i]!]));
   const quote = (sheet: string) => `'${(safe.get(sheet) ?? sheet).replace(/'/g, "''")}'!`;
   const excel: Addressing = { cell: a1, range: (c, f, l, sheet) => `${sheet === undefined ? "" : quote(sheet)}${a1Range(c, f, l)}` };
   const book = X.utils.book_new();

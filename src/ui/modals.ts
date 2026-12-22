@@ -62,7 +62,8 @@
  * - askViews(app, estado, ações): as visualizações, como o menu delas no
  *   Bases (busca, ícone do tipo, a aberta marcada, reordenar, a seta para
  *   configurar, adicionar) (D-068).
- * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só.
+ * - Uma janela fechada por qualquer caminho resolve a promessa uma vez só;
+ *   Cancelar fecha a janela e dá o mesmo valor do Esc.
  *
  * DEPENDÊNCIAS
  * Pode importar: ui/locale
@@ -83,7 +84,7 @@
  * Nenhuma decisão local.
  */
 
-import { ExtraButtonComponent, FuzzySuggestModal, Menu, Modal, SearchComponent, Setting, setIcon, type App } from "obsidian";
+import { ExtraButtonComponent, FuzzySuggestModal, type ButtonComponent, Menu, Modal, SearchComponent, Setting, setIcon, type App } from "obsidian";
 import { t } from "./locale.js";
 
 class Base<T> extends Modal {
@@ -96,6 +97,14 @@ class Base<T> extends Modal {
     this.done = true;
     this.resolve(value);
     this.close();
+  }
+  /** A linha de baixo: Cancelar (fecha, com o valor de Esc) e a ação; devolve o botão da ação. */
+  buttons(action: string, run: () => void): ButtonComponent {
+    let button!: ButtonComponent;
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => this.close()))
+      .addButton((b) => (button = b.setButtonText(action).setCta().onClick(run)));
+    return button;
   }
   onClose(): void {
     this.contentEl.empty();
@@ -133,7 +142,6 @@ export interface CardOptionValues {
 
 type Limits = { cardSize: { min: number; max: number; step: number }; imageAspectRatio: { min: number; max: number; step: number } };
 
-/** As opções dos cartões (as do Bases): cada mudança é aplicada na hora, pelo change (D-054). */
 /** O seguir as linhas novas, nas opções da tabela, dos cartões e da lista (D-061). */
 export interface FollowOption {
   on: boolean;
@@ -492,14 +500,13 @@ export function askGroups(anchor: HTMLElement, columns: string[], state: () => G
 function sortableList<T>(
   el: HTMLElement,
   placeholder: string,
-  initialSearch: string,
   items: () => T[],
   key: (item: T) => string,
   text: (item: T) => string,
   paint: (row: HTMLElement, item: T) => void,
   move: (key: string, to: number) => void,
-): { render: () => void; search: HTMLInputElement; list: HTMLElement } {
-  const search = new SearchComponent(el.createDiv({ cls: "tabulae-menu-search" })).setPlaceholder(placeholder).setValue(initialSearch);
+): { render: () => void; search: HTMLInputElement } {
+  const search = new SearchComponent(el.createDiv({ cls: "tabulae-menu-search" })).setPlaceholder(placeholder);
   const list = el.createDiv({ cls: "tabulae-menu-group tabulae-menu-scroll" });
   let dragged: string | null = null;
   const render = (focus?: string) => {
@@ -544,7 +551,7 @@ function sortableList<T>(
     });
   };
   search.onChange(() => render());
-  return { render: () => render(), search: search.inputEl, list };
+  return { render: () => render(), search: search.inputEl };
 }
 
 /** Um item de ação no fim de um menu (o grupo mod-actions do Bases): o ícone e o texto. */
@@ -588,7 +595,7 @@ export function askColumns(anchor: HTMLElement, state: () => ColumnEntry[], chan
       list.render();
       paintActions();
     };
-    const list = sortableList(m.contentEl, t("columns.search"), "", state, (c) => c.name, (c) => c.name, (row, c) => {
+    const list = sortableList(m.contentEl, t("columns.search"), state, (c) => c.name, (c) => c.name, (row, c) => {
       row.toggleClass("mod-hidden", !c.shown);
       const box = row.createEl("input", { type: "checkbox" });
       box.checked = c.shown;
@@ -648,7 +655,7 @@ export function askViews(app: App, state: () => ViewEntry[], actions: ViewAction
     const m = new Base<void>(app, resolve, undefined);
     m.modalEl.addClass("tabulae-menu-modal");
     m.titleEl.setText(t("views.title"));
-    const list = sortableList(m.contentEl, t("views.search"), "", state, (v) => v.name, (v) => v.label, (row, v) => {
+    const list = sortableList(m.contentEl, t("views.search"), state, (v) => v.name, (v) => v.label, (row, v) => {
       row.toggleClass("mod-active", v.active);
       const label = row.createDiv({ cls: "tabulae-menu-item-info" });
       setIcon(label.createSpan({ cls: "tabulae-menu-item-icon mod-grab" }), v.icon);
@@ -728,9 +735,7 @@ export function editRow(
         save();
       }
     });
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) => b.setButtonText(t("row.edit_save")).setCta().onClick(save));
+    m.buttons(t("row.edit_save"), save);
     m.open();
     [...inputs.values()][0]?.focus();
   });
@@ -741,12 +746,8 @@ export function confirm(app: App, title: string, lines: string[], action: string
     const m = new Base<boolean>(app, resolve, false);
     m.titleEl.setText(title);
     for (const line of lines) m.contentEl.createEl("p", { text: line });
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(false)))
-      .addButton((b) => {
-        b.setButtonText(action).setCta().onClick(() => m.finish(true));
-        window.setTimeout(() => b.buttonEl.focus(), 0);
-      });
+    const button = m.buttons(action, () => m.finish(true));
+    window.setTimeout(() => button.buttonEl.focus(), 0);
     m.open();
   });
 }
@@ -786,7 +787,6 @@ export function chooseSide(app: App, title: string, options: { label: string; va
 }
 
 class Picker<T> extends FuzzySuggestModal<T> {
-  private chosen = false;
   constructor(app: App, private readonly items: T[], private readonly text: (item: T) => string, private readonly resolve: (item: T | null) => void) {
     super(app);
   }
@@ -797,27 +797,19 @@ class Picker<T> extends FuzzySuggestModal<T> {
     return this.text(item);
   }
   onChooseItem(item: T): void {
-    this.chosen = true;
     this.resolve(item);
   }
   onClose(): void {
     super.onClose();
-    // O onChooseItem chega depois do onClose; espera um quadro antes de dar Esc.
-    window.setTimeout(() => {
-      if (!this.chosen) this.resolve(null);
-    }, 0);
+    // O onChooseItem chega depois do onClose; espera um quadro antes de dar Esc
+    // (com o item já escolhido, a promessa resolvida ignora o null).
+    window.setTimeout(() => this.resolve(null), 0);
   }
 }
 
 export function pick<T>(app: App, placeholder: string, items: T[], text: (item: T) => string): Promise<T | null> {
   return new Promise((resolve) => {
-    let done = false;
-    const once = (v: T | null) => {
-      if (done) return;
-      done = true;
-      resolve(v);
-    };
-    const m = new Picker(app, items, text, once);
+    const m = new Picker(app, items, text, resolve);
     m.setPlaceholder(placeholder);
     m.open();
   });
@@ -842,9 +834,7 @@ export function askLines(app: App, title: string, initial: string, validate: (te
       }
     });
     m.contentEl.createEl("p", { cls: "tabulae-hint", text: t("modal.lines_hint") });
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) => b.setButtonText(t("modal.apply")).setCta().onClick(submit));
+    m.buttons(t("modal.apply"), submit);
     m.open();
     area.focus();
   });
@@ -887,9 +877,7 @@ export function askComparison(app: App, column: string, ops: readonly string[], 
       });
     });
     new Setting(m.contentEl).setName(t("filter.not")).addToggle((x) => x.onChange((v) => (state.not = v)));
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) => b.setButtonText(t("modal.apply")).setCta().onClick(submit));
+    m.buttons(t("modal.apply"), submit);
     m.open();
     window.setTimeout(() => input?.focus(), 0);
   });
@@ -931,16 +919,9 @@ export function askConvert(
     });
     m.contentEl.appendChild(status);
     m.contentEl.appendChild(sample);
-    new Setting(m.contentEl)
-      .addButton((b) => b.setButtonText(t("modal.cancel")).onClick(() => m.finish(null)))
-      .addButton((b) =>
-        b
-          .setButtonText(t("convert.run"))
-          .setCta()
-          .onClick(() => {
-            if (target !== "") m.finish({ encoding, name: target });
-          }),
-      );
+    m.buttons(t("convert.run"), () => {
+      if (target !== "") m.finish({ encoding, name: target });
+    });
     m.open();
     void refresh();
   });

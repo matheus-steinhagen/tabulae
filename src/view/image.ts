@@ -14,7 +14,6 @@
  * testadas; achar o arquivo pelo link é do Obsidian (plugin/image).
  *
  * CONTRATO
- * - IMAGE_EXTENSIONS: as extensões que o Obsidian mostra como imagem.
  * - formulaImage(texto) é a regra do image() do Bases na tabela: um link
  *   [[alvo|apelido]] (ou ![[…]]) é o arquivo alvo; um texto que começa com
  *   ./ ou ../, ou que não tem ":", é um caminho a procurar na vault; o resto
@@ -23,7 +22,8 @@
  *   vale pelo primeiro item; um link é o arquivo alvo; http:// ou https://
  *   é URL; file:/// é arquivo local (só no desktop); #rrggbb é uma cor; o
  *   resto é um caminho a procurar na vault. Vazio dá null.
- * - isImagePath(caminho) diz se a extensão é de imagem.
+ * - isImagePath(caminho) diz se a extensão é das que o Obsidian mostra como
+ *   imagem (IMAGE_EXTENSIONS).
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -44,7 +44,7 @@
  * Nenhuma decisão local.
  */
 
-export const IMAGE_EXTENSIONS: readonly string[] = ["bmp", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif"];
+const IMAGE_EXTENSIONS: readonly string[] = ["bmp", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif"];
 
 export type ImageSource =
   | { kind: "vault"; path: string }

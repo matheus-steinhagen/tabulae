@@ -14,7 +14,8 @@
  *
  * CONTRATO
  * - new ColumnActions(host): o ColumnHost é o que a grade dá (a sessão, a
- *   tabela, a projeção, a célula ativa, gravar a visualização e a
+ *   tabela, a projeção, a célula ativa, as colunas do arquivo e as de
+ *   fórmula (allColumns), gravar a visualização e a
  *   configuração do CSV, o resultado de uma ordem, o foco e o redesenho).
  * - A coluna nova entra no cabeçalho na hora, vazia, no fim do arquivo; na
  *   tela, à direita da ativa (DEC-81, placeNew, também para a de fórmula);
@@ -77,7 +78,7 @@ type CsvConfig = ReturnType<typeof csvConfig>;
 /** Quanto o mouse anda no cabeçalho antes de o clique virar arraste da coluna. */
 const COLUMN_DRAG_PX = 5;
 /** A largura da alça da borda direita do cabeçalho; a coluna não fica mais estreita que quatro dela. */
-export const RESIZE_HANDLE = 6;
+const RESIZE_HANDLE = 6;
 
 /** O que a grade dá às ações de coluna. */
 export interface ColumnHost {
@@ -107,6 +108,8 @@ export interface ColumnHost {
   storedView(): ViewConfig;
   csv(): CsvConfig | undefined;
   formulas(): FormulaColumn[];
+  /** As colunas do arquivo e as de fórmula, nesta ordem. */
+  allColumns(): string[];
   localized(formula: string): string;
   columnRenamed(from: string, to: string): void;
   newFormulaColumn(initial?: string): void;
@@ -197,7 +200,7 @@ export class ColumnActions {
    * o recusado avisa. self é a coluna que está sendo renomeada.
    */
   nameRefused(name: string, self?: string): boolean {
-    const taken = [...(this.g.table()?.columns ?? []), ...this.g.formulas().map((f) => f.name)].filter((c) => c !== self);
+    const taken = this.g.allColumns().filter((c) => c !== self);
     const problem = columnNameProblem(name, taken);
     if (problem) new Notice(errorText(problem, { column: name }));
     return problem !== null;
@@ -309,7 +312,6 @@ export class ColumnActions {
   }
 
   showAllColumns(): void {
-    if (this.g.viewFixed()) return;
     this.g.editView((view) => showAll(view));
   }
 

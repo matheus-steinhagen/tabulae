@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tableOf } from "./tables.js";
-import { cellInput, display, footerValue, fullText, sheetFor } from "../src/formula/engine.js";
+import { display, footerValue, fullText, sheetFor } from "../src/formula/engine.js";
+import { cellInput } from "../src/formula/fods.js";
 import { unsupported } from "../src/formula/functions.js";
 
 const texts = { yes: "VERDADEIRO", no: "FALSO" };

@@ -39,11 +39,13 @@
  * - Uma ordem aparece na tela na hora, antes de o arquivo ser gravado; a
  *   recusa mostra a faixa com o motivo e o que foi digitado, e o arquivo
  *   mudado por fora antes da gravação é relido (D-080).
- * - As ações públicas são as dos comandos; as teclas da grade e os menus
- *   (da célula e do cabeçalho; botão direito, tecla de menu ou Shift+F10)
- *   chamam as mesmas (GRD-01). Ctrl++ insere e Ctrl+- apaga a linha, como
- *   no LibreOffice; Ctrl+G vai para a linha; Ctrl+F busca, F3 e Shift+F3
- *   repetem.
+ * - As ações públicas são as dos comandos, listadas uma vez em GRID_ACTIONS
+ *   (o id, a ação e, nas dos menus, o ícone); os menus (da célula, do
+ *   cabeçalho e do cartão; botão direito, tecla de menu ou Shift+F10) são
+ *   listas desses ids, e as teclas da grade chamam as mesmas ações (GRD-01).
+ *   O botão direito no cabeçalho de um grupo só abre o menu (D-092).
+ *   Ctrl++ insere e Ctrl+- apaga a linha, como no LibreOffice; Ctrl+G vai
+ *   para a linha; Ctrl+F busca, F3 e Shift+F3 repetem.
  * - openSubpath("#Nome") abre a visualização com esse nome (F-06); title()
  *   é o nome do CSV e o da visualização, para o título do painel.
  * - Toda mudança da visualização vale na hora e é guardada na visualização aberta (D-022).
@@ -67,8 +69,6 @@
  *   até 2 s, ARQ-04); as linhas mudadas por fora ficam destacadas, e o
  *   plugin mostra o contador na barra de status (DEC-44). A releitura
  *   inteira recomeça o destaque e o desfazer.
- * - editCell() e firstPaint() servem também à medição (2.9);
- *   suspendAutoReload desliga a releitura automática.
  * - As colunas de fórmula (D-030) são calculadas uma vez por leitura e por
  *   mudança da configuração (sheetFor); Enter numa delas edita a fórmula,
  *   na forma do locale (D-028); o rodapé da visualização fica preso no pé
@@ -104,7 +104,7 @@
  * - Todo valor desenhado (a célula de texto, o item de lista, a fórmula, o
  *   título e as propriedades do cartão, a lista, o rótulo do grupo e a coluna
  *   do kanban) passa pelo renderValue: o valor inteiro [[link]] é clicável e
- *   fica apagado quando a nota não existe (DEC-83, D-085). repaintLinks()
+ *   fica apagado quando a nota não existe (DEC-83, D-085). schedulePaint()
  *   redesenha quando a vault ganha, perde ou renomeia um arquivo.
  * - A fórmula que cita outro CSV (Compras[valor]) recebe a leitura dele pela
  *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
@@ -149,9 +149,12 @@
  *   texto da busca da barra; as teclas comuns (commonKey) valem em todo tipo.
  * - O texto digitado vira valor pela regra única (typedValue), na célula, na
  *   janela da linha, no colar, no preencher e no kanban (D-076).
- * - O desenho só lê o que já está calculado (D-075): o rodapé e os resumos
- *   dos grupos ficam guardados pela planilha; as faixas dos cartões e da
- *   lista, pela projeção; a busca da barra é sempre o mesmo elemento.
+ * - O desenho só lê o que já está calculado (D-075): a visualização, a
+ *   altura das linhas e as classes dela são lidas em refresh; o rodapé e os
+ *   resumos dos grupos ficam guardados pela planilha; as faixas dos cartões
+ *   e da lista e o leiaute do kanban, pela projeção; a busca da barra é
+ *   sempre o mesmo elemento. Só a célula ativa tem id (a do
+ *   aria-activedescendant).
  *
  * DEPENDÊNCIAS
  * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/columns, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
@@ -166,12 +169,14 @@
  * DEC-83, DEC-86, DEC-87, DEC-88. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
  * visíveis, umas centenas); não guarde referência a um elemento de célula,
- * guarde a linha e a coluna lógicas.
+ * guarde a linha e a coluna lógicas. Toda mudança da configuração passa por
+ * refresh (editView, editCsv, a releitura, o plugin): o que muda a
+ * visualização sem refresh deixa this.view velho.
  * A coluna do número da linha é cabeçalho de linha, não navegável.
  * Uma linha nova que não passa no filtro some da tela, com aviso.
  *
@@ -215,14 +220,14 @@
 import { Component, Menu, Notice, setIcon, type App, type TFile } from "obsidian";
 import { type CsvSession, type LoadResult, type WriteResult } from "../data/session.js";
 import { parseTsv, series } from "../grid/fill.js";
-import { cellSource, isList, listOf, parseListText, rowCount, rowLabel, typedValue, valueText, type CellValue, type Table } from "../data/table.js";
+import { cellSource, listOf, parseListText, rowCount, rowLabel, typedValue, valueText, type CellValue, type Table } from "../data/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
 import { askComparison, askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type FollowOption, askLines, askText, chooseSide, confirm, editRow, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
-import { loadedEngine, loadEngine } from "../formula/load.js";
+import { loadedEngine, loadEngine, type Engine } from "../formula/load.js";
 import { toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
 import { formulaImage, type ImageSource } from "../view/image.js";
@@ -231,7 +236,7 @@ import {
 } from "../view/cards.js";
 import { renderImage } from "./image.js";
 import { renderList, renderValue } from "./value.js";
-import { paintCards, type BandLayout, type CardGeometry, type PaintContext } from "./paint/cards.js";
+import { paintCards, type CardGeometry, type PaintContext } from "./paint/cards.js";
 import { paintList } from "./paint/list.js";
 import { ColumnActions, type ColumnHost } from "./columns.js";
 import { paintKanban, type KanbanGeometry } from "./paint/kanban.js";
@@ -246,7 +251,7 @@ import { columnType, isListType } from "./types.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   csvConfig, deleteView, emptyView, renameView,
-  rowHeightFactor, saveViewAs, addView, defaultView, freeViewName, moveView, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, viewConfig, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, saveViewAs, addView, defaultView, freeViewName, moveView, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
@@ -269,7 +274,7 @@ const HEADER_H = 30;
 const OVERSCAN = 4;
 const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
-export const WIDTH_STEP = 40;
+const WIDTH_STEP = 40;
 /** A releitura depois do evento de mudança: espera um pouco, dobrando até o teto (ARQ-04). */
 const FIRST_DELAY_MS = 300;
 const MAX_DELAY_MS = 2000;
@@ -351,7 +356,7 @@ export class Grid extends Component {
   /** A geometria dos cartões desenhados por último, para o teclado e a rolagem (D-054). */
   private cards: CardGeometry | null = null;
   private dragging: { id: number; from: number } | null = null;
-  private bandCache: { proj: Projection; shape: string; layout: BandLayout } | null = null;
+  private bandCache: { proj: Projection; shape: string; layout: unknown } | null = null;
   /** As colunas do kanban desenhadas por último (D-056). */
   private kanban: KanbanGeometry | null = null;
   private rowSearchTimer: number | null = null;
@@ -361,8 +366,7 @@ export class Grid extends Component {
   private barTail!: HTMLElement;
   private conflicts: TFile[] = [];
   private stopListening: (() => void) | null = null;
-  suspendAutoReload = false;
-  locked = false;
+  private locked = false;
   viewName = "";
   private readonly uid = `tabulae-${++viewCounter}`;
   private active: Cell = { row: 0, col: 0 };
@@ -382,12 +386,12 @@ export class Grid extends Component {
   private frame = 0;
   private reloadTimer: number | null = null;
   private reloadDelay: number | null = null;
-  private paintResolvers: (() => void)[] = [];
   private lastClick: (Cell & { at: number }) | null = null;
 
   constructor(
     readonly app: App,
-    private readonly contentEl: HTMLElement,
+    /** O elemento da grade, que tem o foco do teclado. */
+    readonly contentEl: HTMLElement,
     private readonly host: GridHost,
     private readonly place: GridFrame = {},
   ) {
@@ -413,19 +417,9 @@ export class Grid extends Component {
     else new Notice(t("view.not_found", { name }));
   }
 
-  /** A configuração deste CSV, se houver. */
-  csvConfig() {
-    return this.csv();
-  }
-
   /** A grade está no bloco de uma nota, não no painel do arquivo. */
   get embedded(): boolean {
     return this.place.block !== undefined;
-  }
-
-  /** O elemento que tem o foco do teclado da grade. */
-  get focusEl(): HTMLElement {
-    return this.contentEl;
   }
 
   private build(): void {
@@ -470,15 +464,15 @@ export class Grid extends Component {
     this.registerDomEvent(this.gridEl, "click", (e) => this.onClick(e));
     this.registerDomEvent(this.gridEl, "mousedown", (e) => this.onMouseDown(e));
     this.registerDomEvent(this.gridEl, "dragover", (e) => {
-      if (!this.dragging || !(e.target as HTMLElement).closest("[data-drop], .tabulae-kanban-card")) return;
+      if (!this.dragging || !(e.target as HTMLElement).closest("[data-drop]")) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     });
     this.registerDomEvent(this.gridEl, "drop", (e) => {
       if (!this.dragging) return;
       e.preventDefault();
-      const group = this.groupAtX(e.clientX);
-      if (group !== null) void this.dropOnGroup(group);
+      const drop = (e.target as HTMLElement).closest("[data-drop]");
+      if (drop instanceof HTMLElement) void this.dropOnGroup(Number(drop.dataset.drop));
     });
     this.registerDomEvent(this.gridEl, "contextmenu", (e) => {
       e.preventDefault();
@@ -488,20 +482,18 @@ export class Grid extends Component {
         this.openColumnMenu(e);
         return;
       }
-      if (this.cards || this.kanban) {
-        const card = (e.target as HTMLElement).closest("[data-card]");
-        if (card instanceof HTMLElement) this.setActive({ row: Number(card.dataset.card), col: 0 });
-        this.openCardMenu(e);
-        return;
-      }
-      this.onClick(e);
-      this.openMenu(e);
+      const target = e.target as HTMLElement;
+      const card = target.closest("[data-card]");
+      if (card instanceof HTMLElement) this.setActive({ row: Number(card.dataset.card), col: 0 });
+      // O botão direito no cabeçalho de um grupo abre o menu, sem recolher o grupo (D-092).
+      else if (!this.cards && !this.kanban && !target.closest("[data-group]")) this.onClick(e);
+      this.openRowMenu(e);
     });
     this.registerDomEvent(window, "mousemove", (e) => this.columns.dragMove(e));
     this.registerDomEvent(window, "mouseup", () => this.columns.dragEnd());
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
-        if (file === this.file && !this.suspendAutoReload) this.scheduleReload();
+        if (file === this.file) this.scheduleReload();
       }),
     );
     this.registerInterval(window.setInterval(() => void this.checkLock(), LOCK_CHECK_MS));
@@ -512,13 +504,10 @@ export class Grid extends Component {
 
   /** Abre o CSV: divide a sessão com os outros painéis do mesmo arquivo (D-037). */
   async open(file: TFile): Promise<void> {
-    this.dropSession();
+    this.close();
     this.file = file;
-    this.dropExternals();
-    this.proj = null;
     this.columns.reset();
-    this.changed.clear();
-    this.locked = false;
+    this.setLocked(false);
     this.active = { row: 0, col: 0 };
     this.followOnOpen = true;
     this.hideBanner();
@@ -527,8 +516,8 @@ export class Grid extends Component {
     this.stopListening = session.onLoad((r) => this.applyLoad(session, r));
     // A sessão já aberta noutro painel não relê: este painel desenha a tabela dela (D-037).
     if (session.table) this.applyLoad(session, { kind: "ok", table: session.table, changed: [], reread: false, readOnly: session.readOnly });
-    const r = await this.reload();
-    if (r?.kind === "error") this.applyLoad(session, r);
+    const r = await session.load();
+    if (r.kind === "error") this.applyLoad(session, r);
     this.checkConflicts();
   }
 
@@ -565,7 +554,7 @@ export class Grid extends Component {
     this.checkConflicts();
   }
 
-  /** Fecha o CSV aberto; a grade fica vazia, pronta para outro. */
+  /** Fecha o CSV aberto (e a releitura agendada dele); a grade fica vazia, pronta para outro. */
   close(): void {
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.reloadTimer = null;
@@ -580,11 +569,7 @@ export class Grid extends Component {
   onunload(): void {
     liveGrids.delete(this);
     if (openDropdownKey() !== null && this.barEl.querySelector(".is-active[data-tabulae-dropdown]")) closeDropdown();
-    if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
-    this.dropSession();
-    this.dropExternals();
-    this.changed.clear();
-    this.host.changedCountUpdated(this);
+    this.close();
   }
 
   /** Devolve a sessão dividida e para de ouvir as leituras dela (D-037). */
@@ -593,11 +578,6 @@ export class Grid extends Component {
     this.stopListening = null;
     if (this.session && this.file) this.host.releaseSession(this.file, this.session);
     this.session = null;
-  }
-
-  /** Lê de novo, se o arquivo mudou, e redesenha. */
-  async reload(): Promise<LoadResult | null> {
-    return this.session ? this.session.load() : null;
   }
 
   /** Cada leitura da sessão, pedida por este painel ou por outro do mesmo CSV, chega aqui (D-037). */
@@ -627,27 +607,29 @@ export class Grid extends Component {
     this.host.changedCountUpdated(this);
   }
 
-  /** Redesenha sem refazer a projeção: uma nota nasceu, sumiu ou mudou de nome, e os links acompanham (D-085). */
-  repaintLinks(): void {
-    this.schedulePaint();
-  }
-
   /** Refaz a projeção pela visualização aberta e redesenha (depois de ler ou de mudar a visualização). */
   refresh(): void {
     const table = this.table();
     if (!viewOrder(this.csv()).includes(this.viewName)) this.viewName = defaultView(this.csv());
     const formulas = this.formulas();
-    const engine = formulas.length > 0 ? loadedEngine() : null;
-    if (formulas.length > 0 && !engine) void loadEngine().then(() => this.refresh());
-    this.sheet = table && engine ? engine.sheetFor(table, formulas, this.externals(formulas.map((f) => f.formula))) : null;
-    const view = this.readView();
+    const view = (this.view = this.readView());
+    // O motor carrega uma vez só, na hora, quando há fórmula ou rodapé (formula/load).
+    const engine = loadedEngine();
+    if (!engine && (formulas.length > 0 || (table && view.footer))) void loadEngine().then(() => this.refresh());
+    this.sheet = table && engine && formulas.length > 0 ? engine.sheetFor(table, formulas, this.externals(formulas.map((f) => f.formula))) : null;
     const follow = this.shouldFollow(view);
     const where = table ? this.blockWhere(table, formulas.map((f) => f.name)) : undefined;
     this.proj = table
       ? project(table, view, formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.folds(), ...(where ? { where } : {}) })
       : null;
-    this.footerTexts = this.computeFooters(table, view, formulas);
+    const proj = this.proj;
+    this.footerTexts = proj ? this.footerValues(proj.shown, (column) => proj.columns.some((c) => c.name === column)) : new Map();
     this.groupFooterCache.clear();
+    // O que só muda com a visualização ou a projeção fica fora do desenho de cada quadro.
+    this.rowH = ROW_H * rowHeightFactor(view.rowHeight);
+    this.gridEl.toggleClass("is-tall-rows", this.rowH > ROW_H);
+    this.gridEl.toggleClass("is-cards", view.type === "cards" || view.type === "list" || view.type === "kanban");
+    if (proj && (view.type ?? "table") === "table") this.gridEl.setAttr("aria-colcount", String(proj.columns.length + 1));
     const listed = this.place.block?.columns;
     const unknown = table && listed ? listed.find((c) => !table.columns.includes(c) && !formulas.some((f) => f.name === c)) : undefined;
     if (unknown !== undefined) this.showBanner(t("embed.unknown_column", { column: unknown, source: this.place.block!.source }));
@@ -688,14 +670,6 @@ export class Grid extends Component {
     } catch (e) {
       return refuse(e);
     }
-  }
-
-  /** Resolve depois do próximo desenho completo (medição, 2.9). */
-  firstPaint(): Promise<void> {
-    return new Promise((resolve) => {
-      this.paintResolvers.push(resolve);
-      this.schedulePaint();
-    });
   }
 
   clearHighlights(): void {
@@ -774,7 +748,7 @@ export class Grid extends Component {
 
   /** Se a célula se escreve como lista: já é uma lista, ou a coluna tem tipo de lista no Obsidian (D-083). */
   private listCell(table: Table, row: number, col: number): boolean {
-    return isList(table, row, col) || isListType(columnType(this.app, table.columns[col]!));
+    return listOf(table, row, col) !== undefined || isListType(columnType(this.app, table.columns[col]!));
   }
 
   async emptyCell(): Promise<void> {
@@ -941,16 +915,10 @@ export class Grid extends Component {
     await navigator.clipboard.writeText(column && column.formula >= 0 ? this.formulaText(row, column.formula) : this.cellSourceAt(row, column));
   }
 
-  async undo(): Promise<void> {
+  /** Desfaz ou refaz; a ordem do arquivo desfeita leva a visualização junto (D-087). */
+  async history(kind: "undo" | "redo"): Promise<void> {
     if (!this.session || !this.writable()) return;
-    const r = await this.session.undo();
-    this.afterWrite(r);
-    if (r.kind === "done" && r.reordered) this.columns.followFileOrder();
-  }
-
-  async redo(): Promise<void> {
-    if (!this.session || !this.writable()) return;
-    const r = await this.session.redo();
+    const r = await this.session[kind]();
     this.afterWrite(r);
     if (r.kind === "done" && r.reordered) this.columns.followFileOrder();
   }
@@ -967,21 +935,12 @@ export class Grid extends Component {
     this.place.titleChanged?.();
   }
 
-  async chooseView(): Promise<void> {
-    if (this.viewFixed()) return;
-    const names = viewOrder(this.csv());
-    const name = await pick(this.app, t("view.pick"), names, viewLabel);
-    if (name !== null) this.openView(name, true);
-    this.gridEl.focus();
-  }
-
   /**
    * O menu das visualizações (o do Bases, D-068): abrir, reordenar, configurar
    * e adicionar.
    */
   async viewsMenu(): Promise<void> {
-    if (this.viewFixed()) return;
-    if (!this.file) return;
+    if (this.viewFixed() || !this.file) return;
     const state = () => {
       const csv = this.csv();
       return viewOrder(csv).map((name) => ({ name, label: viewLabel(name), icon: TYPE_ICONS[csv?.views[name]?.type ?? "table"], active: name === this.viewName }));
@@ -1003,8 +962,7 @@ export class Grid extends Component {
    * número livre seguinte), aberta e já em "Configurar visualização".
    */
   async addView(suggested: string): Promise<void> {
-    if (this.viewFixed()) return;
-    if (!this.file) return;
+    if (this.viewFixed() || !this.file) return;
     const name = freeViewName(this.csv(), suggested !== "" ? suggested : t("view.unnamed"));
     this.editCsv((csv) => void addView(csv, name, "table"));
     this.openView(name, true);
@@ -1017,8 +975,7 @@ export class Grid extends Component {
    * padrão, duplicar (que abre a configuração da cópia) e apagar.
    */
   async configureView(name: string = this.viewName, isNew = false): Promise<void> {
-    if (this.viewFixed()) return;
-    if (!this.file) return;
+    if (this.viewFixed() || !this.file) return;
     if (name !== this.viewName) this.openView(name, true);
     const types = VIEW_TYPES.map((type) => ({ value: type, text: t(`view_type.${type}`) }));
     await askViewConfig(this.app, {
@@ -1068,9 +1025,8 @@ export class Grid extends Component {
 
   /** As opções do leiaute aberto, desenhadas na configuração da visualização (D-053 a D-056, D-061). */
   private layoutOptions(el: HTMLElement): void {
-    const table = this.table();
     const view = this.readView();
-    const columns = table ? [...table.columns, ...this.formulas().map((f) => f.name)] : [];
+    const columns = this.allColumns();
     if (view.type === "cards") {
       cardSettings(el, {
         cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize,
@@ -1173,7 +1129,7 @@ export class Grid extends Component {
 
   private formulaText(row: number, index: number): string {
     const engine = loadedEngine();
-    return this.sheet && engine ? engine.display(this.sheet.value(row, index), { yes: t("formula.true"), no: t("formula.false") }) : "";
+    return this.sheet && engine ? display(engine, this.sheet.value(row, index)) : "";
   }
 
   /** A imagem da coluna IMAGEM(…) nesta linha (D-051), ou null. */
@@ -1189,38 +1145,26 @@ export class Grid extends Component {
    * arquivo, como no rodapé (DEC-51). Calculado uma vez por projeção.
    */
   private groupFooters(index: number): Map<string, string> {
-    const cached = this.groupFooterCache.get(index);
-    if (cached) return cached;
-    const out = new Map<string, string>();
-    const table = this.table();
-    const engine = loadedEngine();
+    let out = this.groupFooterCache.get(index);
+    if (out) return out;
     const group = this.proj?.groups?.[index];
-    const view = this.readView();
-    if (table && engine && group && view.footer) {
-      const names = this.formulas().map((f) => f.name);
-      for (const [column, formula] of Object.entries(view.footer)) {
-        if (!this.footerTexts.has(column)) continue;
-        const v = engine.footerValue(table, group.members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]), this.sheet ?? table);
-        out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
-      }
-    }
+    out = group ? this.footerValues(group.members, (column) => this.footerTexts.has(column)) : new Map<string, string>();
     this.groupFooterCache.set(index, out);
     return out;
   }
 
-  private computeFooters(table: Table | null, view: ViewConfig, formulas: FormulaColumn[]): Map<string, string> {
+  /** As fórmulas do rodapé da visualização aberta sobre as linhas members, como texto, nas colunas que keep aceita (D-045, D-057). */
+  private footerValues(members: readonly number[], keep: (column: string) => boolean): Map<string, string> {
     const out = new Map<string, string>();
+    const table = this.table();
     const engine = loadedEngine();
-    if (!table || !this.proj || !view.footer) return out;
-    if (!engine) {
-      void loadEngine().then(() => this.refresh());
-      return out;
-    }
-    const names = formulas.map((f) => f.name);
-    for (const [column, formula] of Object.entries(view.footer)) {
-      if (!this.proj.columns.some((c) => c.name === column)) continue;
-      const v = engine.footerValue(table, this.proj.shown, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]), this.sheet ?? table);
-      out.set(column, engine.display(v, { yes: t("formula.true"), no: t("formula.false") }));
+    const footer = this.view.footer;
+    if (!table || !engine || !footer) return out;
+    const names = this.formulas().map((f) => f.name);
+    for (const [column, formula] of Object.entries(footer)) {
+      if (!keep(column)) continue;
+      const v = engine.footerValue(table, members, formula, names, (r, n) => this.formulaText(r, names.indexOf(n)), this.externals([formula]), this.sheet ?? table);
+      out.set(column, display(engine, v));
     }
     return out;
   }
@@ -1266,16 +1210,15 @@ export class Grid extends Component {
     if (existing && !(await confirm(this.app, t("export.title"), [t("export.overwrite", { path })], t("export.overwrite_action")))) return;
     const shown = new Set(proj.shown);
     const n = rowCount(table);
-    const rows = Array.from({ length: n }, (_, r) => table.columns.map((_, c) => (listOf(table, r, c)?.join(", ") ?? table.values[c]![r]!)));
+    // values já tem a lista como os itens separados por ", " (data/table).
+    const plainRows = (x: Table) => Array.from({ length: rowCount(x) }, (_, r) => x.values.map((col) => col[r]!));
     const view = this.readView();
     const cited = [...this.formulas().map((f) => f.formula), ...Object.values(view.footer ?? {})];
-    const externals = [...this.externals(cited)].flatMap(([name, t2]) =>
-      t2 ? [{ name, header: [...t2.columns], rows: Array.from({ length: rowCount(t2) }, (_, r) => t2.columns.map((_, c) => listOf(t2, r, c)?.join(", ") ?? t2.values[c]![r]!)) }] : [],
-    );
+    const externals = [...this.externals(cited)].flatMap(([name, x]) => (x ? [{ name, header: [...x.columns], rows: plainRows(x) }] : []));
     const out = await write({
       name: file.basename,
       header: [...table.columns],
-      rows,
+      rows: plainRows(table),
       formulas: this.formulas(),
       footers: { ...(view.footer ?? {}) },
       hidden: new Set(Array.from({ length: n }, (_, r) => r).filter((r) => !shown.has(r))),
@@ -1289,10 +1232,6 @@ export class Grid extends Component {
   private shownText(table: Table, row: number, column: DisplayColumn): string {
     if (column.formula >= 0) return this.formulaText(row, column.formula);
     return column.file < 0 ? "" : table.values[column.file]![row]!;
-  }
-
-  private isEmptyCsv(table: Table): boolean {
-    return table.columns.length === 0 && rowCount(table) === 0;
   }
 
   sortBy(desc: boolean, add: boolean): void {
@@ -1398,9 +1337,12 @@ export class Grid extends Component {
   // ----- a configuração da visualização -----
 
   private sheet: FormulaSheet | null = null;
+  /** A visualização aberta, lida em refresh: o desenho de cada quadro só a lê. */
+  private view: ViewConfig = emptyView();
   private footerTexts = new Map<string, string>();
 
-  private csv() {
+  /** A configuração deste CSV, se houver. */
+  csv() {
     return this.file ? this.host.configStore().config.csvs[this.file.path] : undefined;
   }
 
@@ -1416,7 +1358,7 @@ export class Grid extends Component {
     const out: ViewConfig = { ...view };
     if (block.limit !== null) out.limit = block.limit;
     if (block.columns !== null) {
-      const all = [...(this.table()?.columns ?? []), ...this.formulas().map((f) => f.name)];
+      const all = this.allColumns();
       out.columns = block.columns.map((name) => view.columns.find((c) => c.name === name) ?? { name });
       out.hidden = all.filter((c) => !block.columns!.includes(c));
     }
@@ -1446,22 +1388,22 @@ export class Grid extends Component {
 
   /** Grava a mudança na visualização guardada, também a que acompanha o arquivo (followFileOrder). */
   private writeView(change: (view: ViewConfig) => void): void {
-    if (!this.file) return;
-    const store = this.host.configStore();
-    change(viewConfig(store.config, this.file.path, this.viewName));
-    store.changed();
-    this.host.viewConfigChanged(this);
-    this.refresh();
+    this.editCsv((csv) => change((csv.views[this.viewName] ??= emptyView())));
   }
 
-  /** Muda a configuração do CSV, grava e avisa os outros painéis; redraw: false quando quem chama já vai redesenhar. */
-  private editCsv(change: (csv: ReturnType<typeof csvConfig>) => void, redraw = true): void {
+  /** Muda a configuração do CSV, grava, avisa os outros painéis e redesenha. */
+  private editCsv(change: (csv: ReturnType<typeof csvConfig>) => void): void {
     if (!this.file) return;
     const store = this.host.configStore();
     change(csvConfig(store.config, this.file.path));
     store.changed();
     this.host.viewConfigChanged(this);
-    if (redraw) this.refresh();
+    this.refresh();
+  }
+
+  /** As colunas do arquivo e as de fórmula, nesta ordem. */
+  private allColumns(): string[] {
+    return [...(this.table()?.columns ?? []), ...this.formulas().map((f) => f.name)];
   }
 
   private updateBar(): void {
@@ -1476,10 +1418,25 @@ export class Grid extends Component {
     this.rowSearchEl.toggle(table !== null && this.proj !== null);
     if (!table || !this.proj) return;
     let bar = this.barLead;
+    const view = this.view;
+    /** Um aviso da barra com o × que o tira. */
+    const chip = (text: string, clearKey: string, clear: () => void): HTMLElement => {
+      const item = bar.createSpan({ cls: "tabulae-bar-item", text });
+      bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t(clearKey) } }).addEventListener("click", clear);
+      return item;
+    };
+    /** Grupos e Propriedades: o botão que abre o menu suspenso dele, marcado enquanto o menu está aberto (D-070). */
+    const dropdown = (key: "groups" | "columns", label: string, text: string, icon: string, open: () => void): void => {
+      const b = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": label, "data-tabulae-dropdown": key } });
+      b.toggleClass("is-active", openDropdownKey() === key);
+      setIcon(b.createSpan({ cls: "tabulae-bar-icon-span" }), icon);
+      b.createSpan({ text });
+      b.addEventListener("click", open);
+    };
     // A barra como a do Bases (D-069): à esquerda a visualização (o ícone do
     // tipo, o nome; o botão direito configura) e a contagem; à direita os grupos,
     // as propriedades e a busca. O menu do botão direito da grade é da linha e da coluna.
-    const type = this.readView().type ?? "table";
+    const type = view.type ?? "table";
     const name = bar.createEl("button", { cls: "tabulae-bar-view", attr: { "aria-label": t("views.title") } });
     setIcon(name.createSpan({ cls: "tabulae-bar-icon-span" }), TYPE_ICONS[type]);
     name.createSpan({ text: viewLabel(this.viewName) });
@@ -1499,37 +1456,13 @@ export class Grid extends Component {
     const count = shown < matched ? t("bar.rows_limited", { shown, matched }) : shown === total ? tn("bar.rows", total) : t("bar.rows_filtered", { shown, total });
     // Como no Bases, a contagem só informa; o limite está em "Configurar visualização" (D-072).
     bar.createSpan({ cls: "tabulae-bar-count", text: count });
-    const view = this.readView();
-    if (view.groupBy) {
-      bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.group", { column: view.groupBy.property, dir: view.groupBy.direction === "DESC" ? "↓" : "↑" }) });
-      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_group") } });
-      clear.addEventListener("click", () => this.clearGroup());
-    }
+    if (view.groupBy) chip(t("bar.group", { column: view.groupBy.property, dir: view.groupBy.direction === "DESC" ? "↓" : "↑" }), "command.clear_group", () => this.clearGroup());
     bar.createDiv({ cls: "tabulae-bar-spacer" });
-    // Grupos e Propriedades abrem menus suspensos presos ao botão (D-070); o botão
-    // redesenhado com o menu aberto continua marcado.
-    const groups = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("command.groups"), "data-tabulae-dropdown": "groups" } });
-    groups.toggleClass("is-active", openDropdownKey() === "groups");
-    setIcon(groups.createSpan({ cls: "tabulae-bar-icon-span" }), "group");
-    groups.createSpan({ text: t("bar.groups") });
-    groups.addEventListener("click", () => void this.groupsDialog());
-    const properties = bar.createEl("button", { cls: "tabulae-bar-labeled", attr: { "aria-label": t("columns.title"), "data-tabulae-dropdown": "columns" } });
-    properties.toggleClass("is-active", openDropdownKey() === "columns");
-    setIcon(properties.createSpan({ cls: "tabulae-bar-icon-span" }), "list");
-    properties.createSpan({ text: t("columns.title") });
-    properties.addEventListener("click", () => void this.columns.columnsMenu());
+    dropdown("groups", t("command.groups"), t("bar.groups"), "group", () => void this.groupsDialog());
+    dropdown("columns", t("columns.title"), t("columns.title"), "list", () => void this.columns.columnsMenu());
     bar = this.barTail;
-    if (view.filter !== null) {
-      const f = bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.filter", { text: filterSummary(view.filter) }) });
-      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_filter") } });
-      clear.addEventListener("click", () => this.clearFilter());
-      f.addEventListener("click", () => void this.editFilter());
-    }
-    if (view.sort.length > 0) {
-      bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.sort", { text: view.sort.map((k) => `${k.column} ${k.values ? "≡" : k.desc ? "↓" : "↑"}`).join(", ") }) });
-      const clear = bar.createEl("button", { cls: "tabulae-bar-clear", text: "×", attr: { "aria-label": t("command.clear_sort") } });
-      clear.addEventListener("click", () => this.clearSort());
-    }
+    if (view.filter !== null) chip(t("bar.filter", { text: filterSummary(view.filter) }), "command.clear_filter", () => this.clearFilter()).addEventListener("click", () => void this.editFilter());
+    if (view.sort.length > 0) chip(t("bar.sort", { text: view.sort.map((k) => `${k.column} ${k.values ? "≡" : k.desc ? "↓" : "↑"}`).join(", ") }), "command.clear_sort", () => this.clearSort());
   }
 
   // ----- gravação: o que a tela faz com cada resultado -----
@@ -1573,10 +1506,17 @@ export class Grid extends Component {
     const path = !parent || parent.isRoot() ? this.lockName() : `${parent.path}/${this.lockName()}`;
     const locked = await this.app.vault.adapter.exists(path);
     if (locked === this.locked) return;
-    this.locked = locked;
+    this.setLocked(locked);
     if (locked) this.showBanner(t("banner.locked", { lock: this.lockName() }));
     else this.hideBanner();
     this.schedulePaint();
+  }
+
+  /** A trava e o que a mostra na grade (a classe e o aria-readonly), fora do desenho de cada quadro. */
+  private setLocked(locked: boolean): void {
+    this.locked = locked;
+    this.gridEl.toggleClass("is-locked", locked);
+    this.gridEl.setAttr("aria-readonly", String(locked));
   }
 
   // ----- posições da tela e do arquivo -----
@@ -1617,6 +1557,7 @@ export class Grid extends Component {
       storedView: () => this.storedView(),
       csv: () => this.csv(),
       formulas: () => this.formulas(),
+      allColumns: () => this.allColumns(),
       localized: (formula) => this.localized(formula),
       columnRenamed: (from, to) => {
         if (this.file) this.host.columnRenamed(this.file.path, from, to);
@@ -1640,7 +1581,7 @@ export class Grid extends Component {
       view,
       activeRow: this.active.row,
       changed: this.changed,
-      csvPath: this.csvPath(),
+      csvPath: this.file?.path ?? "",
       shownText: (row, column) => this.shownText(table, row, column),
       formulaImage: (row, k) => this.formulaImage(row, k),
       coverValue: (row, column) => this.coverValue(table, row, column),
@@ -1650,10 +1591,10 @@ export class Grid extends Component {
     };
   }
 
-  /** As faixas dos cartões ou da lista, calculadas uma vez por projeção e por forma (a rolagem só as lê). */
-  private bandsFor(proj: Projection, shape: string, compute: () => BandLayout): BandLayout {
+  /** O leiaute dos cartões, da lista ou do kanban, calculado uma vez por projeção e por forma (a rolagem só o lê). */
+  private bandsFor<T>(proj: Projection, shape: string, compute: () => T): T {
     const cached = this.bandCache;
-    if (cached && cached.proj === proj && cached.shape === shape) return cached.layout;
+    if (cached && cached.proj === proj && cached.shape === shape) return cached.layout as T;
     const layout = compute();
     this.bandCache = { proj, shape, layout };
     return layout;
@@ -1681,15 +1622,6 @@ export class Grid extends Component {
     if (this.followOnOpen) return true;
     const el = this.gridEl;
     return el.scrollHeight - el.clientHeight - el.scrollTop <= FOLLOW_SLACK;
-  }
-
-  /** O grupo da coluna do kanban sob a posição x da tela. */
-  private groupAtX(clientX: number): number | null {
-    if (!this.kanban) return null;
-    const x = clientX - this.gridEl.getBoundingClientRect().left + this.gridEl.scrollLeft;
-    const width = this.columnWidth();
-    const column = this.kanban.columns.find((c) => x >= c.left && x <= c.left + width);
-    return column ? column.group : null;
   }
 
   /**
@@ -1736,7 +1668,7 @@ export class Grid extends Component {
   }
 
   private columnWidth(): number {
-    return this.readView().columnWidth ?? KANBAN_DEFAULTS.columnWidth;
+    return this.view.columnWidth ?? KANBAN_DEFAULTS.columnWidth;
   }
 
   /** Move a coluna do kanban: a ordem de agora vira a ordem manual, com a coluna no lugar novo (D-057). */
@@ -1860,18 +1792,13 @@ export class Grid extends Component {
 
   /** O menu de um cartão: as ações da linha e da visualização (D-054). */
   private openCardMenu(e: MouseEvent | null): void {
-    this.showMenu(new Menu(), e, [
-      [
-        ["command.edit_row", "file-pen-line", () => this.editRow()],
-        ["command.add_row", "plus", () => this.addRow()],
-      ],
-      ...((this.readView().type === "kanban" ? [[["command.move_to_column", "move-horizontal", () => this.moveToColumn()]]] : []) as [string, string, () => unknown][][]),
-      [["command.delete_row", "trash-2", () => this.deleteRow()]],
-      [
-        ["command.undo", "undo-2", () => this.undo()],
-        ["command.redo", "redo-2", () => this.redo()],
-      ],
-    ]);
+    this.showMenu(e, [["edit-row", "add-row"], ...(this.view.type === "kanban" ? [["move-to-column" as const]] : []), ["delete-row"], ["undo", "redo"]]);
+  }
+
+  /** O menu da linha: o do cartão nos cartões, na lista e no kanban; o da célula na tabela. */
+  private openRowMenu(e: MouseEvent | null): void {
+    if (this.cards || this.kanban) this.openCardMenu(e);
+    else this.openMenu(e);
   }
 
   /**
@@ -1882,7 +1809,7 @@ export class Grid extends Component {
     if (this.viewFixed()) return;
     const table = this.table();
     if (!table || this.toggledClosed("groups")) return;
-    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
+    const columns = this.allColumns();
     const state = () => {
       const view = this.readView();
       const proj = this.proj;
@@ -1919,8 +1846,7 @@ export class Grid extends Component {
   async groupByPick(): Promise<void> {
     const table = this.table();
     if (!table) return;
-    const columns = [...table.columns, ...this.formulas().map((f) => f.name)];
-    const picked = await pick(this.app, t("group.pick"), columns, (c) => c);
+    const picked = await pick(this.app, t("group.pick"), this.allColumns(), (c) => c);
     if (!picked) return;
     this.clearFolds();
     this.editView((v) => setGroupBy(v, { property: picked, direction: "ASC" }));
@@ -2076,10 +2002,6 @@ export class Grid extends Component {
     this.refresh();
   }
 
-  private shownRows(): number {
-    return this.proj?.rows.length ?? 0;
-  }
-
   /** As linhas da tela: as de dados e os cabeçalhos dos grupos (D-052). */
   private totalLines(): number {
     return this.proj ? (this.proj.lines?.length ?? this.proj.rows.length) : 0;
@@ -2114,7 +2036,7 @@ export class Grid extends Component {
   private clampActive(): void {
     const cols = this.proj?.columns.length ?? 0;
     this.active = {
-      row: Math.min(this.active.row, Math.max(0, this.shownRows() - 1)),
+      row: Math.min(this.active.row, Math.max(0, (this.proj?.rows.length ?? 0) - 1)),
       col: Math.min(this.active.col, Math.max(0, cols - 1)),
     };
   }
@@ -2125,7 +2047,7 @@ export class Grid extends Component {
     this.reloadTimer = window.setTimeout(() => {
       this.reloadTimer = null;
       this.reloadDelay = null;
-      void this.reload();
+      void this.session?.load();
     }, this.reloadDelay);
   }
 
@@ -2146,7 +2068,8 @@ export class Grid extends Component {
 
   // ----- desenho -----
 
-  private schedulePaint(): void {
+  /** Redesenha no próximo quadro, sem refazer a projeção (a rolagem; os links quando uma nota nasce, some ou muda de nome, D-085). */
+  schedulePaint(): void {
     if (this.frame) return;
     this.frame = window.requestAnimationFrame(() => {
       this.frame = 0;
@@ -2160,16 +2083,11 @@ export class Grid extends Component {
     // Nunca tirar o editor do DOM: tirar o campo com foco dispara o blur, que
     // fecha a edição e grava o que foi digitado até ali (L-05).
     for (const child of Array.from(this.spacerEl.children)) if (child !== this.editorEl) child.remove();
-    this.gridEl.toggleClass("is-locked", this.locked);
-    if (!table || !proj) {
-      this.flushPaint();
-      return;
-    }
-    const rows = this.shownRows();
+    if (!table || !proj) return;
+    const rows = proj.rows.length;
     const cols = proj.columns.length;
     const width = proj.prefix[cols]!;
-    const view = this.readView();
-    this.gridEl.toggleClass("is-cards", view.type === "cards" || view.type === "list" || view.type === "kanban");
+    const view = this.view;
     this.kanban = null;
     if (view.type === "kanban") {
       this.cards = null;
@@ -2182,28 +2100,29 @@ export class Grid extends Component {
         dragStart: (id, from) => (this.dragging = { id, from }),
         dragEnd: () => (this.dragging = null),
       });
-      this.flushPaint();
       return;
     }
     if (view.type === "cards" || view.type === "list") {
       const ctx = this.paintContext(table, proj, view);
       this.cards = view.type === "cards" ? paintCards(ctx) : paintList(ctx);
-      this.flushPaint();
       return;
     }
     this.cards = null;
     this.gridEl.setAttr("aria-rowcount", String(rows + 1));
-    this.gridEl.setAttr("aria-colcount", String(cols + 1));
-    this.gridEl.setAttr("aria-readonly", String(this.locked));
     const lineCount = this.totalLines();
-    this.rowH = ROW_H * rowHeightFactor(view.rowHeight);
-    this.gridEl.toggleClass("is-tall-rows", this.rowH > ROW_H);
     this.spacerEl.style.height = `${HEADER_H + lineCount * this.rowH + (this.footerTexts.size > 0 ? ROW_H : 0)}px`;
     this.spacerEl.style.width = `${KEY_W + width}px`;
     const top = this.gridEl.scrollTop;
     const left = this.gridEl.scrollLeft;
     const rRange = visibleRange(top, Math.max(0, this.gridEl.clientHeight - HEADER_H), this.rowH, lineCount, OVERSCAN);
     const cRange = visibleRangeBy(left, Math.max(0, this.gridEl.clientWidth - KEY_W), proj.prefix, 1);
+    // O que vale para todas as células do quadro, lido uma vez.
+    const csvPath = this.file?.path ?? "";
+    const formulas = this.formulas();
+    const drag = this.columns.dropMarks();
+    const listSr = t("cell.list");
+    const changedSr = t("cell.changed_outside");
+    const { row: activeRow, col: activeCol } = this.active;
     // O tipo da propriedade de cada coluna visível (D-083): o número à direita, a caixa de marcar.
     const types: (string | null)[] = [];
     for (let c = cRange.first; c <= cRange.last; c++) types[c] = proj.columns[c]!.file >= 0 ? columnType(this.app, proj.columns[c]!.name) : null;
@@ -2226,7 +2145,7 @@ export class Grid extends Component {
       h.setText(column.name + (sort ? (sort.values ? " ≡" : sort.desc ? " ↓" : " ↑") : ""));
       if (column.formula >= 0) {
         h.addClass("is-formula");
-        const def = this.formulas()[column.formula];
+        const def = formulas[column.formula];
         h.setAttr("title", t("formula.hint", { formula: def ? this.localized(def.formula) : "" }));
       }
       if (this.columns.isNew(column.name)) {
@@ -2234,16 +2153,15 @@ export class Grid extends Component {
         h.createSpan({ cls: "tabulae-sr", text: t("column.new_sr") });
       }
       h.createDiv({ cls: "tabulae-resize", attr: { "data-resize": String(c), "aria-hidden": "true" } });
-      const drag = this.columns.dropMarks();
       if (drag) {
         if (c === drag.from) h.addClass("is-dragging");
         if (c === drag.insert) h.addClass("is-drop-before");
-        if (c === proj.columns.length - 1 && drag.insert === proj.columns.length) h.addClass("is-drop-after");
+        if (c === cols - 1 && drag.insert === cols) h.addClass("is-drop-after");
       }
     }
 
     for (let line = rRange.first; line <= rRange.last; line++) {
-      const at = proj.lines ? (line < proj.lines.length ? proj.lines[line]! : this.shownRows()) : line;
+      const at = proj.lines ? (line < proj.lines.length ? proj.lines[line]! : rows) : line;
       if (at < 0) {
         this.paintGroup(proj, -at - 1, line, left, width, cRange);
         continue;
@@ -2259,33 +2177,35 @@ export class Grid extends Component {
       const keyEl = rowEl.createDiv({ cls: "tabulae-cell tabulae-key", attr: { role: "rowheader", "aria-colindex": "1" } });
       keyEl.style.left = `${left}px`;
       keyEl.setText(String(row + 1));
-      if (changed) keyEl.createSpan({ cls: "tabulae-sr", text: t("cell.changed_outside") });
+      if (changed) keyEl.createSpan({ cls: "tabulae-sr", text: changedSr });
       for (let c = cRange.first; c <= cRange.last; c++) {
         const column = proj.columns[c]!;
+        const isActive = r === activeRow && c === activeCol;
+        // A id só na célula ativa: é a única que o aria-activedescendant cita.
         const cell = rowEl.createDiv({
           cls: "tabulae-cell",
-          attr: { role: "gridcell", "aria-colindex": String(c + 2), id: this.domId(r, c), "data-row": String(r), "data-col": String(c) },
+          attr: { role: "gridcell", "aria-colindex": String(c + 2), "data-row": String(r), "data-col": String(c), ...(isActive ? { id: this.domId(r, c) } : {}) },
         });
         cell.style.left = `${KEY_W + proj.prefix[c]!}px`;
         cell.style.width = `${column.width}px`;
         if (column.formula >= 0) {
           const image = this.formulaImage(row, column.formula);
           if (image) renderImage(this.app, cell, image, "");
-          else renderValue(this.app, cell, this.formulaText(row, column.formula), this.csvPath());
+          else renderValue(this.app, cell, this.formulaText(row, column.formula), csvPath);
           cell.addClass("is-formula");
         } else {
           const items = listOf(table, row, column.file);
           const text = table.values[column.file]![row]!;
           const type = types[c]!;
           if (items) {
-            renderList(this.app, cell, items, this.csvPath());
+            renderList(this.app, cell, items, csvPath);
             cell.addClass("is-list");
-            cell.createSpan({ cls: "tabulae-sr", text: t("cell.list") });
+            cell.createSpan({ cls: "tabulae-sr", text: listSr });
           } else if (type === "checkbox" && (text === "true" || text === "false")) cell.setText(text === "true" ? "☑" : "☐");
-          else renderValue(this.app, cell, text, this.csvPath());
+          else renderValue(this.app, cell, text, csvPath);
           if (type === "number") cell.addClass("is-number");
         }
-        if (r === this.active.row && c === this.active.col) {
+        if (isActive) {
           cell.addClass("is-active");
           cell.setAttr("aria-selected", "true");
         }
@@ -2309,7 +2229,7 @@ export class Grid extends Component {
         cell.setText(text);
       }
     }
-    if (this.isEmptyCsv(table)) {
+    if (table.columns.length === 0 && rowCount(table) === 0) {
       const empty = this.spacerEl.createDiv({ cls: "tabulae-empty" });
       empty.style.top = `${HEADER_H}px`;
       empty.setText(t("grid.empty_csv"));
@@ -2317,13 +2237,6 @@ export class Grid extends Component {
     const activeVisible = this.active.row >= rRange.first && this.active.row <= rRange.last && this.active.col >= cRange.first && this.active.col <= cRange.last;
     if (rows > 0 && cols > 0 && activeVisible) this.gridEl.setAttr("aria-activedescendant", this.domId(this.active.row, this.active.col));
     else this.gridEl.removeAttribute("aria-activedescendant");
-    this.flushPaint();
-  }
-
-  private flushPaint(): void {
-    const resolvers = this.paintResolvers;
-    this.paintResolvers = [];
-    for (const resolve of resolvers) resolve();
   }
 
   private domId(row: number, col: number): string {
@@ -2436,11 +2349,9 @@ export class Grid extends Component {
     const lower = e.key.toLowerCase();
     if (ctrl && (e.key === "+" || e.key === "=")) void this.addRow();
     else if (ctrl && e.key === "-") void this.deleteRow();
-    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-      if (this.cards || this.kanban) this.openCardMenu(null);
-      else this.openMenu(null);
-    } else if (ctrl && lower === "z" && !e.shiftKey) void this.undo();
-    else if (ctrl && (lower === "y" || (lower === "z" && e.shiftKey))) void this.redo();
+    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) this.openRowMenu(null);
+    else if (ctrl && lower === "z" && !e.shiftKey) void this.history("undo");
+    else if (ctrl && (lower === "y" || (lower === "z" && e.shiftKey))) void this.history("redo");
     else if (ctrl && lower === "g") void this.gotoRow();
     else if (ctrl && lower === "f") this.openSearch();
     else if (e.key === "F3") this.findAgain(e.shiftKey);
@@ -2457,7 +2368,7 @@ export class Grid extends Component {
     if (e.key === "Tab" && proj.columns.length === 0) void this.columns.insertColumn();
     else if (nav) {
       const pageRows = Math.max(1, Math.floor((this.gridEl.clientHeight - HEADER_H) / this.rowH) - 1);
-      this.setActive(move(this.active, nav, { rows: this.shownRows(), cols: proj.columns.length, pageRows }));
+      this.setActive(move(this.active, nav, { rows: proj.rows.length, cols: proj.columns.length, pageRows }));
     } else if (ctrl && lower === "d") void this.copyAbove();
     else if (ctrl && lower === "c") void this.copyCell();
     else if (ctrl && lower === "v") void this.paste();
@@ -2468,10 +2379,15 @@ export class Grid extends Component {
     return true;
   }
 
-  private showMenu(menu: Menu, e: MouseEvent | null, groups: [string, string, () => unknown][][]): void {
+  /** Um menu com os grupos de ações (as mesmas dos comandos, GRID_ACTIONS), separados; sem o mouse, abre na célula ativa. */
+  private showMenu(e: MouseEvent | null, groups: MenuItem[][]): void {
+    const menu = new Menu();
     groups.forEach((group, i) => {
       if (i > 0) menu.addSeparator();
-      for (const [key, icon, action] of group) menu.addItem((item) => item.setTitle(t(key)).setIcon(icon).onClick(() => void action()));
+      for (const id of group) {
+        const [run, icon]: GridAction = id === "column-menu" ? [() => this.openColumnMenu(null), "columns-3"] : GRID_ACTIONS[id];
+        menu.addItem((item) => item.setTitle(t(`command.${id.replace(/-/g, "_")}`)).setIcon(icon ?? null).onClick(() => void run(this)));
+      }
     });
     if (e) menu.showAtMouseEvent(e);
     else {
@@ -2485,70 +2401,26 @@ export class Grid extends Component {
     if (!this.session?.table) return;
     // Grupos: a linha; a célula; a coluna e a visualização (L-09); apagar (linha e
     // coluna juntas, mesmo ícone); desfazer.
-    this.showMenu(new Menu(), e, [
-      [
-        ["command.add_row", "plus", () => this.addRow()],
-        ["command.edit_row", "file-pen-line", () => this.editRow()],
-      ],
-      [
-        ["command.empty_cell", "eraser", () => this.emptyCell()],
-        ["command.copy_cell", "copy", () => this.copyCell()],
-        ["command.paste", "clipboard-paste", () => this.paste()],
-        ["command.fill_series", "list-ordered", () => this.fillSeries()],
-        ...((this.activeColumn()?.formula ?? -1) >= 0 ? [["command.full_value", "binary", () => this.showFullValue()] as [string, string, () => unknown]] : []),
-        ["command.copy_above", "arrow-down", () => this.copyAbove()],
-        ["command.filter_by_cell", "filter", () => this.filterColumn(true)],
-      ],
-      [
-        ["command.column_menu", "columns-3", () => this.openColumnMenu(null)],
-        ["command.insert_column", "between-vertical-start", () => this.columns.insertColumn()],
-      ],
-      [
-        ["command.delete_row", "trash-2", () => this.deleteRow()],
-        ["command.rename_column", "pencil", () => this.columns.renameColumn()],
-        ["command.delete_column", "trash-2", () => this.columns.deleteColumn()],
-      ],
-      [
-        ["command.undo", "undo-2", () => this.undo()],
-        ["command.redo", "redo-2", () => this.redo()],
-      ],
+    const formula = (this.activeColumn()?.formula ?? -1) >= 0;
+    this.showMenu(e, [
+      ["add-row", "edit-row"],
+      ["empty-cell", "copy-cell", "paste", "fill-series", ...(formula ? ["full-value" as const] : []), "copy-above", "filter-by-cell"],
+      ["column-menu", "insert-column"],
+      ["delete-row", "rename-column", "delete-column"],
+      ["undo", "redo"],
     ]);
   }
 
   /** O menu do cabeçalho (botão direito no cabeçalho, ou pelo menu da célula). */
   private openColumnMenu(e: MouseEvent | null): void {
-    if (!this.activeColumn()) return;
-    this.showMenu(new Menu(), e, [
-      [
-        ["command.sort_asc", "arrow-up-narrow-wide", () => this.sortBy(false, false)],
-        ["command.sort_desc", "arrow-down-wide-narrow", () => this.sortBy(true, false)],
-        ["command.sort_add_asc", "list-plus", () => this.sortBy(false, true)],
-        ["command.sort_values", "list-ordered", () => this.sortByValues()],
-        ["command.clear_sort", "x", () => this.clearSort()],
-      ],
-      [
-        ["command.filter_column", "filter", () => this.filterColumn(false)],
-        ["command.edit_filter", "braces", () => this.editFilter()],
-        ["command.clear_filter", "filter-x", () => this.clearFilter()],
-      ],
-      [["command.group_by", "group", () => this.groupByColumn()]],
-      [
-        ["command.move_column_left", "arrow-left", () => this.columns.moveColumnBy(-1)],
-        ["command.move_column_right", "arrow-right", () => this.columns.moveColumnBy(1)],
-        ["command.widen_column", "unfold-horizontal", () => this.columns.resizeColumnBy(WIDTH_STEP)],
-        ["command.narrow_column", "fold-horizontal", () => this.columns.resizeColumnBy(-WIDTH_STEP)],
-        ["command.hide_column", "eye-off", () => this.columns.hideColumn()],
-        ["command.show_all_columns", "eye", () => this.columns.showAllColumns()],
-      ],
-      [
-        ["command.insert_column", "between-vertical-start", () => this.columns.insertColumn()],
-        ["command.new_formula_column", "sigma", () => this.newFormulaColumn()],
-        ...(this.activeColumn()?.formula ?? -1) >= 0 ? [["command.edit_formula", "function-square", () => this.editFormula()] as [string, string, () => unknown]] : [],
-        ["command.edit_footer", "panel-bottom", () => this.editFooter()],
-        ["command.column_type", "shapes", () => this.columns.setType()],
-        ["command.rename_column", "pencil", () => this.columns.renameColumn()],
-        ["command.delete_column", "trash-2", () => this.columns.deleteColumn()],
-      ],
+    const column = this.activeColumn();
+    if (!column) return;
+    this.showMenu(e, [
+      ["sort-asc", "sort-desc", "sort-add-asc", "sort-values", "clear-sort"],
+      ["filter-column", "edit-filter", "clear-filter"],
+      ["group-by"],
+      ["move-column-left", "move-column-right", "widen-column", "narrow-column", "hide-column", "show-all-columns"],
+      ["insert-column", "new-formula-column", ...(column.formula >= 0 ? ["edit-formula" as const] : []), "edit-footer", "column-type", "rename-column", "delete-column"],
     ]);
   }
 
@@ -2556,7 +2428,7 @@ export class Grid extends Component {
   private startEdit(initial: string | null): void {
     const table = this.table();
     const proj = this.proj;
-    if (!table || !proj || this.shownRows() === 0 || proj.columns.length === 0 || !this.writable()) return;
+    if (!table || !proj || proj.rows.length === 0 || proj.columns.length === 0 || !this.writable()) return;
     const { row, col } = this.active;
     const tableRow = proj.rows[row]!;
     const column = proj.columns[col]!;
@@ -2584,7 +2456,7 @@ export class Grid extends Component {
       this.gridEl.focus();
       // O texto digitado vira valor pela regra única (D-076).
       if (commit && input.value !== current) void this.editCell(tableRow, column.name, typedValue(input.value, list));
-      if (after) this.setActive(move(this.active, after, { rows: this.shownRows(), cols: proj.columns.length, pageRows: 1 }));
+      if (after) this.setActive(move(this.active, after, { rows: proj.rows.length, cols: proj.columns.length, pageRows: 1 }));
       else this.paintNow();
     };
     input.addEventListener("keydown", (e) => {
@@ -2597,6 +2469,76 @@ export class Grid extends Component {
     });
     input.addEventListener("blur", () => finish(true, null));
   }
+}
+
+/**
+ * As ações da grade (GRD-01), uma vez só: cada uma é um comando "Tabulae: …"
+ * (o nome é command.<id com _>, ui/main); as dos menus têm o ícone.
+ */
+type GridAction = readonly [run: (g: Grid) => unknown, icon?: string];
+export const GRID_ACTIONS = {
+  "add-row": [(g) => g.addRow(), "plus"],
+  "delete-row": [(g) => g.deleteRow(), "trash-2"],
+  "edit-row": [(g) => g.editRow(), "file-pen-line"],
+  "delete-column": [(g) => g.columns.deleteColumn(), "trash-2"],
+  "rename-column": [(g) => g.columns.renameColumn(), "pencil"],
+  "column-type": [(g) => g.columns.setType(), "shapes"],
+  "empty-cell": [(g) => g.emptyCell(), "eraser"],
+  "copy-above": [(g) => g.copyAbove(), "arrow-down"],
+  "copy-cell": [(g) => g.copyCell(), "copy"],
+  "paste": [(g) => g.paste(), "clipboard-paste"],
+  "fill-series": [(g) => g.fillSeries(), "list-ordered"],
+  "full-value": [(g) => g.showFullValue(), "binary"],
+  "undo": [(g) => g.history("undo"), "undo-2"],
+  "redo": [(g) => g.history("redo"), "redo-2"],
+  "views-menu": [(g) => g.viewsMenu()],
+  "configure-view": [(g) => g.configureView()],
+  "columns-menu": [(g) => g.columns.columnsMenu()],
+  "sort-asc": [(g) => g.sortBy(false, false), "arrow-up-narrow-wide"],
+  "sort-desc": [(g) => g.sortBy(true, false), "arrow-down-wide-narrow"],
+  "sort-add-asc": [(g) => g.sortBy(false, true), "list-plus"],
+  "sort-values": [(g) => g.sortByValues(), "list-ordered"],
+  "clear-sort": [(g) => g.clearSort(), "x"],
+  "filter-column": [(g) => g.filterColumn(false), "filter"],
+  "filter-by-cell": [(g) => g.filterColumn(true), "filter"],
+  "edit-filter": [(g) => g.editFilter(), "braces"],
+  "clear-filter": [(g) => g.clearFilter(), "filter-x"],
+  "group-by": [(g) => g.groupByColumn(), "group"],
+  "clear-group": [(g) => g.clearGroup()],
+  "groups": [(g) => g.groupsDialog()],
+  "toggle-group": [(g) => g.toggleActiveGroup()],
+  "fold-groups": [(g) => g.foldGroups()],
+  "move-to-column": [(g) => g.moveToColumn(), "move-horizontal"],
+  "group-by-pick": [(g) => g.groupByPick()],
+  "row-search": [(g) => g.focusRowSearch()],
+  "move-column-left": [(g) => g.columns.moveColumnBy(-1), "arrow-left"],
+  "move-column-right": [(g) => g.columns.moveColumnBy(1), "arrow-right"],
+  "widen-column": [(g) => g.columns.resizeColumnBy(WIDTH_STEP), "unfold-horizontal"],
+  "narrow-column": [(g) => g.columns.resizeColumnBy(-WIDTH_STEP), "fold-horizontal"],
+  "hide-column": [(g) => g.columns.hideColumn(), "eye-off"],
+  "show-all-columns": [(g) => g.columns.showAllColumns(), "eye"],
+  "insert-column": [(g) => g.columns.insertColumn(), "between-vertical-start"],
+  "goto-row": [(g) => g.gotoRow()],
+  "goto-column": [(g) => g.gotoColumn()],
+  "search": [(g) => g.openSearch()],
+  "find-next": [(g) => g.findAgain(false)],
+  "find-previous": [(g) => g.findAgain(true)],
+  "new-formula-column": [(g) => g.newFormulaColumn(), "sigma"],
+  "edit-formula": [(g) => g.editFormula(), "function-square"],
+  "edit-footer": [(g) => g.editFooter(), "panel-bottom"],
+  "copy-markdown": [(g) => g.copyMarkdown()],
+  "export-fods": [(g) => g.exportFods()],
+  "export-xlsx": [(g) => g.exportXlsx()],
+  "conflicts": [(g) => g.resolveConflicts()],
+  "clear-highlights": [(g) => g.clearHighlights()],
+  "next-changed": [(g) => g.gotoNextChanged()],
+} satisfies Record<string, GridAction>;
+/** Um item de menu: uma ação da grade, ou o menu da coluna, que só existe no menu da célula (L-09). */
+type MenuItem = keyof typeof GRID_ACTIONS | "column-menu";
+
+/** O valor de fórmula na tela, com o verdadeiro e o falso do locale. */
+function display(engine: Engine, v: Parameters<Engine["display"]>[0]): string {
+  return engine.display(v, { yes: t("formula.true"), no: t("formula.false") });
 }
 
 function filterSummary(filter: Filter): string {
@@ -2624,8 +2566,8 @@ function navKey(e: KeyboardEvent): NavKey | null {
     case "Tab": return e.shiftKey ? "left" : "right";
     case "ArrowUp": return ctrl ? "edgeUp" : "up";
     case "ArrowDown": return ctrl ? "edgeDown" : "down";
-    case "ArrowLeft": return ctrl ? "edgeLeft" : "left";
-    case "ArrowRight": return ctrl ? "edgeRight" : "right";
+    case "ArrowLeft": return ctrl ? "home" : "left";
+    case "ArrowRight": return ctrl ? "end" : "right";
     case "Home": return ctrl ? "docStart" : "home";
     case "End": return ctrl ? "docEnd" : "end";
     case "PageUp": return "pageUp";

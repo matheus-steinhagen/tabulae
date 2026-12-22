@@ -25,8 +25,8 @@
  * Especificação, seção 2.5.
  *
  * NOTAS PARA IA
- * Ctrl+setas vão até a borda da grade nesta fase; "até a borda da região de
- * dados" (parar no vazio, como o LibreOffice) entra com o preencher.
+ * Ctrl+setas vão até a borda da grade, sem parar no vazio como o
+ * LibreOffice; Ctrl+← e Ctrl+→ são home e end, sem tecla própria.
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): Home e End andam na linha; Ctrl+Home e Ctrl+End vão
@@ -47,7 +47,7 @@ export interface Dims {
 export type NavKey =
   | "up" | "down" | "left" | "right"
   | "home" | "end" | "docStart" | "docEnd"
-  | "edgeUp" | "edgeDown" | "edgeLeft" | "edgeRight"
+  | "edgeUp" | "edgeDown"
   | "pageUp" | "pageDown";
 
 const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
@@ -69,8 +69,6 @@ export function move(cell: Cell, key: NavKey, dims: Dims): Cell {
     case "docEnd": return at(lastRow, lastCol);
     case "edgeUp": return at(0, cell.col);
     case "edgeDown": return at(lastRow, cell.col);
-    case "edgeLeft": return at(cell.row, 0);
-    case "edgeRight": return at(cell.row, lastCol);
     case "pageUp": return at(cell.row - page, cell.col);
     case "pageDown": return at(cell.row + page, cell.col);
   }

@@ -28,8 +28,7 @@
  * - displayColumns(view, fileColumns, formulas) é a ordem da tela: as
  *   citadas na visualização que existem (no arquivo ou como fórmula), depois
  *   as do arquivo não citadas, na ordem do arquivo, depois as fórmulas não
- *   citadas; sem as escondidas. A chave intents de uma configuração antiga
- *   é ignorada: a coluna criada vai ao arquivo na hora (DEC-81).
+ *   citadas; sem as escondidas.
  * - renameColumnInCsv(csv, de, para) troca a coluna de pela para em toda a
  *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
  *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
@@ -60,9 +59,6 @@
  * - As funções de mudança (moveColumn, setWidth, hideColumn, showAll,
  *   renameCsv, saveViewAs,
  *   renameView, deleteView) mudam o objeto recebido e não leem nada de fora.
- * - exampleConfig() é o exemplo da versão 1, gerado por estas funções
- *   (VIS-06); invalidExample() é o exemplo com entradas estragadas.
- *
  * - rewriteExternal(config, reescrever) troca, em todas as fórmulas e rodapés,
  *   as referências a outros CSVs (a renomeação do CSV e da coluna, D-066).
  * - columnOrder é a ordem de displayColumns com as escondidas no lugar delas;
@@ -114,10 +110,10 @@ import { renameExternal, renameReference, SYNTAX_VERSION, type Reference } from 
 
 export const SCHEMA = 1;
 export const DEFAULT_WIDTH = 160;
-export const MIN_WIDTH = 40;
-export const MAX_WIDTH = 2000;
+const MIN_WIDTH = 40;
+const MAX_WIDTH = 2000;
 
-export interface ColumnSetting {
+interface ColumnSetting {
   name: string;
   width?: number;
 }
@@ -167,8 +163,7 @@ export function rowHeightFactor(height: ViewConfig["rowHeight"]): number {
 
 /** Troca o tipo da visualização; "table" tira a chave (D-054). */
 export function setViewType(view: ViewConfig, type: (typeof VIEW_TYPES)[number]): void {
-  if (type === "table") delete view.type;
-  else view.type = type;
+  setOrDefault(view, "type", type === "table" ? undefined : type, undefined);
 }
 
 /** Grava a chave, ou a tira quando o valor é o padrão do Bases: a regra única das opções (D-054). */
@@ -205,16 +200,14 @@ export function setListOptions(view: ViewConfig, options: { markers: "bullet" | 
 
 /** Liga ou desliga o seguir as linhas novas; desligado, sem a chave (D-061). */
 export function setFollow(view: ViewConfig, on: boolean): void {
-  if (on) view.follow = true;
-  else delete view.follow;
+  setOrDefault(view, "follow", on || undefined, undefined);
 }
 
 export function setRowHeight(view: ViewConfig, height: (typeof ROW_HEIGHTS)[number]): void {
-  if (height === "short") delete view.rowHeight;
-  else view.rowHeight = height;
+  setOrDefault(view, "rowHeight", height === "short" ? undefined : height, undefined);
 }
 
-export interface GroupBy {
+interface GroupBy {
   property: string;
   direction: "ASC" | "DESC";
 }
@@ -231,7 +224,7 @@ export interface CsvConfig {
   order?: string[];
 }
 
-export interface Quarantined {
+interface Quarantined {
   path: string;
   value: unknown;
 }
@@ -242,7 +235,7 @@ export interface PluginConfig {
   quarantine: Quarantined[];
 }
 
-export interface ParseResult {
+interface ParseResult {
   config: PluginConfig;
   problems: string[];
   newer: boolean;
@@ -259,6 +252,25 @@ export function emptyView(): ViewConfig {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
+const oneOf = (list: readonly unknown[]) => (v: unknown) => list.includes(v);
+const inRange = ({ min, max }: { min: number; max: number }) => (v: unknown) => typeof v === "number" && v >= min && v <= max;
+
+/** As chaves opcionais de valor simples, na ordem gravada, com a conferência de cada uma; o valor padrão do Bases não tem chave. */
+const OPTIONS: readonly [keyof ViewConfig, (v: unknown) => boolean][] = [
+  ["limit", (v) => typeof v === "number" && Number.isInteger(v) && v > 0],
+  ["rowHeight", oneOf(ROW_HEIGHTS.filter((h) => h !== "short"))],
+  ["type", oneOf(VIEW_TYPES.filter((t) => t !== "table"))],
+  ["cardSize", inRange(CARD_LIMITS.cardSize)],
+  ["image", (v) => typeof v === "string" && v !== ""],
+  ["imageFit", oneOf(["contain"])],
+  ["imageAspectRatio", inRange(CARD_LIMITS.imageAspectRatio)],
+  ["columnWidth", inRange(KANBAN_LIMITS.columnWidth)],
+  ["markers", oneOf(["number", "none"])],
+  ["indentProperties", oneOf([true])],
+  ["separator", (v) => typeof v === "string"],
+  ["follow", oneOf([true])],
+];
+
 function parseView(raw: unknown): ViewConfig | null {
   if (!isObject(raw)) return null;
   const columns = raw.columns ?? [];
@@ -274,21 +286,7 @@ function parseView(raw: unknown): ViewConfig | null {
   if (groupBy !== undefined && !(isObject(groupBy) && typeof groupBy.property === "string" && groupBy.property !== "" && (groupBy.direction === "ASC" || groupBy.direction === "DESC"))) return null;
   const groupOrder = raw.groupOrder;
   if (groupOrder !== undefined && !(Array.isArray(groupOrder) && groupOrder.every((k) => k === null || typeof k === "string"))) return null;
-  const limit = raw.limit;
-  if (limit !== undefined && !(typeof limit === "number" && Number.isInteger(limit) && limit > 0)) return null;
-  const rowHeight = raw.rowHeight;
-  if (rowHeight !== undefined && rowHeight !== "medium" && rowHeight !== "tall" && rowHeight !== "extra") return null;
-  const type = raw.type;
-  if (type !== undefined && type !== "cards" && type !== "list" && type !== "kanban") return null;
-  const inRange = (v: unknown, min: number, max: number) => v === undefined || (typeof v === "number" && v >= min && v <= max);
-  if (!inRange(raw.cardSize, CARD_LIMITS.cardSize.min, CARD_LIMITS.cardSize.max) || !inRange(raw.imageAspectRatio, CARD_LIMITS.imageAspectRatio.min, CARD_LIMITS.imageAspectRatio.max) || !inRange(raw.columnWidth, KANBAN_LIMITS.columnWidth.min, KANBAN_LIMITS.columnWidth.max)) return null;
-  if (raw.image !== undefined && (typeof raw.image !== "string" || raw.image === "")) return null;
-  if (raw.imageFit !== undefined && raw.imageFit !== "contain") return null;
-  if (raw.markers !== undefined && raw.markers !== "number" && raw.markers !== "none") return null;
-  if (raw.indentProperties !== undefined && raw.indentProperties !== true) return null;
-  if (raw.separator !== undefined && typeof raw.separator !== "string") return null;
-  if (raw.follow !== undefined && raw.follow !== true) return null;
-  return {
+  const view: ViewConfig = {
     columns: (columns as Record<string, unknown>[]).map((c) => {
       const width = typeof c.width === "number" && c.width >= MIN_WIDTH && c.width <= MAX_WIDTH ? Math.round(c.width) : undefined;
       return width === undefined ? { name: c.name as string } : { name: c.name as string, width };
@@ -299,19 +297,14 @@ function parseView(raw: unknown): ViewConfig | null {
     ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
     ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
     ...(groupBy && groupOrder !== undefined ? { groupOrder: [...(groupOrder as (string | null)[])] } : {}),
-    ...(limit !== undefined ? { limit: limit as number } : {}),
-    ...(rowHeight !== undefined ? { rowHeight: rowHeight as "medium" | "tall" | "extra" } : {}),
-    ...(type !== undefined ? { type: type as "cards" | "list" | "kanban" } : {}),
-    ...(raw.cardSize !== undefined ? { cardSize: raw.cardSize as number } : {}),
-    ...(raw.image !== undefined ? { image: raw.image as string } : {}),
-    ...(raw.imageFit !== undefined ? { imageFit: "contain" as const } : {}),
-    ...(raw.imageAspectRatio !== undefined ? { imageAspectRatio: raw.imageAspectRatio as number } : {}),
-    ...(raw.columnWidth !== undefined ? { columnWidth: raw.columnWidth as number } : {}),
-    ...(raw.markers !== undefined ? { markers: raw.markers as "number" | "none" } : {}),
-    ...(raw.indentProperties === true ? { indentProperties: true as const } : {}),
-    ...(raw.separator !== undefined ? { separator: raw.separator as string } : {}),
-    ...(raw.follow === true ? { follow: true as const } : {}),
   };
+  for (const [key, ok] of OPTIONS) {
+    const value = raw[key];
+    if (value === undefined) continue;
+    if (!ok(value)) return null;
+    (view as unknown as Record<string, unknown>)[key] = value;
+  }
+  return view;
 }
 
 const isFormulaColumn = (v: unknown): v is FormulaColumn => isObject(v) && typeof v.name === "string" && v.name.trim() !== "" && typeof v.formula === "string";
@@ -654,33 +647,4 @@ export function moveView(csv: CsvConfig, name: string, to: number): boolean {
 /** As visualizações com nome, na ordem (D-068). */
 export function viewNames(csv: CsvConfig | undefined): string[] {
   return viewOrder(csv).filter((n) => n !== "");
-}
-
-/** O exemplo da versão 1 (VIS-06), feito pelas mesmas funções do plugin. */
-export function exampleConfig(): Record<string, unknown> {
-  const config = emptyConfig();
-  const books = csvConfig(config, "Pasta/Livros.csv");
-  const main = viewConfig(config, "Pasta/Livros.csv", "");
-  moveColumn(main, displayColumns(main, ["autor", "ano", "tags", "status"]), 1, 0);
-  setWidth(main, "autor", 220);
-  hideColumn(main, "tags");
-  main.sort = [{ column: "ano", desc: true }];
-  saveViewAs(books, "", "Lendo");
-  const reading = viewConfig(config, "Pasta/Livros.csv", "Lendo");
-  reading.sort = [{ column: "status", values: ["lendo", "a ler", "lido"] }];
-  reading.filter = { all: [{ field: "status", op: "ne", value: "lido" }, { any: [{ field: "ano", op: "gte", value: "1960" }, { not: { field: "tags", op: "contains", value: "classico" } }] }] };
-  return serialize(config);
-}
-
-/** O exemplo inválido (VIS-06): uma visualização e as fórmulas estragadas, uma visualização boa. */
-export function invalidExample(): Record<string, unknown> {
-  const good = exampleConfig() as { csvs: Record<string, { views: Record<string, unknown> }> };
-  const books = good.csvs["Pasta/Livros.csv"]!;
-  return {
-    schema: SCHEMA,
-    csvs: {
-      "Pasta/Livros.csv": { formulas: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: { field: "ano", op: "between", value: "1" } } } },
-      "Gastos.csv": 7,
-    },
-  };
 }

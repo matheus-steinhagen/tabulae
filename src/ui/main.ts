@@ -13,9 +13,10 @@
  *
  * CONTRATO
  * - Registra VIEW_TYPE para a extensão csv (ARQ-03).
- * - Cada ação da grade é um comando "Tabulae: …", desligado sem grade
- *   ativa, sem atalho padrão no Obsidian; as teclas da grade chamam as
- *   mesmas ações (GRD-01).
+ * - Cada ação da grade (GRID_ACTIONS, ui/grid) é um comando "Tabulae: …",
+ *   desligado sem grade ativa com o CSV aberto (o limpar os destaques basta a
+ *   grade; o ir à próxima mudada pede uma), sem atalho padrão no Obsidian; as
+ *   teclas e os menus da grade chamam as mesmas ações (GRD-01).
  * - Uma sessão por CSV (o TFile), dividida entre os painéis que o mostram
  *   (D-037); o renomear do arquivo não a troca.
  * - O contador da barra de status mostra as linhas mudadas por fora na grade
@@ -25,8 +26,6 @@
  *   onExternalSettingsChange; o rename de um .csv dentro do Obsidian leva a
  *   configuração dele junto (VIS-03); uma mudança numa grade redesenha as
  *   outras grades abertas do mesmo CSV.
- * - Uma medição por vez (D-014): duas ao mesmo tempo disputam o processador
- *   e estragam os números das duas.
  * - "Novo CSV…" cria o arquivo vazio na pasta da nota aberta e abre a grade
  *   (D-025); "Converter para UTF-8…" grava o CSV novo ao lado (D-035).
  * - A leitura compartilhada (ReadCache, D-026), pelo caminho na vault, é de
@@ -34,19 +33,20 @@
  *   .csv a descartam; uma mudança da configuração redesenha também os blocos.
  * - "Abrir o CSV do bloco sob o cursor" abre a grade na visualização do
  *   bloco (D-031).
+ * - A medição não é do plugin: fica no bench (npm run bench, D-092).
  * - O create, delete e rename de qualquer arquivo redesenham as grades e os
  *   blocos abertos, juntos numa rajada de RELINK_MS, para o [[link]] de um
  *   valor ficar apagado ou aceso conforme a nota existe (D-085).
  *
  * DEPENDÊNCIAS
- * Pode importar: ui/gridView, ui/grid, ui/locale, ui/measure, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config
+ * Pode importar: ui/gridView, ui/grid, ui/locale, ui/configStore, ui/modals, ui/embed, ui/external, ui/files, ui/types, data/session, data/readCache, view/config
  * Não pode importar: data/table
  *
  * TESTES
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-014, D-021, D-025, D-026, D-031, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-025, D-026, D-031, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:
@@ -61,27 +61,23 @@
 
 import { debounce, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { GridView, VIEW_TYPE } from "./gridView.js";
-import { liveGrids, WIDTH_STEP, type Grid, type GridHost } from "./grid.js";
+import { GRID_ACTIONS, liveGrids, type Grid, type GridHost } from "./grid.js";
 import { t, tn } from "./locale.js";
 import { askConvert, askText } from "./modals.js";
-import { blockErrorText, blockUnderCursor, parseBlockText, previewUnderCursor, refreshEmbeds, registerEmbeds, type EmbedHost } from "./embed.js";
+import { blockErrorText, blockUnderCursor, parseBlockText, previewUnderCursor, refreshEmbeds, registerEmbeds } from "./embed.js";
 import { ReadCache } from "../data/readCache.js";
 import { CsvSession } from "../data/session.js";
-import { measureView } from "./measure.js";
 import { ConfigStore } from "./configStore.js";
 import { renameCsv } from "../view/config.js";
 import { columnRenamed, csvRenamed, resolveCsv } from "./external.js";
 import { convertCsv, convertPreview, createCsv, ENCODINGS, readTable, vaultFile } from "./files.js";
 import { loadTypes } from "./types.js";
 
-const MEASURE_FILE = ".tabulae-medicao.jsonl";
-const MEASURE_REPS = 10;
 /** A rajada de arquivos criados, apagados ou renomeados (uma sincronização) vira um redesenho só. */
 const RELINK_MS = 300;
 
 export default class TabulaePlugin extends Plugin implements GridHost {
   private statusEl: HTMLElement | null = null;
-  private measuring = false;
   private store: ConfigStore | null = null;
   private cache: ReadCache | null = null;
 
@@ -104,7 +100,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     // Um arquivo que nasce, some ou muda de nome muda quais links existem: grades e blocos redesenham, uma vez por rajada (D-085).
     const relink = debounce(
       () => {
-        for (const grid of liveGrids) grid.repaintLinks();
+        for (const grid of liveGrids) grid.schedulePaint();
         refreshEmbeds();
       },
       RELINK_MS,
@@ -122,18 +118,12 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         if (csvRenamed(this.app, this.store.config, oldPath, file.path) || moved) this.store.changed();
       }),
     );
-    const embedHost: EmbedHost = {
-      readCache: () => this.cache!,
-      config: () => this.store!.config,
-      gridHost: () => this,
-      openCsv: (file, view) => this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false),
-    };
-    registerEmbeds(this, embedHost);
+    registerEmbeds(this, this);
     this.addCommand({
       id: "preview-link",
       name: t("command.preview_link"),
       editorCallback: (editor, ctx) => {
-        if (!ctx.file || !previewUnderCursor(this.app, embedHost, editor, ctx.file)) new Notice(t("hover.no_link"));
+        if (!ctx.file || !previewUnderCursor(this.app, this, editor, ctx.file)) new Notice(t("hover.no_link"));
       },
     });
     this.addCommand({
@@ -168,7 +158,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
         const from = ctx instanceof MarkdownView ? (ctx.file?.path ?? "") : "";
         const file = resolveCsv(this.app, parsed.block.source, from);
         if (!file) new Notice(t("embed.missing", { source: parsed.block.source }));
-        else void embedHost.openCsv(file, parsed.block.view);
+        else void this.openCsv(file, parsed.block.view);
       },
     });
     this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new GridView(leaf, this));
@@ -178,104 +168,25 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.statusEl.hide();
     this.registerDomEvent(this.statusEl, "click", () => this.activeGrid()?.gotoNextChanged());
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.refreshStatus()));
-    this.addCommand({
-      id: "clear-highlights",
-      name: t("command.clear_highlights"),
-      checkCallback: (checking) => {
-        const view = this.activeGrid();
-        if (!view) return false;
-        if (!checking) view.clearHighlights();
-        return true;
-      },
-    });
-    this.addCommand({
-      id: "next-changed",
-      name: t("command.next_changed"),
-      checkCallback: (checking) => {
-        const view = this.activeGrid();
-        if (!view || view.changed.size === 0) return false;
-        if (!checking) view.gotoNextChanged();
-        return true;
-      },
-    });
-    const gridActions: [string, (view: Grid) => Promise<void>][] = [
-      ["add-row", (v) => v.addRow()],
-      ["delete-row", (v) => v.deleteRow()],
-      ["edit-row", (v) => v.editRow()],
-      ["delete-column", (v) => v.columns.deleteColumn()],
-      ["rename-column", (v) => v.columns.renameColumn()],
-      ["column-type", (v) => v.columns.setType()],
-      ["empty-cell", (v) => v.emptyCell()],
-      ["copy-above", (v) => v.copyAbove()],
-      ["copy-cell", (v) => v.copyCell()],
-      ["paste", (v) => v.paste()],
-      ["fill-series", (v) => v.fillSeries()],
-      ["full-value", async (v) => v.showFullValue()],
-      ["undo", (v) => v.undo()],
-      ["redo", (v) => v.redo()],
-      ["choose-view", (v) => v.chooseView()],
-      ["views-menu", (v) => v.viewsMenu()],
-      ["configure-view", (v) => v.configureView()],
-      ["columns-menu", (v) => v.columns.columnsMenu()],
-      ["sort-asc", async (v) => v.sortBy(false, false)],
-      ["sort-desc", async (v) => v.sortBy(true, false)],
-      ["sort-add-asc", async (v) => v.sortBy(false, true)],
-      ["sort-values", (v) => v.sortByValues()],
-      ["clear-sort", async (v) => v.clearSort()],
-      ["filter-column", (v) => v.filterColumn(false)],
-      ["filter-by-cell", (v) => v.filterColumn(true)],
-      ["edit-filter", (v) => v.editFilter()],
-      ["clear-filter", async (v) => v.clearFilter()],
-      ["group-by", async (v) => v.groupByColumn()],
-      ["clear-group", async (v) => v.clearGroup()],
-      ["groups", (v) => v.groupsDialog()],
-      ["toggle-group", async (v) => v.toggleActiveGroup()],
-      ["fold-groups", (v) => v.foldGroups()],
-      ["move-to-column", (v) => v.moveToColumn()],
-      ["group-by-pick", (v) => v.groupByPick()],
-      ["row-search", async (v) => v.focusRowSearch()],
-      ["move-column-left", async (v) => v.columns.moveColumnBy(-1)],
-      ["move-column-right", async (v) => v.columns.moveColumnBy(1)],
-      ["widen-column", async (v) => v.columns.resizeColumnBy(WIDTH_STEP)],
-      ["narrow-column", async (v) => v.columns.resizeColumnBy(-WIDTH_STEP)],
-      ["hide-column", async (v) => v.columns.hideColumn()],
-      ["show-all-columns", async (v) => v.columns.showAllColumns()],
-      ["insert-column", (v) => v.columns.insertColumn()],
-      ["goto-row", (v) => v.gotoRow()],
-      ["goto-column", (v) => v.gotoColumn()],
-      ["search", async (v) => v.openSearch()],
-      ["find-next", async (v) => v.findAgain(false)],
-      ["find-previous", async (v) => v.findAgain(true)],
-      ["new-formula-column", (v) => v.newFormulaColumn()],
-      ["edit-formula", (v) => v.editFormula()],
-      ["edit-footer", (v) => v.editFooter()],
-      ["copy-markdown", (v) => v.copyMarkdown()],
-      ["export-fods", (v) => v.exportFods()],
-      ["export-xlsx", (v) => v.exportXlsx()],
-      ["conflicts", (v) => v.resolveConflicts()],
-    ];
-    for (const [id, action] of gridActions) {
+    // O limpar os destaques basta a grade; o ir à próxima mudada pede uma; as outras, o CSV aberto.
+    const when: Partial<Record<keyof typeof GRID_ACTIONS, (grid: Grid) => boolean>> = {
+      "clear-highlights": () => true,
+      "next-changed": (grid) => grid.changed.size > 0,
+    };
+    for (const id of Object.keys(GRID_ACTIONS) as (keyof typeof GRID_ACTIONS)[]) {
+      const [run] = GRID_ACTIONS[id];
+      const ready = when[id] ?? ((grid: Grid) => grid.session !== null);
       this.addCommand({
         id,
         name: t(`command.${id.replace(/-/g, "_")}`),
         checkCallback: (checking) => {
-          const view = this.activeGrid();
-          if (!view?.session) return false;
-          if (!checking) void action(view);
+          const grid = this.activeGrid();
+          if (!grid || !ready(grid)) return false;
+          if (!checking) void run(grid);
           return true;
         },
       });
     }
-    this.addCommand({
-      id: "measure",
-      name: t("command.measure"),
-      checkCallback: (checking) => {
-        const view = this.activeGrid();
-        if (!view?.session) return false;
-        if (!checking) void this.measure(view);
-        return true;
-      },
-    });
   }
 
   onunload(): void {
@@ -313,6 +224,11 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       this.store.changed();
       this.refreshGrids(null);
     }
+  }
+
+  /** Abre o CSV numa aba, na visualização pedida ("" é a padrão, D-031). */
+  private openCsv(file: TFile, view: string): Promise<void> {
+    return this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false);
   }
 
   /** Novo CSV (GRD-03): o arquivo vazio na pasta da nota aberta; a grade abre nele (D-025). */
@@ -362,7 +278,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
   /** A grade da área principal usada por último (não a folha ativa: um clique na barra lateral não a esconde). */
   private activeGrid(): Grid | null {
     // A grade do bloco de uma nota vale enquanto tem o foco (D-088).
-    for (const grid of liveGrids) if (grid.embedded && grid.focusEl.contains(document.activeElement)) return grid;
+    for (const grid of liveGrids) if (grid.embedded && grid.contentEl.contains(document.activeElement)) return grid;
     const view = this.app.workspace.getMostRecentLeaf()?.view;
     return view instanceof GridView ? view.grid : null;
   }
@@ -378,24 +294,5 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     this.statusEl.setText(tn("status.changed", n));
     this.statusEl.setAttr("aria-label", t("status.changed_hint"));
     this.statusEl.show();
-  }
-
-  private async measure(view: Grid): Promise<void> {
-    if (this.measuring) {
-      new Notice(t("measure.busy"));
-      return;
-    }
-    this.measuring = true;
-    new Notice(t("measure.started", { reps: MEASURE_REPS }));
-    const result = await measureView(this.app, view, MEASURE_REPS).finally(() => (this.measuring = false));
-    if (!result) {
-      new Notice(t("measure.aborted"), 0);
-      return;
-    }
-    const adapter = this.app.vault.adapter;
-    const line = JSON.stringify(result) + "\n";
-    if (await adapter.exists(MEASURE_FILE)) await adapter.append(MEASURE_FILE, line);
-    else await adapter.write(MEASURE_FILE, line);
-    new Notice(t("measure.done", { file: MEASURE_FILE }));
   }
 }

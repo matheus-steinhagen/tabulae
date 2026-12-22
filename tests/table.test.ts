@@ -1,14 +1,14 @@
 // A tabela em memória (especificação 8.3, D-080, D-083).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTable, isList, listText, newIds, rowCount, rowLabel, setCell, typedValue } from "../src/data/table.js";
+import { buildTable, listOf, listText, newIds, rowCount, rowLabel, setCell, typedValue } from "../src/data/table.js";
 
 test("monta as colunas; a lista JSON de textos é lista, mostrada com vírgulas", () => {
   const t = buildTable(["autor", "tags"], [["Herbert", '["ficcao", "classico"]'], ["Lem", ""]]);
   assert.equal(rowCount(t), 2);
   assert.deepEqual(t.values, [["Herbert", "Lem"], ["ficcao, classico", ""]]);
-  assert.equal(isList(t, 0, 1), true);
-  assert.equal(isList(t, 1, 1), false);
+  assert.deepEqual(listOf(t, 0, 1), ["ficcao", "classico"]);
+  assert.equal(listOf(t, 1, 1), undefined);
   assert.equal(t.source[1]![0], '["ficcao", "classico"]', "o texto do arquivo fica como veio");
 });
 
@@ -27,7 +27,7 @@ test("gravar uma célula: o texto, a lista na forma do arquivo, o vazio", () => 
   setCell(t, 0, 0, '["c"]');
   assert.deepEqual(t.lists[0]![0], ["c"], "o texto restaurado volta a ser lista");
   setCell(t, 0, 0, null);
-  assert.equal(isList(t, 0, 0), false);
+  assert.equal(listOf(t, 0, 0), undefined);
   assert.equal(listText([]), "", "a lista vazia é a célula vazia");
 });
 

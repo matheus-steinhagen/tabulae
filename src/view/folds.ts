@@ -38,7 +38,7 @@
 
 export const FOLDS_PREFIX = "tabulae-group-folds:";
 
-export type Folds = Record<string, string[]>;
+type Folds = Record<string, string[]>;
 
 export function readFolds(stored: unknown, views: readonly string[]): Folds {
   const out: Folds = {};

@@ -28,7 +28,7 @@
  *   um item; fora dela, é o texto.
  * - rowLabel(table, linha) é o rótulo de uma linha (o texto da primeira
  *   coluna, ou o número): o título do cartão, a prévia, o arrasto.
- * - isList, listOf, rowCount, cellSource.
+ * - listOf (a lista da célula, ou undefined), rowCount, cellSource.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -71,7 +71,7 @@ export function newIds(count: number): number[] {
   return out;
 }
 
-/** A lista que um texto de célula é: um JSON de textos começado por "[", ou undefined. */
+/** A lista que um texto de célula é: um JSON de textos começado por "[", ou null. */
 export function parseListText(text: string): string[] | null {
   if (!text.startsWith("[")) return null;
   try {
@@ -129,10 +129,6 @@ export function setCell(table: Table, row: number, col: number, value: CellValue
 
 export function rowCount(table: Table): number {
   return table.ids.length;
-}
-
-export function isList(table: Table, row: number, col: number): boolean {
-  return table.lists[col]?.[row] !== undefined;
 }
 
 export function listOf(table: Table, row: number, col: number): string[] | undefined {

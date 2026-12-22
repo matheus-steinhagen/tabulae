@@ -36,7 +36,7 @@
  * Nenhuma decisão local.
  */
 
-export type ValueItem = { kind: "link"; target: string; display: string } | { kind: "text"; text: string };
+type ValueItem = { kind: "link"; target: string; display: string } | { kind: "text"; text: string };
 
 export const EMPTY_LIST = "—";
 

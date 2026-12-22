@@ -125,7 +125,7 @@ test("o arquivo mudado por fora: a releitura destaca as linhas mudadas e recome�
   file.outside("a,b\nx,2\n3,9\n");
   const r = await s.load();
   assert.ok(r.kind === "ok" && r.reread && r.changed.length === 1 && r.changed[0] === s.table!.ids[1], JSON.stringify(r));
-  assert.equal(s.canUndo(), false);
+  assert.deepEqual(await s.undo(), { kind: "refused", code: "nothing_to_undo", typed: "" });
   assert.deepEqual(await s.load(), { kind: "same" });
 });
 
@@ -155,4 +155,23 @@ test("só leitura e erro de leitura", async () => {
   assert.deepEqual(await s.edit(s.table!.ids[0]!, "a", "x"), { kind: "refused", code: "read_only", typed: "x" });
   const bad = new CsvSession(memoryFile('a,b\n"1,2\n').io);
   assert.deepEqual(await bad.load(), { kind: "error", code: "csv.unclosed_quote" });
+});
+
+test("o lote: a linha que sumiu recusa sem mudar nada; a mesma célula duas vezes desfaz ao texto de antes", async () => {
+  const { file, s } = await open("a,b\n1,2\n3,4\n");
+  const [first, second] = s.table!.ids;
+  assert.deepEqual(await s.editBatch([{ id: first!, column: "a", value: "x" }, { id: -1, column: "b", value: "y" }]), {
+    kind: "refused",
+    code: "row_gone",
+    typed: "x\ty",
+  });
+  assert.equal(s.table!.values[0]![0], "1");
+  assert.deepEqual(await s.undo(), { kind: "refused", code: "nothing_to_undo", typed: "" });
+  await s.editBatch([{ id: second!, column: "a", value: "p" }, { id: second!, column: "a", value: "q" }]);
+  assert.equal(file.text, "a,b\n1,2\nq,4\n");
+  await s.undo();
+  assert.equal(file.text, "a,b\n1,2\n3,4\n");
+  await s.redo();
+  await s.undo();
+  assert.equal(file.text, "a,b\n1,2\n3,4\n");
 });

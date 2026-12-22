@@ -27,10 +27,9 @@
  *     arquivo mistura LF e CRLF: o CSV abre, mas não grava.
  * - writeCsv(doc, colunas, células por coluna, linhas) escreve o texto: o
  *   BOM, o cabeçalho e as linhas com a quebra do arquivo, e doc.end.
- * - quoted(valor, separador, umaColuna) é a regra única das aspas: entre
- *   aspas quando há aspa, CR, LF ou o separador; num CSV de uma coluna,
- *   também vírgula, ponto e vírgula, tabulação e o valor vazio; a aspa
- *   interna é dobrada.
+ * - A regra única das aspas, na escrita: entre aspas quando há aspa, CR, LF
+ *   ou o separador; num CSV de uma coluna, também vírgula, ponto e vírgula,
+ *   tabulação e o valor vazio; a aspa interna é dobrada.
  * - parseTail(doc, texto) lê só o que veio depois de um texto já lido que
  *   terminava numa quebra (a releitura do arquivo que só cresceu): as linhas
  *   novas e o fim novo, ou null quando a leitura tem de ser inteira.
@@ -95,14 +94,15 @@ function readRecords(text: string, start: number, sep: string): Records | string
   let quote = text.indexOf('"', i);
   let cr = text.indexOf("\r", i);
   while (i < n) {
-    const recordStart = i;
     if (quote >= 0 && quote < i) quote = text.indexOf('"', i);
     if (cr >= 0 && cr < i) cr = text.indexOf("\r", i);
     let lineEnd = text.indexOf("\n", i);
     if (lineEnd < 0) lineEnd = n;
     if (cr >= 0 && cr < lineEnd) lineEnd = cr;
     if (quote < 0 || quote >= lineEnd) {
-      rows.push(text.slice(i, lineEnd).split(sep));
+      const line = text.slice(i, lineEnd);
+      rows.push(line.split(sep));
+      kind.push(line === "" ? 2 : line.trim() === "" && !line.includes(sep) ? 1 : 0);
       i = lineEnd;
     } else {
       const row: string[] = [];
@@ -142,11 +142,11 @@ function readRecords(text: string, start: number, sep: string): Records | string
         }
         break;
       }
+      // O registro com aspa nunca é vazio nem em branco.
       rows.push(row);
+      kind.push(0);
       quote = text.indexOf('"', i);
     }
-    const raw = text.slice(recordStart, i);
-    kind.push(raw === "" ? 2 : raw.trim() === "" && !raw.includes(sep) ? 1 : 0);
     if (i >= n) break;
     if (text[i] === "\r") {
       if (text[i + 1] !== "\n") return "csv.lone_cr";
@@ -172,15 +172,19 @@ function endText(text: string, start: number): string {
   return text.slice(e);
 }
 
-function widths(r: Records): Set<number> {
-  const out = new Set<number>([r.rows[0]!.length]);
-  for (let k = 1; k < r.rows.length; k++) if (r.kind[k] === 0) out.add(r.rows[k]!.length);
-  return out;
+/** O número de campos comum ao cabeçalho e aos registros comuns, ou -1 quando varia. */
+function oneWidth(r: Records): number {
+  const w = r.rows[0]!.length;
+  for (let k = 1; k < r.rows.length; k++) if (r.kind[k] === 0 && r.rows[k]!.length !== w) return -1;
+  return w;
 }
+
+/** Sem stream, cada decode() recomeça do zero: o mesmo decodificador serve a todo arquivo. */
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export function decodeCsv(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return decoder.decode(bytes);
   } catch {
     return null;
   }
@@ -201,8 +205,7 @@ export function parseCsv(text: string): { kind: "ok"; doc: CsvDoc } | { kind: "e
   const wide = inHeader.filter((c) => {
     const r = read(c);
     if (typeof r === "string" || r.rows.length === 0) return false;
-    const w = widths(r);
-    return w.size === 1 && [...w][0]! >= 2;
+    return oneWidth(r) >= 2;
   });
   if (wide.length > 1) return { kind: "error", reason: "csv.ambiguous" };
   let separator: Separator = wide[0] ?? ",";
@@ -213,7 +216,7 @@ export function parseCsv(text: string): { kind: "ok"; doc: CsvDoc } | { kind: "e
     for (const c of CANDIDATES) {
       const r = read(c);
       if (typeof r === "string") return { kind: "error", reason: r };
-      if (r.rows.length > 0 && (widths(r).size > 1 || [...widths(r)][0] !== 1)) return { kind: "error", reason: "csv.inconsistent" };
+      if (r.rows.length > 0 && oneWidth(r) !== 1) return { kind: "error", reason: "csv.inconsistent" };
     }
     separator = ",";
     records = read(",") as Records;
@@ -252,7 +255,7 @@ export function parseTail(doc: CsvDoc, tail: string): { rows: string[][]; end: s
   return rows.every((row) => row.length === doc.header.length) ? { rows, end: endText(tail, 0) } : null;
 }
 
-export function quoted(value: string, separator: Separator, single: boolean): string {
+function quoted(value: string, separator: Separator, single: boolean): string {
   const needs =
     value.includes('"') || value.includes("\n") || value.includes("\r") || value.includes(separator) ||
     (single && (value === "" || value.includes(",") || value.includes(";") || value.includes("\t")));

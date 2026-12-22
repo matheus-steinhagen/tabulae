@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BATTERY, DIVERGENCES } from "../bench/formulaBattery.js";
 import { buildTable } from "../src/data/table.js";
-import { footerValue, oracleText, sheetFor, type FormulaValue } from "../src/formula/engine.js";
+import { display, footerValue, sheetFor, type FormulaValue } from "../src/formula/engine.js";
 import { SUPPORTED } from "../src/formula/functions.js";
 import { functionNames } from "../src/formula/syntax.js";
 
@@ -21,9 +21,12 @@ const serial = (iso: string) => {
   return String((Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - Date.UTC(1899, 11, 30)) / 86400000);
 };
 
+/** O texto como o LibreOffice o escreve no CSV: o número com 15 algarismos significativos, sem data. */
+const oracleText = (v: FormulaValue) => display(v.kind === "number" ? { ...v, date: false } : v, { yes: "TRUE", no: "FALSE" });
+
 /** O LibreOffice escolhe sozinho mostrar um número como data; compara-se o número (6.4). */
 function same(engine: FormulaValue, expected: string): boolean {
-  const mine = engine.kind === "number" ? oracleText({ ...engine, date: false }) : oracleText(engine);
+  const mine = oracleText(engine);
   return mine === (ISO.test(expected) ? serial(expected) : expected);
 }
 

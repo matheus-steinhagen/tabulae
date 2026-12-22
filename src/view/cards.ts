@@ -65,7 +65,7 @@ export const CARD_LIMITS = {
 /** As medidas do CSS dos cartões (styles.css, .tabulae-card*). */
 export const CARD_CSS = { pad: 12, gap: 8, cardPad: 8, titleHeight: 24, propHeight: 24, groupHeight: 36 } as const;
 
-export interface CardOptions {
+interface CardOptions {
   cardSize: number;
   image: boolean;
   imageAspectRatio: number;
@@ -83,10 +83,13 @@ export function cardMetrics(width: number, options: CardOptions, lines: number):
   const perRow = Math.max(1, Math.floor(inner / options.cardSize));
   const cardWidth = (inner - CARD_CSS.gap * (perRow - 1)) / perRow;
   const coverHeight = options.image ? cardWidth * options.imageAspectRatio : 0;
-  let cardHeight = coverHeight;
-  if (lines > 0) cardHeight += 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight + (lines - 1) * CARD_CSS.propHeight;
-  if (cardHeight === 0) cardHeight = 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight;
-  return { perRow, cardWidth, cardHeight, coverHeight };
+  return { perRow, cardWidth, cardHeight: cardHeightOf(coverHeight, lines), coverHeight };
+}
+
+/** A altura do cartão: a capa, mais o título e uma linha por propriedade; sem nada, a de um título. */
+function cardHeightOf(coverHeight: number, lines: number): number {
+  const height = coverHeight + (lines > 0 ? 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight + (lines - 1) * CARD_CSS.propHeight : 0);
+  return height === 0 ? 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight : height;
 }
 
 /** Uma faixa da tela: um cabeçalho de grupo, ou uma fileira de itens (na lista, um item, com a altura dele). */
@@ -120,15 +123,9 @@ export function kanbanLayout(lines: readonly number[], columnWidth: number, imag
       first++;
     }
   }
-  let start = 0;
-  for (const c of columns) {
-    c.first = start;
-    start += c.count;
-  }
   const cardWidth = columnWidth - 2 * KANBAN_CSS.columnPad;
   const coverHeight = image ? cardWidth * imageAspectRatio : 0;
-  let cardHeight = coverHeight + (textLines > 0 ? 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight + (textLines - 1) * CARD_CSS.propHeight : 0);
-  if (cardHeight === 0) cardHeight = 2 * CARD_CSS.cardPad + CARD_CSS.titleHeight;
+  const cardHeight = cardHeightOf(coverHeight, textLines);
   const tallest = Math.max(0, ...columns.map((c) => c.count));
   const height = KANBAN_CSS.pad + KANBAN_CSS.headerHeight + tallest * (cardHeight + KANBAN_CSS.gap) + KANBAN_CSS.pad;
   const width = KANBAN_CSS.pad + columns.length * (columnWidth + KANBAN_CSS.gap) + KANBAN_CSS.pad;

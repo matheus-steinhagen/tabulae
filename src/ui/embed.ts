@@ -14,9 +14,8 @@
  * leitura por CSV (EMB-02, VIS-05), refeita quando o arquivo muda.
  *
  * CONTRATO
- * - EmbedHost: o que o plugin dá aos dois (o ReadCache, pelo caminho do
- *   arquivo na vault, o GridHost da grade do bloco, a configuração e abrir
- *   o CSV).
+ * - Os dois recebem o GridHost do plugin, o mesmo das grades: o ReadCache,
+ *   pelo caminho do arquivo na vault, a configuração e a sessão dividida.
  * - Sem visualização (o bloco sem view, o link sem #), vale a padrão do
  *   CSV, a primeira da ordem (D-068).
  * - registerEmbeds(plugin, host) registra o processador do bloco e o
@@ -49,7 +48,7 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: data/readCache, data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/grid, ui/locale, ui/value, ui/types, view/expr
+ * Pode importar: data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/grid, ui/locale, ui/value, ui/types, view/expr
  * Não pode importar: data/session, ui/gridView
  *
  * TESTES
@@ -74,9 +73,8 @@
  */
 
 import { getAllTags, MarkdownRenderChild, HoverPopover, Modal, moment, parseYaml, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
-import type { ReadCache } from "../data/readCache.js";
 import type { Table } from "../data/table.js";
-import { defaultView, resolveView, type PluginConfig, type ViewConfig } from "../view/config.js";
+import { defaultView, resolveView, type ViewConfig } from "../view/config.js";
 import { Grid, type GridHost } from "./grid.js";
 import { blockWhere, linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
 import type { ExprHost, FileInfo } from "../view/expr.js";
@@ -88,14 +86,6 @@ import { renderValue } from "./value.js";
 import { columnType } from "./types.js";
 
 const PREVIEW_ROWS = 8;
-
-export interface EmbedHost {
-  readCache(): ReadCache;
-  /** O que a grade do bloco usa do plugin: a sessão dividida, a configuração, os avisos (D-088). */
-  gridHost(): GridHost;
-  config(): PluginConfig;
-  openCsv(file: TFile, view: string): Promise<void>;
-}
 
 const live = new Set<EmbedChild>();
 
@@ -113,23 +103,15 @@ function message(el: HTMLElement, text: string): void {
  * regra de links a partir do CSV do bloco, e lidos pela leitura compartilhada;
  * o que não se acha, ou não se lê, fica null (a fórmula dá #REF!, D-074).
  */
-interface Externals {
-  tables: Map<string, Table | null>;
-  paths: string[];
-}
-
-async function readExternals(app: App, host: EmbedHost, csv: TFile, formulas: readonly { formula: string }[]): Promise<Externals> {
-  const names = citedTables(formulas.map((f) => f.formula));
+async function readExternals(app: App, host: GridHost, csv: TFile, formulas: readonly { formula: string }[]): Promise<Map<string, Table | null>> {
   const tables = new Map<string, Table | null>();
-  const paths: string[] = [];
   await Promise.all(
-    names.map(async (name) => {
+    citedTables(formulas.map((f) => f.formula)).map(async (name) => {
       const target = resolveCsv(app, name, csv.path);
-      if (target) paths.push(target.path);
       tables.set(name, target ? await host.readCache().get(target.path).catch(() => null) : null);
     }),
   );
-  return { tables, paths };
+  return tables;
 }
 
 /** Desenha a tabela de uma visualização, só para ler (a prévia do link). */
@@ -176,7 +158,7 @@ class EmbedChild extends MarkdownRenderChild {
     el: HTMLElement,
     private readonly source: string,
     private readonly notePath: string,
-    private readonly host: EmbedHost,
+    private readonly host: GridHost,
     private readonly app: App,
   ) {
     super(el);
@@ -229,7 +211,7 @@ class EmbedChild extends MarkdownRenderChild {
       return;
     }
     if (this.grid?.file === file) return;
-    const csv = this.host.config().csvs[file.path];
+    const csv = this.host.configStore().config.csvs[file.path];
     // Sem view no bloco, a visualização padrão do CSV: a primeira da ordem (D-068).
     if (!resolveView(csv, block.view)) {
       this.drop();
@@ -240,7 +222,7 @@ class EmbedChild extends MarkdownRenderChild {
     this.body.empty();
     const holder = this.body.createDiv({ cls: "tabulae-embed-grid" });
     const filters = block.filters;
-    const grid = new Grid(this.app, holder, this.host.gridHost(), {
+    const grid = new Grid(this.app, holder, this.host, {
       block: {
         where: filters
           ? (table, formulaNames, formulaText) => {
@@ -319,10 +301,10 @@ function exprHost(app: App, from: string): ExprHost {
 }
 
 /** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */
-function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, viewName: string): void {
+function drawPreview(app: App, el: HTMLElement, host: GridHost, file: TFile, viewName: string): void {
   el.createDiv({ cls: "tabulae-hover-title", text: file.basename });
   const body = el.createDiv();
-  const csv = host.config().csvs[file.path];
+  const csv = host.configStore().config.csvs[file.path];
   // A visualização que não existe tem o mesmo aviso do bloco (D-077).
   const view = resolveView(csv, viewName)?.view;
   if (!view) {
@@ -331,13 +313,13 @@ function drawPreview(app: App, el: HTMLElement, host: EmbedHost, file: TFile, vi
   }
   const formulas = csv?.formulas ?? [];
   void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
-    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, externals.tables),
+    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, externals),
     (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
   );
 }
 
 /** A prévia pelo teclado (D-039): o link .csv sob o cursor, numa janela. */
-export function previewUnderCursor(app: App, host: EmbedHost, editor: Editor, note: TFile): boolean {
+export function previewUnderCursor(app: App, host: GridHost, editor: Editor, note: TFile): boolean {
   const cache = app.metadataCache.getFileCache(note);
   const cursor = editor.getCursor();
   const link = linkAt([...(cache?.links ?? []), ...(cache?.embeds ?? [])], cursor.line, cursor.ch);
@@ -371,7 +353,7 @@ export function blockUnderCursor(editor: Editor): string | null {
   return null;
 }
 
-export function registerEmbeds(plugin: Plugin, host: EmbedHost): void {
+export function registerEmbeds(plugin: Plugin, host: GridHost): void {
   const app = plugin.app;
   plugin.registerMarkdownCodeBlockProcessor("tabulae", (source, el, ctx) => {
     ctx.addChild(new EmbedChild(el, source, ctx.sourcePath, host, app));

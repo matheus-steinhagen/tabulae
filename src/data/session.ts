@@ -61,6 +61,9 @@
  * ordem sem gravar não lê (a gravação vai achar o carimbo trocado e reler).
  * A gravação própria muda o carimbo: o evento de mudança do Obsidian que ela
  * dispara acha o carimbo igual e não relê.
+ * O lote guarda o texto de antes de cada célula no primeiro refazer (o que a
+ * ordem aplica), sem mapa das linhas na hora de montar; a linha que sumiu
+ * recusa ali, com row_gone. source, values e lists andam juntas (eachCells).
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-22): o desfazer guarda funções que refazem e desfazem pela
@@ -140,14 +143,21 @@ function changedRows(old: Table, now: Table): number[] {
   return out;
 }
 
+type Cells = Pick<Table, "source" | "values" | "lists">;
+
+/** f em cada uma das três listas por coluna (o texto, o mostrado, a lista), com a mesma de o ao lado. */
+function eachCells(t: Cells, f: <A>(cols: A[][], other: A[][]) => A[][], o: Cells = t): void {
+  t.source = f(t.source, o.source);
+  t.values = f(t.values, o.values);
+  t.lists = f(t.lists, o.lists);
+}
+
 /** Tira as linhas das posições dadas, em ordem crescente, de todas as colunas. */
 function removeRows(t: Table, at: readonly number[]): void {
   const drop = new Set(at);
   const keep = (_: unknown, r: number) => !drop.has(r);
   t.ids = t.ids.filter(keep);
-  t.source = t.source.map((c) => c.filter(keep));
-  t.values = t.values.map((c) => c.filter(keep));
-  t.lists = t.lists.map((c) => c.filter(keep));
+  eachCells(t, (a) => a.map((c) => c.filter(keep)));
 }
 
 /** Põe linhas de volta nas posições dadas (crescentes), com as ids e os textos guardados. */
@@ -205,14 +215,6 @@ export class CsvSession {
     return running;
   }
 
-  canUndo(): boolean {
-    return this.undoStack.length > 0;
-  }
-
-  canRedo(): boolean {
-    return this.redoStack.length > 0;
-  }
-
   private unsaved(): boolean {
     return this.seq > Math.max(this.savedSeq, this.lostSeq);
   }
@@ -237,13 +239,9 @@ export class CsvSession {
       const tail = parseTail(this.doc, text.slice(this.text.length));
       if (tail) {
         const part = buildTable(old.columns, tail.rows);
-        this.table = {
-          ...old,
-          ids: old.ids.concat(part.ids),
-          source: old.source.map((c, k) => c.concat(part.source[k]!)),
-          values: old.values.map((c, k) => c.concat(part.values[k]!)),
-          lists: old.lists.map((c, k) => c.concat(part.lists[k]!)),
-        };
+        const table = { ...old, ids: old.ids.concat(part.ids) };
+        eachCells(table, (a, b) => a.map((c, k) => c.concat(b[k]!)), part);
+        this.table = table;
         this.doc.end = tail.end;
         this.text = text;
         this.stamp = got.stamp;
@@ -334,33 +332,34 @@ export class CsvSession {
     const blocked = this.ready(typed);
     if (blocked) return Promise.resolve(blocked);
     const t = this.table!;
-    const at = new Map(t.ids.map((id, r) => [id, r]));
-    const cells: { id: number; col: number; before: string; after: CellValue }[] = [];
+    // O texto de antes é guardado no primeiro refazer; a linha que sumiu recusa ali (row_gone).
+    const cells: { id: number; col: number; before?: string; after: CellValue }[] = [];
     for (const c of changes) {
       const col = t.columns.indexOf(c.column);
       if (col < 0) return Promise.resolve(refused("column.missing", typed));
-      const row = at.get(c.id);
-      if (row === undefined) return Promise.resolve(refused("row_gone", typed));
-      cells.push({ id: c.id, col, before: t.source[col]![row]!, after: c.value === "" ? null : c.value });
+      cells.push({ id: c.id, col, after: c.value === "" ? null : c.value });
     }
     if (rows.length > 0 && t.columns.length === 0) return Promise.resolve(refused("column.missing", typed));
     if (rows.some((f) => Object.keys(f).some((k) => !t.columns.includes(k)))) return Promise.resolve(refused("column.missing", typed));
     const ids = newIds(rows.length);
     const end = rowCount(t);
     const added = rows.map((f, k) => ({ at: end + k, id: ids[k]!, cells: t.columns.map((c) => valueText(f[c] ?? null)) }));
-    const put = (tb: Table, value: (c: (typeof cells)[number]) => CellValue | string): boolean => {
+    const put = (tb: Table, after: boolean): boolean => {
+      if (cells.length === 0) return true;
       const now = new Map(tb.ids.map((id, r) => [id, r]));
       if (cells.some((c) => !now.has(c.id))) return false;
-      for (const c of cells) setCell(tb, now.get(c.id)!, c.col, value(c));
+      // Todos os textos de antes saem antes de gravar: a mesma célula pode vir duas vezes.
+      if (after) for (const c of cells) c.before ??= tb.source[c.col]![now.get(c.id)!]!;
+      for (const c of cells) setCell(tb, now.get(c.id)!, c.col, after ? c.after : c.before!);
       return true;
     };
     const set = new Set(ids);
     return this.apply(
       {
-        redo: (tb) => put(tb, (c) => c.after) && (insertRows(tb, added), true),
+        redo: (tb) => put(tb, true) && (insertRows(tb, added), true),
         undo: (tb) => {
           removeRows(tb, tb.ids.flatMap((id, r) => (set.has(id) ? [r] : [])));
-          return put(tb, (c) => c.before);
+          return put(tb, false);
         },
       },
       typed,
@@ -428,11 +427,9 @@ export class CsvSession {
         redo: (tb) => (saved = dropColumn(tb, tb.columns.indexOf(name))) !== null,
         undo: (tb) => {
           if (!saved) return false;
-          const { at, source, values, lists } = saved;
+          const at = saved.at;
           tb.columns = [...tb.columns.slice(0, at), name, ...tb.columns.slice(at)];
-          tb.source = [...tb.source.slice(0, at), source, ...tb.source.slice(at)];
-          tb.values = [...tb.values.slice(0, at), values, ...tb.values.slice(at)];
-          tb.lists = [...tb.lists.slice(0, at), lists, ...tb.lists.slice(at)];
+          eachCells(tb, (a, b) => [...a.slice(0, at), ...b, ...a.slice(at)], saved);
           return true;
         },
       },
@@ -467,9 +464,7 @@ export class CsvSession {
       const at = target.map((c) => tb.columns.indexOf(c));
       if (at.some((k) => k < 0) || at.length !== tb.columns.length) return false;
       tb.columns = at.map((k) => tb.columns[k]!);
-      tb.source = at.map((k) => tb.source[k]!);
-      tb.values = at.map((k) => tb.values[k]!);
-      tb.lists = at.map((k) => tb.lists[k]!);
+      eachCells(tb, (a) => at.map((k) => a[k]!));
       return true;
     };
     return this.apply({ redo: to([...order]), undo: to(before), reordered: true }, "");
@@ -495,13 +490,12 @@ export class CsvSession {
   }
 }
 
-function dropColumn(t: Table, at: number): { at: number; source: string[]; values: string[]; lists: (string[] | undefined)[] } | null {
+/** Tira a coluna da posição dada; devolve a posição e as células dela (uma coluna em cada lista). */
+function dropColumn(t: Table, at: number): (Cells & { at: number }) | null {
   if (at < 0) return null;
-  const saved = { at, source: t.source[at]!, values: t.values[at]!, lists: t.lists[at]! };
+  const saved = { at, source: t.source.slice(at, at + 1), values: t.values.slice(at, at + 1), lists: t.lists.slice(at, at + 1) };
   const keep = (_: unknown, k: number) => k !== at;
   t.columns = t.columns.filter(keep);
-  t.source = t.source.filter(keep);
-  t.values = t.values.filter(keep);
-  t.lists = t.lists.filter(keep);
+  eachCells(t, (a) => a.filter(keep));
   return saved;
 }

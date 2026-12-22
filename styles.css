@@ -8,7 +8,7 @@
 .tabulae-row { position: absolute; left: 0; right: 0; height: 28px; }
 .tabulae-header { height: 30px; z-index: 3; font-weight: var(--font-semibold); }
 .tabulae-cell { position: absolute; top: 0; width: 160px; height: 100%; box-sizing: border-box; padding: 4px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
-.tabulae-header .tabulae-cell { background: var(--background-secondary); }
+.tabulae-header .tabulae-cell { background: var(--background-secondary); cursor: grab; }
 .tabulae-key { width: 60px; text-align: right; font-variant-numeric: tabular-nums; z-index: 2; background: var(--background-secondary); color: var(--text-muted); }
 .tabulae-header .tabulae-key { z-index: 4; }
 .tabulae-cell.is-number { text-align: right; font-variant-numeric: tabular-nums; }
@@ -43,7 +43,6 @@
 .tabulae-modal-area { width: 100%; min-height: 12em; font-family: var(--font-monospace); }
 .tabulae-header .tabulae-cell.is-formula { font-style: italic; color: var(--text-muted); }
 /* A coluna arrastada pelo cabeçalho e o lugar onde ela entraria (D-087). */
-.tabulae-header .tabulae-cell { cursor: grab; }
 .tabulae-header .tabulae-cell.is-dragging { opacity: 0.5; }
 .tabulae-header .tabulae-cell.is-drop-before { box-shadow: inset 3px 0 0 var(--interactive-accent); }
 .tabulae-header .tabulae-cell.is-drop-after { box-shadow: inset -3px 0 0 var(--interactive-accent); }

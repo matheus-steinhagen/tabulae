@@ -30,10 +30,9 @@
  *   formula, o índice da coluna de fórmula, ou -1); prefix são as posições
  *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
  *   uma coluna de fórmula, como o mostrado.
- * - fieldValue(table, row, campo) é o valor que o filtro vê: a lista como
- *   lista, o texto como texto, undefined numa coluna que não existe.
- * - sortText(table, row, coluna) é o texto que a ordem vê: o da célula como
- *   o arquivo o tem (a lista em JSON), vazio numa coluna que não existe.
+ * - O filtro vê a lista como lista, o texto como texto e nada (undefined)
+ *   numa coluna que não existe; a ordem vê o texto da célula como o arquivo
+ *   o tem (a lista em JSON), vazio numa coluna que não existe.
  * - findNext(table, projection, texto, de, para trás, textoDaFórmula)
  *   procura, sem acentos nem maiúsculas, o mesmo texto que a busca da barra
  *   vê em cada célula mostrada (o mostrado, o do arquivo, cada item de uma
@@ -112,7 +111,7 @@ export interface Group {
   members: number[];
 }
 
-export interface ProjectOptions {
+interface ProjectOptions {
   /** A busca da barra (o Search do Bases): só as linhas com o texto numa coluna mostrada. */
   search?: string;
   /** Os grupos recolhidos, pela chave. */
@@ -121,24 +120,24 @@ export interface ProjectOptions {
   where?: (row: number) => boolean;
 }
 
-export interface Position {
+interface Position {
   row: number;
   col: number;
 }
 
-export function fieldValue(table: Table, row: number, field: string): FieldValue {
+function fieldValue(table: Table, row: number, field: string): FieldValue {
   const col = table.columns.indexOf(field);
   if (col < 0) return undefined;
   return listOf(table, row, col) ?? table.values[col]![row];
 }
 
-export function sortText(table: Table, row: number, column: string): string {
+function sortText(table: Table, row: number, column: string): string {
   const col = table.columns.indexOf(column);
   return col < 0 ? "" : cellSource(table, row, col);
 }
 
 /** O valor de uma coluna de fórmula (o texto calculado), para o filtro e a ordem. */
-export type FormulaText = (row: number, index: number) => string;
+type FormulaText = (row: number, index: number) => string;
 
 export function project(
   table: Table,
@@ -250,7 +249,7 @@ export function findNext(table: Table, projection: Projection, text: string, fro
   return null;
 }
 
-export interface ColumnChanges {
+interface ColumnChanges {
   added: string[];
   removed: string[];
   removedCited: string[];

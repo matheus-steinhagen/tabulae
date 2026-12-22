@@ -15,7 +15,9 @@
  *   devolve as colunas e a altura do cartão, para o teclado e o arraste;
  *   sem agrupamento, o aviso com o botão de agrupar, e devolve null (D-056).
  * - Os cartões têm a mesma face dos cartões (ui/paint/cards); arrastar só
- *   começa num arquivo que não está travado.
+ *   começa num arquivo que não está travado. A coluna e os cartões dela
+ *   levam data-drop (o grupo), onde a grade solta o cartão arrastado.
+ * - O leiaute fica guardado por projeção e por forma (ctx.bands, D-075).
  * - Mover e esconder a coluna passam à ordem manual, como no Bases (D-057).
  *
  * DEPENDÊNCIAS
@@ -27,7 +29,7 @@
  * (tests/cards.test.ts).
  *
  * REFERÊNCIAS
- * Especificação, seção 4.2. D-056, D-057, D-090.
+ * Especificação, seção 4.2. D-056, D-057, D-075, D-090.
  *
  * NOTAS PARA IA
  * O cabeçalho da coluna fica preso no alto da rolagem (top = a rolagem).
@@ -43,7 +45,7 @@ import { t } from "../locale.js";
 import { cardFace, paintCardFace, type PaintContext } from "./cards.js";
 
 /** As ordens do kanban, que são da grade. */
-export interface KanbanActions {
+interface KanbanActions {
   columnWidth: number;
   locked: boolean;
   groupByPick(): void;
@@ -75,7 +77,10 @@ export function paintKanban(ctx: PaintContext, actions: KanbanActions): KanbanGe
   }
   const face = cardFace(ctx);
   const width = actions.columnWidth;
-  const layout = kanbanLayout(proj.lines, width, face.imageColumn !== null, view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio, 1 + face.props.length);
+  const image = face.imageColumn !== null;
+  const aspect = view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio;
+  // O leiaute fica guardado por projeção e por forma, como as faixas dos cartões: a rolagem só o lê (D-075).
+  const layout = ctx.bands(`kanban:${width}:${image}:${aspect}:${face.props.length}`, () => kanbanLayout(proj.lines!, width, image, aspect, 1 + face.props.length));
   spacerEl.style.width = `${layout.width}px`;
   spacerEl.style.height = `${layout.height}px`;
   gridEl.setAttr("aria-rowcount", String(proj.rows.length));
@@ -115,7 +120,7 @@ export function paintKanban(ctx: PaintContext, actions: KanbanActions): KanbanGe
     for (let i = Math.max(0, firstVisible); i < Math.min(column.count, lastVisible); i++) {
       const index = column.first + i;
       const row = proj.rows[index]!;
-      const card = spacerEl.createDiv({ cls: "tabulae-card tabulae-kanban-card", attr: { "data-card": String(index), role: "button", draggable: String(!actions.locked), "aria-label": rowLabel(table, row) } });
+      const card = spacerEl.createDiv({ cls: "tabulae-card tabulae-kanban-card", attr: { "data-card": String(index), "data-drop": String(column.group), role: "button", draggable: String(!actions.locked), "aria-label": rowLabel(table, row) } });
       card.style.top = `${body + i * step}px`;
       card.style.left = `${column.left + KANBAN_CSS.columnPad}px`;
       card.style.width = `${layout.cardWidth}px`;

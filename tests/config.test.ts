@@ -5,10 +5,39 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
-  csvConfig, deleteView, displayColumns, emptyView, exampleConfig, hideColumn, invalidExample,
+  csvConfig, deleteView, displayColumns, emptyConfig, emptyView, hideColumn,
   moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setFollow, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
   addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder,
 } from "../src/view/config.js";
+
+/** O exemplo da versão 1 (VIS-06), feito pelas mesmas funções do plugin. */
+function exampleConfig(): Record<string, unknown> {
+  const config = emptyConfig();
+  const books = csvConfig(config, "Pasta/Livros.csv");
+  const main = viewConfig(config, "Pasta/Livros.csv", "");
+  moveColumn(main, displayColumns(main, ["autor", "ano", "tags", "status"]), 1, 0);
+  setWidth(main, "autor", 220);
+  hideColumn(main, "tags");
+  main.sort = [{ column: "ano", desc: true }];
+  saveViewAs(books, "", "Lendo");
+  const reading = viewConfig(config, "Pasta/Livros.csv", "Lendo");
+  reading.sort = [{ column: "status", values: ["lendo", "a ler", "lido"] }];
+  reading.filter = { all: [{ field: "status", op: "ne", value: "lido" }, { any: [{ field: "ano", op: "gte", value: "1960" }, { not: { field: "tags", op: "contains", value: "classico" } }] }] };
+  return serialize(config);
+}
+
+/** O exemplo inválido (VIS-06): uma visualização e as fórmulas estragadas, uma visualização boa. */
+function invalidExample(): Record<string, unknown> {
+  const good = exampleConfig() as { csvs: Record<string, { views: Record<string, unknown> }> };
+  const books = good.csvs["Pasta/Livros.csv"]!;
+  return {
+    schema: SCHEMA,
+    csvs: {
+      "Pasta/Livros.csv": { formulas: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: { field: "ano", op: "between", value: "1" } } } },
+      "Gastos.csv": 7,
+    },
+  };
+}
 
 test("o exemplo da versão 1 é válido e volta igual", () => {
   const example = exampleConfig();
@@ -210,8 +239,8 @@ test("a ordem das visualizações: a gravada, a padrão é a primeira, renomear 
   assert.equal(freeViewName(csv, "Nova"), "Nova");
   const again = parseConfig(serialize(config)).config.csvs["a.csv"]!;
   assert.deepEqual(viewOrder(again), viewOrder(csv), "a ordem volta do arquivo");
-  const broken = parseConfig({ schema: SCHEMA, csvs: { "b.csv": { intents: ["velha"], views: {}, order: "x" } } });
-  assert.deepEqual(broken.problems, ["b.csv (order)"], "a chave intents de antes é ignorada (DEC-81)");
+  const broken = parseConfig({ schema: SCHEMA, csvs: { "b.csv": { outra: ["x"], views: {}, order: "x" } } });
+  assert.deepEqual(broken.problems, ["b.csv (order)"], "a chave desconhecida é ignorada");
 });
 
 test("as colunas do menu Propriedades: ordem com as escondidas, mostrar, esconder todas (D-067)", () => {

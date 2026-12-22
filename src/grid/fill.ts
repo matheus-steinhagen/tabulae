@@ -29,23 +29,26 @@
  *   inteiro, dando a volta, e escreve como o início (D-063).
  *
  * DEPENDÊNCIAS
- * Pode importar: nenhum módulo de src/
+ * Pode importar: data/csv
  * Não pode importar: obsidian
  *
  * TESTES
  * tests/fill.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 3. D-044, D-063.
+ * Especificação, seção 3. D-044, D-063, D-076.
  *
  * NOTAS PARA IA
- * O texto colado vai ao arquivo como veio, célula a célula: a conversão pelo
- * locale (ValueCodec, R-04) ainda não existe, como na edição de uma célula.
+ * Aqui só se parte o bloco colado; cada célula vira valor na tela, pela regra
+ * única do texto digitado (typedValue, D-076), como na edição de uma célula.
+ * A comparação dos nomes da série é a de data/csv (normalize).
  * As listas dos nomes vêm do locale (series.*), nunca do código (R-10).
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
  */
+
+import { normalize } from "../data/csv.js";
 
 /** O bloco de células de um texto separado por tabulações (GRD-04). */
 export function parseTsv(text: string): string[][] {
@@ -140,8 +143,6 @@ export function series(start: string, step: string, count: number, weekdays = fa
   return out;
 }
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
 /**
  * A série por extenso (GRD-05): o início é um nome de uma das listas do
  * locale (os meses, os dias, por extenso ou abreviados), sem maiúsculas e
@@ -150,12 +151,12 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
  * LibreOffice (D-063).
  */
 function nameSeries(start: string, step: string, count: number, names: readonly (readonly string[])[]): string[] | null {
-  const key = fold(start.trim());
+  const word = start.trim();
+  const key = normalize(word);
   if (key === "" || !Number.isInteger(Number(step))) return null;
   for (const list of names) {
-    const at = list.findIndex((n) => fold(n) === key);
+    const at = list.findIndex((n) => normalize(n) === key);
     if (at < 0) continue;
-    const word = start.trim();
     const shape = (n: string) =>
       word === word.toUpperCase() && word !== word.toLowerCase() ? n.toUpperCase() : word[0] === word[0]!.toUpperCase() && word[0] !== word[0]!.toLowerCase() ? n[0]!.toUpperCase() + n.slice(1) : n;
     const out: string[] = [];

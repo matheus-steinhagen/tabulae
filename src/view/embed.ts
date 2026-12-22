@@ -7,8 +7,9 @@
  * linha com a linguagem do Bases (view/expr).
  *
  * POR QUE EXISTE
- * O bloco embutido mostra uma tabela de CSV dentro de uma nota, só para
- * leitura (DEC-06, EMB-01), com a sintaxe do bloco ```base: o YAML e o
+ * O bloco embutido mostra uma tabela de CSV dentro de uma nota, com a
+ * mesma grade do painel, que edita (DEC-06, EMB-01, D-088, D-089), com a
+ * sintaxe do bloco ```base: o YAML e o
  * filters com and, or e not (DEC-84). A conferência é pura, testável sem o
  * Obsidian; quem lê o YAML é o Obsidian (parseYaml, em ui/embed).
  *
@@ -32,7 +33,8 @@
  *   Outra chave é erro (embed.bad_key), com as chaves que valem.
  * - blockWhere(filtro, tabela, fórmulas, texto da fórmula, tipo da coluna,
  *   nota, host) devolve o teste de cada linha: a coluna pelo tipo dela no
- *   Obsidian (expr.fromText), a coluna de fórmula pelo texto calculado.
+ *   Obsidian (expr.fromText), a coluna de fórmula pelo texto calculado; um
+ *   escopo só, trocado de linha a linha, sem objeto novo por linha.
  * - splitLink(link) separa o caminho e a visualização (depois do #,
  *   decodificada); viewOfSubpath(subpath) dá o nome da visualização de um
  *   "#Nome". É a regra única do link, da prévia e da grade (D-077).
@@ -49,7 +51,7 @@
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086, D-088.
+ * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086, D-088, D-089.
  *
  * NOTAS PARA IA
  * O filtro é o do Bases, nunca uma sintaxe própria; a antiga filter: de uma
@@ -149,33 +151,34 @@ export function blockWhere(
   host: ExprHost,
 ): (row: number) => boolean {
   const types = table.columns.map(typeOf);
-  return (row) => {
-    const scope: RowScope = {
-      column: (name) => {
-        const col = table.columns.indexOf(name);
-        if (col < 0) return undefined;
-        const items = listOf(table, row, col);
-        if (items) return items.map((i): Value => fromText(i));
-        return fromText(table.values[col]![row]!, types[col]!);
-      },
-      formula: (name) => {
-        const k = table.columns.includes(name) ? -1 : formulas.indexOf(name);
-        return k < 0 ? undefined : fromText(formulaText(row, k));
-      },
-      self,
-      host,
-    };
+  let row = 0;
+  const scope: RowScope = {
+    column: (name) => {
+      const col = table.columns.indexOf(name);
+      if (col < 0) return undefined;
+      const items = listOf(table, row, col);
+      if (items) return items.map((i): Value => fromText(i));
+      return fromText(table.values[col]![row]!, types[col]!);
+    },
+    formula: (name) => {
+      const k = table.columns.includes(name) ? -1 : formulas.indexOf(name);
+      return k < 0 ? undefined : fromText(formulaText(row, k));
+    },
+    self,
+    host,
+  };
+  return (r) => {
+    row = r;
     return testFilter(filter, scope);
   };
 }
 
 /** Um link como o cache de metadados do Obsidian o dá: o alvo e a posição na nota. */
-export interface CachedLink {
+interface CachedLink {
   link: string;
   position: { start: { line: number; col: number }; end: { line: number; col: number } };
 }
 
-/** O link sob o cursor, separado em caminho e subcaminho; null se o cursor não está num link (D-039). */
 /**
  * O link de um CSV separado em caminho e visualização (o que vem depois do #,
  * decodificado como o Obsidian o escreve num link Markdown: %20 é espaço). A
@@ -196,6 +199,7 @@ export function viewOfSubpath(subpath: string): string {
   }
 }
 
+/** O link sob o cursor, separado em caminho e subcaminho; null se o cursor não está num link (D-039). */
 export function linkAt(links: readonly CachedLink[], line: number, col: number): { path: string; subpath: string } | null {
   const hit = links.find((l) => {
     const { start, end } = l.position;

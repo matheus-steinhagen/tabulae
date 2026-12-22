@@ -16,8 +16,6 @@
  *   nunca uma tela vazia).
  * - translateCount(messages, base, n, values) escolhe "<base>.one" quando
  *   n é 1 e "<base>.other" nos outros casos, com {n} disponível.
- * - KEY_PATTERN é a forma de toda chave: palavras em minúsculas, separadas
- *   por ponto.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -32,9 +30,8 @@
  *
  * NOTAS PARA IA
  * O teste de chaves procura t("…") e tn("…") no código; uma chave montada
- * em tempo de execução (como "error." + código) precisa de um prefixo
- * listado em DYNAMIC_PREFIXES do teste, e o locale precisa da chave de
- * reserva.
+ * em tempo de execução (como "error." + código) precisa da chave de reserva
+ * no locale, conferida pelo teste (DYNAMIC_FALLBACK).
  *
  * DIÁRIO DE DECISÕES
  * L-01 (2026-11-11): só duas formas de plural (one, other). Por quê: bastam
@@ -44,8 +41,6 @@
 
 export type Messages = Readonly<Record<string, string>>;
 export type Values = Readonly<Record<string, string | number>>;
-
-export const KEY_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
 
 export function translate(messages: Messages, key: string, values: Values = {}): string {
   const template = messages[key];

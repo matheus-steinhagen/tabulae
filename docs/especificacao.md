@@ -110,7 +110,7 @@ Responder no Obsidian real o que a fase 1 não alcança (os eventos, o subcaminh
 | 6 | Editar uma célula, com o hash, a fila por CSV e o estado "em confirmação"; com as colunas lidas (`expected_fields`), o cabeçalho trocado por fora recusa a gravação e a tabela é relida (D-034); a janela oferece gravar o valor numa coluna de agora (a renomeada primeiro) ou numa coluna nova com o nome antigo, e Esc o deixa na faixa (D-038) | R-03, ARQ-01, ARQ-11 |
 | 7 | A atualização ao vivo, o destaque das linhas mudadas por fora e o contador na barra de status | ARQ-04, GRA-08, DEC-21, DEC-44 |
 | 8 | Os textos da tela num arquivo de locale | CLAUDE.md, regra 7; D-011 |
-| 9 | A medição no Obsidian e a vault de teste | PF-07, ARQ-14; D-014, D-015 |
+| 9 | A medição e a vault de teste | PF-07, ARQ-14; D-015, D-092 |
 
 ### 2.3 O que não entra
 
@@ -149,7 +149,7 @@ Um plugin à parte, só na vault de teste, que grava em `.tabulae-sondagem.jsonl
 
 ### 2.9 A medição no Obsidian
 
-O comando "Tabulae: medir" reabre o CSV ativo N vezes e edita uma célula N vezes (padrão 10), medindo à parte o incisa, a montagem das colunas, o primeiro desenho e o tempo da gravação até a grade mostrar o valor relido; acrescenta uma linha a `.tabulae-medicao.jsonl` na vault de teste (uma por CSV medido).
+A medição agora mora só no `bench/`, pelo `npm run bench` (D-092): o comando "Tabulae: medir", que reabria o CSV ativo e editava uma célula N vezes dentro do Obsidian e gravava `.tabulae-medicao.jsonl` na vault de teste, saiu do plugin na revisão geral de 2026-12-22.
 
 ### 2.10 Aceite da fase 2
 

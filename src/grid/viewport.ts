@@ -15,10 +15,10 @@
  *   { first: 0, last: -1 }.
  * - scrollToShow(index, offset, size, itemSize) devolve a rolagem mínima
  *   para o item caber inteiro.
- * - Larguras variáveis (D-024): prefixSums(sizes) dá as posições (n+1
- *   valores, o último é o total); visibleRangeBy(offset, size, prefix,
- *   overscan) e scrollToShowBy(index, offset, size, prefix) são as mesmas
- *   regras, com busca binária nas posições.
+ * - Larguras variáveis (D-024): prefix são as posições (n+1 valores, o
+ *   último é o total); visibleRangeBy(offset, size, prefix, overscan) e
+ *   scrollToShowBy(index, offset, size, prefix) são as mesmas regras, com
+ *   busca binária nas posições.
  *
  * DEPENDÊNCIAS
  * Pode importar: nenhum módulo de src/
@@ -57,13 +57,6 @@ export function scrollToShow(index: number, offset: number, size: number, itemSi
   if (start < offset) return start;
   if (end > offset + size) return Math.max(0, end - size);
   return offset;
-}
-
-export function prefixSums(sizes: readonly number[]): number[] {
-  const prefix = new Array<number>(sizes.length + 1);
-  prefix[0] = 0;
-  for (let i = 0; i < sizes.length; i++) prefix[i + 1] = prefix[i]! + sizes[i]!;
-  return prefix;
 }
 
 /** O índice do item que contém a posição (o último, se passar do fim). */

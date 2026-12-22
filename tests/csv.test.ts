@@ -1,7 +1,7 @@
 // O formato do arquivo (especificação 8.2, D-079): a leitura e a escrita voltam o mesmo texto.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeCsv, parseCsv, parseTail, quoted, writeCsv, type CsvDoc } from "../src/data/csv.js";
+import { decodeCsv, parseCsv, parseTail, writeCsv, type CsvDoc } from "../src/data/csv.js";
 
 function doc(text: string): CsvDoc {
   const r = parseCsv(text);
@@ -41,9 +41,9 @@ test("uma coluna: vírgula na escrita, e o vazio e os separadores entre aspas", 
   assert.equal(d.header.length, 1);
   assert.deepEqual(d.rows, [["Ana"], [""], ["a,b"]]);
   assert.equal(roundTrip('nome\nAna\n""\n"a,b"\n'), 'nome\nAna\n""\n"a,b"\n');
-  assert.equal(quoted("", ",", true), '""');
-  assert.equal(quoted("x;y", ",", true), '"x;y"');
-  assert.equal(quoted("x;y", ",", false), "x;y");
+  const base = { bom: false, separator: ",", eol: "\n", end: "\n" } as const;
+  assert.equal(writeCsv(base, ["n"], [["", "x;y"]], 2), 'n\n""\n"x;y"\n');
+  assert.equal(writeCsv(base, ["a", "b"], [["x;y"], ["z"]], 1), "a,b\nx;y,z\n");
 });
 
 test("BOM, CRLF, fim sem quebra e linhas vazias do fim voltam iguais", () => {
@@ -74,4 +74,5 @@ test("o fim do arquivo que só cresceu", () => {
 test("UTF-8 com o BOM; outra codificação é null", () => {
   assert.equal(decodeCsv(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])), "﻿a");
   assert.equal(decodeCsv(new Uint8Array([0x61, 0xe7, 0x61])), null);
+  assert.equal(decodeCsv(new Uint8Array([0x61])), "a", "o erro anterior não fica no decodificador");
 });
