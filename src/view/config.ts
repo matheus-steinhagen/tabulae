@@ -106,7 +106,7 @@
  *   opcionais. Por quê: o plugin viaja com o .obsidian pelo Syncthing
  *   (DEC-14), então as máquinas têm a mesma versão; um plugin da fase 4 que
  *   gravasse descartaria as fórmulas, e o risco foi aceito para não migrar
- *   os exemplos (P-10). Status: ativa.
+ *   os exemplos (P-10, descartada pela DEC-90). Status: ativa.
  */
 
 import { compileFilter, renameInFilter, type Filter, type FilterValue } from "./expr.js";

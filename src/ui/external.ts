@@ -2,8 +2,8 @@
  * src/ui/external.ts
  *
  * O QUE É
- * Acha o CSV que uma fórmula cita pelo nome (Compras[valor]) e reescreve as
- * fórmulas quando esse CSV, ou uma coluna dele, muda de nome; e dá ao filtro
+ * Acha o CSV que uma fórmula cita pelo nome (Compras[valor]), com as colunas
+ * de fórmula dele calculadas (LinkedTables), e reescreve as fórmulas quando esse CSV, ou uma coluna dele, muda de nome; e dá ao filtro
  * do Bases o que só o Obsidian sabe (achar um arquivo pelo link, o tipo da
  * coluna, a nota do bloco).
  *
@@ -35,22 +35,32 @@
  *   com file.tags, file.links e as propriedades) e this, a nota do bloco
  *   (null no painel). A primeira linha que não se avalia chama onError uma
  *   vez, e dali em diante nenhuma linha passa (D-086, D-093).
+ * - LinkedTables dá os outros CSVs citados com as colunas de fórmula deles
+ *   (engine.withFormulas), em qualquer profundidade, com a configuração de
+ *   cada um (D-095). O arquivo já visitado no caminho (o ciclo A → B → A)
+ *   entra só com as colunas do arquivo. Com changed, cada CSV lido é
+ *   acompanhado (a grade, que recalcula); sem ele, ready(…) lê uma vez e
+ *   devolve tudo lido (a prévia). dispose() larga as leituras.
  *
  * DEPENDÊNCIAS
- * Pode importar: view/config, formula/syntax, data/table, view/embed, view/expr, ui/types
+ * Pode importar: view/config, formula/syntax, formula/load, data/table, data/readCache, view/embed, view/expr, ui/types
  * Não pode importar: data/session
  *
  * TESTES
  * Sem teste automático (a regra de links é do Obsidian); a reescrita está em
- * tests/config.test.ts e tests/formulaSyntax.test.ts, e o filtro em
- * tests/embed.test.ts e tests/expr.test.ts.
+ * tests/config.test.ts e tests/formulaSyntax.test.ts, o filtro em
+ * tests/embed.test.ts e tests/expr.test.ts, e a coluna de fórmula do outro
+ * CSV em tests/formulaEngine.test.ts (withFormulas).
  *
  * REFERÊNCIAS
- * D-066, D-077, D-086, D-093.
+ * D-066, D-077, D-086, D-093, D-095.
  *
  * NOTAS PARA IA
  * No evento rename o arquivo já tem o caminho novo: o nome antigo não acha
  * mais nada, a não ser outro CSV de mesmo nome (aí a referência fica).
+ * O ciclo é cortado por arquivo, não por coluna: A.x que cita B.y, que cita
+ * A.z, dá #REF! mesmo que A.z não dependa de B. É o mais simples, e um ciclo
+ * entre arquivos é raro.
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
@@ -58,6 +68,8 @@
 
 import { getAllTags, moment, TFile, type App } from "obsidian";
 import type { Table } from "../data/table.js";
+import type { ReadCache } from "../data/readCache.js";
+import type { Engine } from "../formula/load.js";
 import { rewriteExternal, type PluginConfig } from "../view/config.js";
 import { references } from "../formula/syntax.js";
 import { filterWhere } from "../view/embed.js";
@@ -158,4 +170,78 @@ export function rowWhere(
       return false;
     }
   };
+}
+
+/**
+ * Os outros CSVs que as fórmulas de um CSV citam (Compras[valor], D-066),
+ * achados pela regra de links do Obsidian e lidos pela leitura compartilhada,
+ * com as colunas de fórmula deles calculadas (P-04, D-095), também as que
+ * citam um terceiro CSV. O ciclo entre arquivos (A cita B, que cita A) para
+ * no arquivo já visitado: ali só valem as colunas do arquivo, e a coluna de
+ * fórmula citada dá #REF!. Com changed, cada CSV lido é acompanhado e a
+ * mudança chama changed; sem ele, ready lê uma vez (a prévia).
+ */
+export class LinkedTables {
+  private readonly entries = new Map<string, { table: Table | null; settled: boolean; read: Promise<void>; unsubscribe: () => void }>();
+
+  constructor(
+    private readonly app: App,
+    private readonly cache: ReadCache,
+    private readonly config: () => PluginConfig,
+    private readonly changed?: () => void,
+  ) {}
+
+  /** As tabelas citadas, pelo nome usado na fórmula; a que falta, ou ainda não foi lida, é null (#REF!). */
+  externals(from: string, formulas: readonly string[], engine: Engine | null, seen: readonly string[] = []): Map<string, Table | null> {
+    const out = new Map<string, Table | null>();
+    for (const name of citedTables(formulas)) {
+      const path = resolveCsv(this.app, name, from)?.path;
+      const table = path ? this.raw(path) : null;
+      out.set(name, table && path ? this.widen(path, table, engine, [...seen, from]) : null);
+    }
+    return out;
+  }
+
+  /** As tabelas citadas depois de lido tudo o que elas citam, em qualquer profundidade. */
+  async ready(from: string, formulas: readonly string[], engine: Engine | null): Promise<Map<string, Table | null>> {
+    for (;;) {
+      const out = this.externals(from, formulas, engine);
+      const reading = [...this.entries.values()].filter((e) => !e.settled).map((e) => e.read);
+      if (reading.length === 0) return out;
+      await Promise.all(reading);
+    }
+  }
+
+  dispose(): void {
+    for (const e of this.entries.values()) e.unsubscribe();
+    this.entries.clear();
+  }
+
+  private widen(path: string, table: Table, engine: Engine | null, seen: readonly string[]): Table {
+    const formulas = (this.config().csvs[path]?.formulas ?? []).filter((f) => !table.columns.includes(f.name));
+    if (!engine || formulas.length === 0 || seen.includes(path)) return table;
+    return engine.withFormulas(table, formulas, this.externals(path, formulas.map((f) => f.formula), engine, seen));
+  }
+
+  private raw(path: string): Table | null {
+    const known = this.entries.get(path);
+    if (known) return known.table;
+    const entry = { table: null as Table | null, settled: false, read: Promise.resolve(), unsubscribe: () => {} };
+    const load = () => {
+      entry.settled = false;
+      entry.read = this.cache.get(path).then(
+        (t) => {
+          entry.settled = true;
+          if (this.entries.get(path) !== entry) return;
+          entry.table = t;
+          this.changed?.();
+        },
+        () => void (entry.settled = true),
+      );
+    };
+    this.entries.set(path, entry);
+    if (this.changed) entry.unsubscribe = this.cache.subscribe(path, () => void load());
+    void load();
+    return null;
+  }
 }

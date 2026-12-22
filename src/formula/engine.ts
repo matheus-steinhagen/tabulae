@@ -14,6 +14,10 @@
  * a troca de motor mexa num lugar (ARQ-09, rodada 7).
  *
  * CONTRATO
+ * - withFormulas(tabela, fórmulas, outros) é o outro CSV com as colunas de
+ *   fórmula dele no fim, com o valor calculado como texto (a data AAAA-MM-DD,
+ *   TRUE/FALSE, o código do erro), para quem o cita (P-04, D-095); guardada
+ *   por tabela, fórmulas e outros CSVs.
  * - Uma fórmula com função fora do subconjunto (formula/functions) dá
  *   #NAME?, como o LibreOffice para uma função que não conhece (a tela já a
  *   recusa ao digitar); com coluna que não existe, #REF! (FOR-01).
@@ -54,7 +58,7 @@
  * contra o resultado guardado do LibreOffice).
  *
  * REFERÊNCIAS
- * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051, D-065, D-075.
+ * Especificação, seção 6. D-028, D-029, D-043, D-045, D-051, D-065, D-066, D-075, D-095, D-096.
  *
  * NOTAS PARA IA
  * Este módulo é carregado só por formula/load (import dinâmico): executar
@@ -81,14 +85,17 @@
  *   linhas com três colunas levaram 2,4 s com uma fórmula por linha e
  *   0,5 s com três de matriz (sondagem de 2026-11-12); as funções que
  *   juntam (SUM, AND…) mudariam de sentido na matriz e ficam de fora. A
- *   bateria contra o LibreOffice confere os dois caminhos. Status: ativa.
+ *   bateria contra o LibreOffice confere os dois caminhos. A fórmula sem
+ *   nenhuma referência é calculada uma vez, na primeira linha, e vale
+ *   para todas, salvo a que outra fórmula cita, que segue por linha
+ *   (D-096). Status: ativa.
  */
 
 import { DetailedCellError, HyperFormula } from "hyperformula";
 import { functionNames, imageInner, references, renameInside, scan, toA1, toColumnA1, A1, type External } from "./syntax.js";
 import { unsupported } from "./functions.js";
 import { cellInput } from "./fods.js";
-import { cellSource, rowCount, type Table } from "../data/table.js";
+import { buildTable, cellSource, rowCount, type Table } from "../data/table.js";
 
 export interface FormulaDef {
   name: string;
@@ -141,6 +148,8 @@ export class FormulaSheet {
     private readonly firstFormula: number,
     private readonly broken: (string | null)[],
     private readonly image: boolean[],
+    /** A coluna sem referência a coluna: o mesmo valor em toda linha, calculado só na primeira (D-096). */
+    private readonly constant: boolean[] = [],
   ) {}
 
   static build(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): FormulaSheet {
@@ -158,7 +167,10 @@ export class FormulaSheet {
     const names = [...used.map((c) => table.columns[c]!), ...ext.columns.map(() => ""), ...formulas.map((f) => f.name)];
     const column = (name: string) => (name === "" ? -1 : names.indexOf(name));
     const broken = formulas.map((f) => (unsupported(f.formula).length > 0 ? "#NAME?" : toA1(f.formula, column, 0, rows, A1, ext.at) === null ? "#REF!" : null));
-    const asArray = formulas.map((f, k) => !broken[k] && elementwise(f.formula));
+    // A coluna que outra fórmula cita segue por linha: [@c] e [c] leem todas as linhas dela.
+    const cited = new Set(formulas.flatMap((f) => references(f.formula).filter((r) => r.table === undefined).map((r) => r.column)));
+    const constant = formulas.map((f, k) => !broken[k] && !cited.has(f.name) && references(f.formula).length === 0);
+    const asArray = formulas.map((f, k) => !broken[k] && !constant[k] && elementwise(f.formula));
     const data: (string | number | null)[][] = [];
     // As colunas do outro CSV ficam ao lado, com o tamanho delas (DEC-67); a planilha tem a altura da maior.
     const height = Math.max(rows, ...ext.columns.map((c) => rowCount(c.table)));
@@ -168,19 +180,20 @@ export class FormulaSheet {
       for (const c of ext.columns) line.push(r < rowCount(c.table) ? cellInput(cellSource(c.table, r, c.col)) : null);
       formulas.forEach((f, k) => {
         if (broken[k] || !own) line.push(null);
+        else if (constant[k]) line.push(r === 0 ? `=${f.formula}` : null);
         else if (asArray[k]) line.push(r === 0 ? `=ARRAYFORMULA(${toColumnA1(f.formula, column, rows)})` : null);
         else line.push(`=${toA1(f.formula, column, r, rows, A1, ext.at)}`);
       });
       data.push(line);
     }
-    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length + ext.columns.length, broken, image);
+    return new FormulaSheet(HyperFormula.buildFromArray(data, CONFIG), used.length + ext.columns.length, broken, image, constant);
   }
 
   value(row: number, index: number): FormulaValue {
     const broken = this.broken[index];
     if (broken) return { kind: "error", code: broken };
     if (!this.hf) return { kind: "empty" };
-    const v = read(this.hf, this.firstFormula + index, row);
+    const v = read(this.hf, this.firstFormula + index, this.constant[index] ? 0 : row);
     if (!this.image[index] || v.kind === "error" || v.kind === "empty") return v;
     const source = display(v, { yes: "TRUE", no: "FALSE" });
     return source === "" ? { kind: "empty" } : { kind: "image", source };
@@ -201,7 +214,9 @@ const ELEMENTWISE: ReadonlySet<string> = new Set([
 function elementwise(formula: string): boolean {
   // Só a referência ([@x]) não é conta: o HyperFormula dá #VALUE! numa matriz que só aponta um intervalo.
   const bare = scan(formula, { ref: () => "" }).trim() === "";
-  return !bare && references(formula).every((r) => r.row) && functionNames(formula).every((n) => ELEMENTWISE.has(n));
+  const refs = references(formula);
+  // Sem referência, a matriz teria uma célula só, e o valor cairia só na primeira linha (D-096).
+  return !bare && refs.length > 0 && refs.every((r) => r.row) && functionNames(formula).every((n) => ELEMENTWISE.has(n));
 }
 
 /** Os índices das colunas do arquivo citadas pelas fórmulas, na ordem do arquivo (L-02). */
@@ -253,6 +268,27 @@ const tableId = (t: Table | null) => {
   if (id === undefined) tableIds.set(t, (id = nextTableId++));
   return id;
 };
+
+/**
+ * O outro CSV com as colunas de fórmula dele (P-04, D-095): as colunas do
+ * arquivo e, depois delas, cada coluna de fórmula com o valor calculado, como
+ * a grade o mostra (a data em AAAA-MM-DD, o booleano como TRUE/FALSE, o erro
+ * pelo código). Guardada por tabela, fórmulas e outros CSVs: enquanto nada
+ * muda, volta a mesma tabela, e a planilha de quem cita não se refaz.
+ */
+export function withFormulas(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): Table {
+  const key = JSON.stringify([formulas, [...externals].map(([n, t]) => [n, tableId(t)])]);
+  const last = widened.get(table);
+  if (last?.key === key) return last.out;
+  const sheet = sheetFor(table, formulas, externals);
+  const rows = Array.from({ length: rowCount(table) }, (_, r) => [...table.columns.map((_, c) => cellSource(table, r, c)), ...formulas.map((_, k) => display(sheet.value(r, k), BOOLEAN))]);
+  const out = buildTable([...table.columns, ...formulas.map((f) => f.name)], rows);
+  widened.set(table, { key, out });
+  return out;
+}
+
+const BOOLEAN = { yes: "TRUE", no: "FALSE" };
+const widened = new WeakMap<Table, { key: string; out: Table }>();
 
 export function sheetFor(table: Table, formulas: readonly FormulaDef[], externals: Externals = NO_EXTERNALS): FormulaSheet {
   const key = JSON.stringify([formulas, [...externals].map(([n, t]) => [n, tableId(t)])]);

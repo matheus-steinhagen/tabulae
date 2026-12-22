@@ -39,7 +39,8 @@
  *   calcula na prévia como na grade: o arquivo é achado pela regra
  *   de links a partir do CSV do bloco, lido pela leitura compartilhada, e o
  *   bloco se redesenha quando ele muda; sem o arquivo ou a coluna, #REF!
- *   (D-066, D-074).
+ *   (D-066, D-074). A prévia lê de uma vez os CSVs citados, com as colunas
+ *   de fórmula deles (LinkedTables.ready, D-095).
  * - previewUnderCursor(app, host, editor, nota) mostra numa janela a mesma
  *   prévia do link .csv sob o cursor (a prévia pelo teclado, GRA-13,
  *   D-039); devolve false se o cursor não está num link de .csv. O link vem
@@ -56,7 +57,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-039, D-066, D-068, D-074, D-077, D-085, D-086, D-088, D-089, D-093. DEC-84, DEC-87, DEC-88, DEC-89.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-039, D-066, D-068, D-074, D-077, D-085, D-086, D-088, D-089, D-093, D-095. DEC-84, DEC-87, DEC-88, DEC-89, DEC-91.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -79,7 +80,7 @@ import { Grid, type GridHost } from "./grid.js";
 import { linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
-import { citedTables, resolveCsv, rowWhere } from "./external.js";
+import { LinkedTables, resolveCsv, rowWhere } from "./external.js";
 import { t, tn } from "./locale.js";
 import { renderValue } from "./value.js";
 
@@ -96,21 +97,6 @@ function message(el: HTMLElement, text: string): void {
   el.createDiv({ cls: "tabulae-embed-message", text });
 }
 
-/**
- * Os outros CSVs que as fórmulas citam (Compras[valor], D-066), achados pela
- * regra de links a partir do CSV do bloco, e lidos pela leitura compartilhada;
- * o que não se acha, ou não se lê, fica null (a fórmula dá #REF!, D-074).
- */
-async function readExternals(app: App, host: GridHost, csv: TFile, formulas: readonly { formula: string }[]): Promise<Map<string, Table | null>> {
-  const tables = new Map<string, Table | null>();
-  await Promise.all(
-    citedTables(formulas.map((f) => f.formula)).map(async (name) => {
-      const target = resolveCsv(app, name, csv.path);
-      tables.set(name, target ? await host.readCache().get(target.path).catch(() => null) : null);
-    }),
-  );
-  return tables;
-}
 
 /** Desenha a tabela de uma visualização, só para ler (a prévia do link). */
 function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view: ViewConfig, formulas: { name: string; formula: string }[], engine: Engine | null, limit: number, externals: ReadonlyMap<string, Table | null>): void {
@@ -268,10 +254,11 @@ function drawPreview(app: App, el: HTMLElement, host: GridHost, file: TFile, vie
     return;
   }
   const formulas = csv?.formulas ?? [];
-  void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null), readExternals(app, host, file, formulas)]).then(
-    ([table, engine, externals]) => void drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, externals),
-    (e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })),
-  );
+  // Os outros CSVs citados, com as colunas de fórmula deles, lidos uma vez (D-066, D-095).
+  const linked = new LinkedTables(app, host.readCache(), () => host.configStore().config);
+  void Promise.all([host.readCache().get(file.path), formulas.length > 0 ? loadEngine() : Promise.resolve(null)])
+    .then(async ([table, engine]) => drawTable(app, file.path, body, table, view, formulas, engine, PREVIEW_ROWS, await linked.ready(file.path, formulas.map((f) => f.formula), engine)))
+    .catch((e: unknown) => message(body, t("hover.failed", { file: file.path, reason: e instanceof Error ? e.message : String(e) })));
 }
 
 /** A prévia pelo teclado (D-039): o link .csv sob o cursor, numa janela. */

@@ -115,7 +115,8 @@
  *   fica apagado quando a nota não existe (DEC-83, D-085). schedulePaint()
  *   redesenha quando a vault ganha, perde ou renomeia um arquivo.
  * - A fórmula que cita outro CSV (Compras[valor]) recebe a leitura dele pela
- *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
+ *   leitura compartilhada, com as colunas de fórmula dele (LinkedTables), e
+ *   recalcula quando ele, ou um CSV que ele cita, muda (D-066, D-095).
  * - "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam o derivado ao lado
  *   do CSV, com as fórmulas em A1 (formula/fods, D-065; formula/xlsx, que
  *   que grava o zip sozinho, D-094).
@@ -177,7 +178,7 @@
  * DEC-83, DEC-86, DEC-87, DEC-88, DEC-89. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093, D-094.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093, D-094, D-095.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -254,7 +255,7 @@ import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { viewOfSubpath } from "../view/embed.js";
 import { addToFilter, allOf, cellFilter, columnRef, compileFilter, ExprError, filterSummary, fromText, type Filter, type FilterValue } from "../view/expr.js";
 import { exportFods, type FodsExport } from "../formula/fods.js";
-import { citedTables, resolveCsv, rowWhere } from "./external.js";
+import { LinkedTables, rowWhere } from "./external.js";
 import type { ReadCache } from "../data/readCache.js";
 import { conflictCopies, conflictPreview, keepFile, takeCopy } from "./files.js";
 import { columnType, isListType } from "./types.js";
@@ -310,12 +311,6 @@ export interface GridHost {
   /** A leitura compartilhada dos CSVs que as fórmulas citam (D-066), pelo caminho na vault. */
   readCache(): ReadCache;
   columnRenamed(csvPath: string, from: string, to: string): void;
-}
-
-interface ExternalEntry {
-  path: string | null;
-  table: Table | null;
-  unsubscribe: () => void;
 }
 
 /**
@@ -390,8 +385,8 @@ export class Grid extends Component {
   private gridEl!: HTMLElement;
   private spacerEl!: HTMLElement;
   private editorEl: HTMLInputElement | null = null;
-  /** Os outros CSVs que as fórmulas citam, pelo nome escrito (D-066). */
-  private readonly external = new Map<string, ExternalEntry>();
+  /** Os outros CSVs que as fórmulas citam, com as colunas de fórmula deles (D-066, D-095). */
+  private readonly linked: LinkedTables;
   /** Abrir uma visualização que segue leva ao fim no primeiro desenho com dados (D-061). */
   private followOnOpen = false;
   private frame = 0;
@@ -407,6 +402,7 @@ export class Grid extends Component {
     private readonly place: GridFrame = {},
   ) {
     super();
+    this.linked = new LinkedTables(app, host.readCache(), () => host.configStore().config, () => this.refresh());
     this.build();
     this.columns = new ColumnActions(this.columnHost());
   }
@@ -571,7 +567,7 @@ export class Grid extends Component {
     this.reloadTimer = null;
     this.dropSession();
     this.file = null;
-    this.dropExternals();
+    this.linked.dispose();
     this.proj = null;
     this.changed.clear();
     this.host.changedCountUpdated(this);
@@ -1630,48 +1626,11 @@ export class Grid extends Component {
     return el.scrollHeight - el.clientHeight - el.scrollTop <= FOLLOW_SLACK;
   }
 
-  /**
-   * Os outros CSVs que as fórmulas citam (DEC-67, D-066): cada nome achado
-   * pela regra de links do Obsidian e lido pela leitura compartilhada; o
-   * que muda no outro CSV relê e recalcula. Enquanto lê, ou sem o arquivo,
-   * o nome não tem tabela (a fórmula dá #REF!).
-   */
+  /** Os outros CSVs que as fórmulas citam, com as colunas de fórmula deles (D-066, P-04, D-095). */
   private externals(formulas: readonly string[]): ReadonlyMap<string, Table | null> {
-    const out = new Map<string, Table | null>();
-    const file = this.file;
-    if (!file) return out;
-    for (const name of citedTables(formulas)) {
-      const target = resolveCsv(this.app, name, file.path);
-      const path = target?.path ?? null;
-      let entry = this.external.get(name);
-      if (!entry || entry.path !== path) {
-        entry?.unsubscribe();
-        const fresh: ExternalEntry = { path, table: null, unsubscribe: () => {} };
-        if (path) {
-          const load = () =>
-            this.host.readCache().get(path).then(
-              (t) => {
-                if (this.external.get(name) !== fresh) return;
-                fresh.table = t;
-                this.refresh();
-              },
-              () => {},
-            );
-          fresh.unsubscribe = this.host.readCache().subscribe(path, () => void load());
-          void load();
-        }
-        this.external.set(name, fresh);
-        entry = fresh;
-      }
-      out.set(name, entry.table);
-    }
-    return out;
+    return this.file ? this.linked.externals(this.file.path, formulas, loadedEngine()) : new Map();
   }
 
-  private dropExternals(): void {
-    for (const e of this.external.values()) e.unsubscribe();
-    this.external.clear();
-  }
 
   private columnWidth(): number {
     return this.view.columnWidth ?? KANBAN_DEFAULTS.columnWidth;

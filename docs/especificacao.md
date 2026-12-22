@@ -349,11 +349,11 @@ Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com
 | 6 | **O valor completo** de uma célula de fórmula ("Valor completo da fórmula", comando e menu): o número sem o arredondamento da tela | VAL-06; D-043 |
 | 7 | **A imagem na tabela:** a coluna de fórmula `=IMAGEM([@capa])` desenha a imagem que o texto aponta (um caminho da vault, um link `[[…]]` ou uma URL), com as regras do `image()` do Bases; `IMAGEM` vale só como a fórmula inteira e fica fora da bateria | DEC-52, DEC-54; D-051 |
 | 8 | **A exportação com as fórmulas**: "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam `<nome do CSV>.fods` ou `.xlsx` ao lado do CSV, com os valores na ordem do arquivo, as fórmulas vivas em `A1`, as linhas fora da visualização escondidas, o rodapé e uma folha por outro CSV citado | FOR-05, DEC-32, DEC-68; D-065, D-094 |
-| 9 | **A referência a outro CSV** (`Compras[valor]`, `'Pasta/Compras'[valor]`): na grade, no bloco embutido e na prévia | FOR-04, DEC-67; D-066, D-074 |
+| 9 | **A referência a outro CSV** (`Compras[valor]`, `'Pasta/Compras'[valor]`): na grade, no bloco embutido e na prévia; a coluna citada pode ser de fórmula do outro CSV, também a que cita um terceiro, e a mudança no outro CSV ou nas fórmulas dele recalcula quem o cita; o ciclo entre arquivos dá `#REF!` | FOR-04, DEC-67, DEC-91; D-066, D-074, D-095 |
 
 ### 6.3 O subconjunto de funções
 
-Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTBLANK`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `MOD`, `POWER`, `SQRT`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `SUMIF`, `COUNTIF`, `AVERAGEIF`, `SUMPRODUCT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EDATE`, `EOMONTH`, `MEDIAN`, `ISBLANK`. Uma função entra só com caso na bateria que passa contra o LibreOffice (um teste confere).
+Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTBLANK`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `ABS`, `MOD`, `POWER`, `SQRT`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `SUMIF`, `COUNTIF`, `AVERAGEIF`, `SUMPRODUCT`, `CONCATENATE`, `LEFT`, `RIGHT`, `MID`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EDATE`, `EOMONTH`, `MEDIAN`, `ISBLANK`, `SUBTOTAL` (só no rodapé faz sentido; os códigos 1 a 11 e 101 a 111, D-045), `XLOOKUP`, `MATCH`, `INDEX` (a busca, também em outro CSV, DEC-91). Uma função entra só com caso na bateria que passa contra o LibreOffice (um teste confere). Fora da lista e da bateria, só `IMAGE`, que vale como a fórmula inteira (item 7 da seção 6.2, D-051). Uma fórmula sem referência a coluna (`=SQRT(9)`, `=DATE(2026;3;1)`) vale em todas as linhas, como no LibreOffice (D-096). O guia de uso é `docs/manual-das-formulas.md`.
 
 ### 6.4 A bateria
 
@@ -364,7 +364,7 @@ Na forma canônica (o nome pt-BR em `locale/pt-BR.json`, chaves `function.*`): `
 
 ### 6.5 O que não entra
 
-A referência a uma célula de outro CSV (`Compras[@valor]`, P-04); o número fica com ponto decimal, na tela e na digitação (DEC-69); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
+A referência a uma célula de outro CSV (`Compras[@valor]`): a busca é pelo `PROCX` (DEC-91); o número fica com ponto decimal, na tela e na digitação (DEC-69); o cálculo fora da thread da tela (com 30 mil linhas, 1,4 s no Celeron, S-30).
 
 ### 6.6 Aceite da fase 6
 

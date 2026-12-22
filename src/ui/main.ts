@@ -30,7 +30,9 @@
  *   (D-025); "Converter para UTF-8…" grava o CSV novo ao lado (D-035).
  * - A leitura compartilhada (ReadCache, D-026), pelo caminho na vault, é de
  *   quem só lê (o bloco e a prévia); o modify, delete, create e rename de um
- *   .csv a descartam; uma mudança da configuração redesenha também os blocos.
+ *   .csv a descartam; uma mudança da configuração redesenha também os blocos
+ *   e todas as grades abertas, porque a coluna de fórmula de um CSV aparece
+ *   no que o cita (D-095).
  * - "Abrir o CSV do bloco sob o cursor" abre a grade na visualização do
  *   bloco (D-089).
  * - A medição não é do plugin: fica no bench (npm run bench, D-092).
@@ -46,7 +48,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092, D-095.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:
@@ -207,11 +209,13 @@ export default class TabulaePlugin extends Plugin implements GridHost {
 
   /**
    * Redesenha as grades abertas, nos painéis e nos blocos (menos a que mudou,
-   * que já se redesenhou), e os blocos que ainda mostram um aviso.
+   * que já se redesenhou), e os blocos que ainda mostram um aviso. Todas, e
+   * não só as do mesmo CSV: a coluna de fórmula de um CSV aparece no que o
+   * cita (D-095).
    */
   private refreshGrids(source: Grid | null): void {
     refreshEmbeds();
-    for (const grid of liveGrids) if (grid !== source && (!source || grid.file === source.file)) grid.refresh();
+    for (const grid of liveGrids) if (grid !== source) grid.refresh();
   }
 
   readCache(): ReadCache {
