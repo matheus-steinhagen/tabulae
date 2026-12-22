@@ -86,12 +86,13 @@
  *   linhas da tela são as de proj.lines, com os cabeçalhos dos grupos; a
  *   posição de uma linha de dados vem de lineOfRow. A altura das linhas é a
  *   da visualização (o rowHeight do Bases, D-053).
- *   Com type "cards", a mesma rolagem desenha os cartões (paintCards, D-054):
- *   o título é a primeira coluna mostrada; o clique abre a janela da linha,
- *   as setas andam pelos cartões. Com type "list", os itens da lista
- *   (paintList, D-055), pelo mesmo teclado. Com type "kanban", as colunas
+ *   Com type "cards", a mesma rolagem desenha os cartões (ui/paint/cards,
+ *   D-054): o título é a primeira coluna mostrada; o clique abre a janela da
+ *   linha, as setas andam pelos cartões. Com type "list", os itens da lista
+ *   (ui/paint/list, D-055), pelo mesmo teclado. Com type "kanban", as colunas
  *   por grupo; arrastar um cartão (ou "Mover para a coluna…") grava o valor
- *   do grupo (paintKanban, D-056).
+ *   do grupo (ui/paint/kanban, D-056). Os desenhos leem só o paintContext e
+ *   devolvem a geometria que o teclado usa; as ordens ficam aqui (D-090).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado e "—" na lista vazia (ui/value, D-059).
  * - Arrastar o cabeçalho de uma coluna da tabela muda a ordem dela; a ordem
@@ -155,7 +156,7 @@
  *   lista, pela projeção; a busca da barra é sempre o mesmo elemento.
  *
  * DEPENDÊNCIAS
- * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
+ * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
  * Não pode importar: data/csv, ui/main
  *
  * TESTES
@@ -167,7 +168,7 @@
  * DEC-83, DEC-86, DEC-87, DEC-88. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -226,13 +227,15 @@ import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
 import { references, toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
-import { coverImage, formulaImage, type ImageSource } from "../view/image.js";
+import { formulaImage, type ImageSource } from "../view/image.js";
 import {
-  cardBands, cardMetrics, kanbanLayout, listBands, visibleBands, CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, KANBAN_CSS, KANBAN_DEFAULTS, KANBAN_LIMITS, LIST_CSS, LIST_DEFAULTS,
-  type Band, type CardMetrics, type KanbanColumn,
+  CARD_CSS, CARD_DEFAULTS, CARD_LIMITS, KANBAN_CSS, KANBAN_DEFAULTS, KANBAN_LIMITS, LIST_DEFAULTS,
 } from "../view/cards.js";
-import { paintCover, renderImage } from "./image.js";
+import { renderImage } from "./image.js";
 import { renderList, renderValue } from "./value.js";
+import { paintCards, type BandLayout, type CardGeometry, type PaintContext } from "./paint/cards.js";
+import { paintList } from "./paint/list.js";
+import { paintKanban, type KanbanGeometry } from "./paint/kanban.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { viewOfSubpath } from "../view/embed.js";
 import { ExprError } from "../view/expr.js";
@@ -354,11 +357,11 @@ export class Grid extends Component {
   private removedGroupOrder: (string | null)[] | null = null;
   private readonly groupFooterCache = new Map<number, Map<string, string>>();
   /** A geometria dos cartões desenhados por último, para o teclado e a rolagem (D-054). */
-  private cards: { bands: Band[]; bandOfRow: number[]; metrics: CardMetrics } | null = null;
+  private cards: CardGeometry | null = null;
   private dragging: { id: number; from: number } | null = null;
-  private bandCache: { proj: Projection; shape: string; layout: { bands: Band[]; height: number; bandOfRow: number[] } } | null = null;
+  private bandCache: { proj: Projection; shape: string; layout: BandLayout } | null = null;
   /** As colunas do kanban desenhadas por último (D-056). */
-  private kanban: { columns: KanbanColumn[]; cardHeight: number } | null = null;
+  private kanban: KanbanGeometry | null = null;
   private rowSearchTimer: number | null = null;
   private rowSearchEl!: HTMLInputElement;
   /** O que a barra redesenha, antes e depois da busca (D-069). */
@@ -1811,165 +1814,34 @@ export class Grid extends Component {
     return this.file?.path ?? "";
   }
 
-  /**
-   * Os cartões (a visualização Cards do Bases, D-054): a capa, o título (o nome,
-   * ou a primeira coluna num CSV sem nome) e uma linha por coluna mostrada; só as
-   * fileiras que aparecem são desenhadas.
-   */
-  private paintCards(table: Table, proj: Projection, view: ViewConfig): void {
-    const face = this.cardFace(proj, view);
-    const { props, imageColumn } = face;
-    const metrics = cardMetrics(this.gridEl.clientWidth, { cardSize: view.cardSize ?? CARD_DEFAULTS.cardSize, image: imageColumn !== null, imageAspectRatio: view.imageAspectRatio ?? CARD_DEFAULTS.imageAspectRatio }, 1 + props.length);
-    const { bands, height, bandOfRow } = this.bandsFor(proj, `cards:${metrics.perRow}:${metrics.cardHeight}`, () => cardBands(proj.lines, proj.rows.length, metrics.perRow, metrics.cardHeight));
-    this.cards = { bands, bandOfRow, metrics };
-    this.spacerEl.style.height = `${height}px`;
-    this.spacerEl.style.width = "100%";
-    this.gridEl.setAttr("aria-rowcount", String(proj.rows.length));
-    const top = this.gridEl.scrollTop;
-    const heightOf = (b: Band) => (b.kind === "group" ? CARD_CSS.groupHeight : metrics.cardHeight + CARD_CSS.gap);
-    const range = visibleBands(bands, top - metrics.cardHeight, top + this.gridEl.clientHeight + metrics.cardHeight, heightOf);
-    for (let b = range.first; b <= range.last; b++) {
-      const band = bands[b]!;
-      if (band.kind === "group") {
-        this.paintBandGroup(proj, band.group, band.top);
-        continue;
-      }
-      for (let k = 0; k < band.count; k++) {
-        const index = band.first + k;
-        const row = proj.rows[index]!;
-        const card = this.spacerEl.createDiv({ cls: "tabulae-card", attr: { "data-card": String(index), role: "button", "aria-label": rowLabel(table, row) } });
-        card.style.top = `${band.top}px`;
-        card.style.left = `${CARD_CSS.pad + k * (metrics.cardWidth + CARD_CSS.gap)}px`;
-        card.style.width = `${metrics.cardWidth}px`;
-        card.style.height = `${metrics.cardHeight}px`;
-        this.paintCardFace(card, table, index, row, face, metrics.coverHeight);
-      }
-    }
-  }
-
-  /** O que um cartão mostra, igual nos cartões e no kanban: o título, as propriedades e a coluna da capa (D-054, D-056). */
-  private cardFace(proj: Projection, view: ViewConfig): { props: DisplayColumn[]; titleColumn: DisplayColumn | null; imageColumn: DisplayColumn | null; contain: boolean } {
-    const image = view.image ?? null;
+  /** O que os desenhos dos cartões, da lista e do kanban leem da grade (ui/paint, D-090). */
+  private paintContext(table: Table, proj: Projection, view: ViewConfig): PaintContext {
     return {
-      props: proj.columns.slice(1),
-      titleColumn: proj.columns[0] ?? null,
-      imageColumn: image === null ? null : (proj.columns.find((c) => c.name === image) ?? this.anyColumn(image)),
-      contain: view.imageFit === "contain",
+      app: this.app,
+      gridEl: this.gridEl,
+      spacerEl: this.spacerEl,
+      table,
+      proj,
+      view,
+      activeRow: this.active.row,
+      changed: this.changed,
+      csvPath: this.csvPath(),
+      shownText: (row, column) => this.shownText(table, row, column),
+      formulaImage: (row, k) => this.formulaImage(row, k),
+      coverValue: (row, column) => this.coverValue(table, row, column),
+      anyColumn: (name) => this.anyColumn(name),
+      paintGroupLabel: (el, key) => this.paintGroupLabel(el, key),
+      bands: (shape, compute) => this.bandsFor(proj, shape, compute),
     };
-  }
-
-  /** Pinta o conteúdo de um cartão já posicionado: as marcas, a capa, o título e as propriedades. */
-  private paintCardFace(card: HTMLElement, table: Table, index: number, row: number, face: ReturnType<Grid["cardFace"]>, coverHeight: number): void {
-    if (index === this.active.row) card.addClass("is-active");
-    if (this.changed.has(table.ids[row]!)) card.addClass("is-changed");
-    if (face.imageColumn) {
-      const cover = card.createDiv({ cls: "tabulae-card-cover" });
-      cover.style.height = `${coverHeight}px`;
-      const source = coverImage(this.coverValue(table, row, face.imageColumn));
-      if (source) paintCover(this.app, cover, source, this.csvPath(), face.contain);
-    }
-    const body = card.createDiv({ cls: "tabulae-card-body" });
-    const title = body.createDiv({ cls: "tabulae-card-title" });
-    if (face.titleColumn) renderValue(this.app, title, this.shownText(table, row, face.titleColumn), this.csvPath());
-    else title.setText(rowLabel(table, row));
-    for (const column of face.props) {
-      const line = body.createDiv({ cls: "tabulae-card-prop", attr: { title: column.name } });
-      const picture = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
-      const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
-      if (picture) renderImage(this.app, line, picture, "");
-      else if (items) renderList(this.app, line, items, this.csvPath());
-      else renderValue(this.app, line, this.shownText(table, row, column), this.csvPath());
-    }
-  }
-
-  /**
-   * A lista (a visualização List do Bases, D-055): cada linha é um item com o
-   * marcador (o traço, o número no grupo, ou nada) e os valores não vazios
-   * das colunas mostradas, na mesma linha com o separador, ou, com
-   * indentProperties, o primeiro valor no item e os outros como subitens.
-   */
-  private paintList(table: Table, proj: Projection, view: ViewConfig): void {
-    const markers = view.markers ?? LIST_DEFAULTS.markers;
-    const indent = view.indentProperties === true;
-    const separator = view.separator ?? LIST_DEFAULTS.separator;
-    const parts = (row: number): { text: string; image: ImageSource | null; column: string; items?: string[] }[] => {
-      const out: { text: string; image: ImageSource | null; column: string; items?: string[] }[] = [];
-      for (const column of proj.columns) {
-        const image = column.formula >= 0 ? this.formulaImage(row, column.formula) : null;
-        const text = this.shownText(table, row, column);
-        const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
-        if (image || (items ? items.length > 0 : text !== "")) out.push({ text, image, column: column.name, ...(items ? { items } : {}) });
-      }
-      return out;
-    };
-    const count = (index: number) => (indent ? parts(proj.rows[index]!).length : 1);
-    // Indentada, a altura de cada item depende dos valores dele: conta uma vez por projeção, não a cada quadro.
-    const { bands, height, bandOfRow } = this.bandsFor(proj, `list:${indent}`, () => listBands(proj.lines, proj.rows.length, count));
-    this.cards = { bands, bandOfRow, metrics: { perRow: 1, cardWidth: 0, cardHeight: LIST_CSS.lineHeight, coverHeight: 0 } };
-    this.spacerEl.style.height = `${height}px`;
-    this.spacerEl.style.width = "100%";
-    this.gridEl.setAttr("aria-rowcount", String(proj.rows.length));
-    const top = this.gridEl.scrollTop;
-    const heightOf = (b: Band) => (b.kind === "group" ? CARD_CSS.groupHeight : (b.height ?? LIST_CSS.lineHeight) + LIST_CSS.gap);
-    const range = visibleBands(bands, top - LIST_CSS.lineHeight, top + this.gridEl.clientHeight + LIST_CSS.lineHeight, heightOf);
-    const marker = (el: HTMLElement, n: number) => {
-      if (markers === "bullet") el.createSpan({ cls: "tabulae-list-marker", text: "-" });
-      else if (markers === "number") el.createSpan({ cls: "tabulae-list-marker", text: `${n}.` });
-    };
-    for (let b = range.first; b <= range.last; b++) {
-      const band = bands[b]!;
-      if (band.kind === "group") {
-        this.paintBandGroup(proj, band.group, band.top);
-        continue;
-      }
-      const row = proj.rows[band.first]!;
-      const item = this.spacerEl.createDiv({ cls: "tabulae-list-item", attr: { "data-card": String(band.first), role: "button", "aria-label": rowLabel(table, row) } });
-      item.style.top = `${band.top}px`;
-      item.style.height = `${band.height}px`;
-      if (band.first === this.active.row) item.addClass("is-active");
-      if (this.changed.has(table.ids[row]!)) item.addClass("is-changed");
-      const values = parts(row);
-      const put = (el: HTMLElement, p: (typeof values)[number]) => {
-        const span = el.createSpan({ cls: "tabulae-list-value", attr: { title: p.column } });
-        if (p.image) renderImage(this.app, span, p.image, "");
-        else if (p.items) renderList(this.app, span, p.items, this.csvPath());
-        else renderValue(this.app, span, p.text, this.csvPath());
-      };
-      const first = item.createDiv({ cls: "tabulae-list-line" });
-      marker(first, band.n ?? 1);
-      if (indent) {
-        if (values[0]) put(first, values[0]);
-        for (const p of values.slice(1)) {
-          const sub = item.createDiv({ cls: "tabulae-list-line tabulae-list-sub" });
-          sub.createSpan({ cls: "tabulae-list-marker", text: "-" });
-          put(sub, p);
-        }
-      } else {
-        values.forEach((p, i) => {
-          if (i > 0) first.createSpan({ cls: "tabulae-list-separator", text: separator });
-          put(first, p);
-        });
-      }
-    }
   }
 
   /** As faixas dos cartões ou da lista, calculadas uma vez por projeção e por forma (a rolagem só as lê). */
-  private bandsFor(proj: Projection, shape: string, compute: () => { bands: Band[]; height: number; bandOfRow: number[] }): { bands: Band[]; height: number; bandOfRow: number[] } {
+  private bandsFor(proj: Projection, shape: string, compute: () => BandLayout): BandLayout {
     const cached = this.bandCache;
     if (cached && cached.proj === proj && cached.shape === shape) return cached.layout;
     const layout = compute();
     this.bandCache = { proj, shape, layout };
     return layout;
-  }
-
-  /** O cabeçalho de um grupo nos cartões e na lista (o clique recolhe ou abre). */
-  private paintBandGroup(proj: Projection, group: number, top: number): void {
-    const g = proj.groups![group]!;
-    const el = this.spacerEl.createDiv({ cls: "tabulae-card-group", attr: { "data-group": String(group), role: "button", "aria-expanded": String(!g.collapsed) } });
-    el.style.top = `${top}px`;
-    el.createSpan({ cls: "tabulae-group-chevron", text: g.collapsed ? "▸" : "▾" });
-    this.paintGroupLabel(el.createSpan(), g.key);
-    el.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
   }
 
   /** O seguir nas janelas de opções (D-061): ligar já leva ao fim. */
@@ -2050,81 +1922,6 @@ export class Grid extends Component {
 
   private columnWidth(): number {
     return this.readView().columnWidth ?? KANBAN_DEFAULTS.columnWidth;
-  }
-
-  /**
-   * O kanban (a visualização Kanban do Bases, D-056): uma coluna por grupo, com
-   * os cartões; arrastar um cartão para outra coluna grava o valor dela na
-   * coluna do agrupamento (uma ordem, com desfazer). Sem agrupamento, um
-   * aviso com o botão de agrupar.
-   */
-  private paintKanban(table: Table, proj: Projection, view: ViewConfig): void {
-    this.spacerEl.style.width = "100%";
-    if (!proj.lines || !view.groupBy) {
-      this.spacerEl.style.height = "100%";
-      const box = this.spacerEl.createDiv({ cls: "tabulae-kanban-placeholder" });
-      box.createDiv({ text: t("kanban.needs_group") });
-      const b = box.createEl("button", { text: t("command.group_by_pick"), cls: "mod-cta" });
-      b.addEventListener("click", () => void this.groupByPick());
-      return;
-    }
-    const face = this.cardFace(proj, view);
-    const width = this.columnWidth();
-    const layout = kanbanLayout(proj.lines, width, face.imageColumn !== null, view.imageAspectRatio ?? KANBAN_DEFAULTS.imageAspectRatio, 1 + face.props.length);
-    this.kanban = { columns: layout.columns, cardHeight: layout.cardHeight };
-    this.spacerEl.style.width = `${layout.width}px`;
-    this.spacerEl.style.height = `${layout.height}px`;
-    this.gridEl.setAttr("aria-rowcount", String(proj.rows.length));
-    const top = this.gridEl.scrollTop;
-    const left = this.gridEl.scrollLeft;
-    const step = layout.cardHeight + KANBAN_CSS.gap;
-    const body = KANBAN_CSS.pad + KANBAN_CSS.headerHeight;
-    const firstVisible = Math.max(0, Math.floor((top - body) / step) - 1);
-    const lastVisible = Math.ceil((top + this.gridEl.clientHeight - body) / step) + 1;
-    for (const column of layout.columns) {
-      if (column.left + width < left || column.left > left + this.gridEl.clientWidth) continue;
-      const g = proj.groups![column.group]!;
-      const col = this.spacerEl.createDiv({ cls: "tabulae-kanban-column", attr: { "data-drop": String(column.group) } });
-      col.style.left = `${column.left}px`;
-      col.style.width = `${width}px`;
-      col.style.top = `${KANBAN_CSS.pad}px`;
-      col.style.height = `${layout.height - 2 * KANBAN_CSS.pad}px`;
-      const head = this.spacerEl.createDiv({ cls: "tabulae-kanban-header" });
-      head.style.left = `${column.left}px`;
-      head.style.width = `${width}px`;
-      head.style.top = `${Math.max(KANBAN_CSS.pad, top)}px`;
-      this.paintGroupLabel(head.createSpan({ cls: "tabulae-kanban-title" }), g.key);
-      head.createSpan({ cls: "tabulae-group-count", text: String(g.size) });
-      // Mover e esconder a coluna passam à ordem manual, como no Bases (D-057).
-      for (const [icon, label, action] of [
-        ["chevron-left", "kanban.move_left", () => this.moveColumnGroup(column.group, -1)],
-        ["chevron-right", "kanban.move_right", () => this.moveColumnGroup(column.group, 1)],
-        ["eye-off", "kanban.hide", () => this.hideColumnGroup(column.group)],
-      ] as [string, string, () => void][]) {
-        const b = head.createEl("button", { cls: "tabulae-kanban-action clickable-icon", attr: { "aria-label": t(label), title: t(label) } });
-        setIcon(b, icon);
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          action();
-        });
-      }
-      for (let i = Math.max(0, firstVisible); i < Math.min(column.count, lastVisible); i++) {
-        const index = column.first + i;
-        const row = proj.rows[index]!;
-        const card = this.spacerEl.createDiv({ cls: "tabulae-card tabulae-kanban-card", attr: { "data-card": String(index), role: "button", draggable: String(!this.locked), "aria-label": rowLabel(table, row) } });
-        card.style.top = `${body + i * step}px`;
-        card.style.left = `${column.left + KANBAN_CSS.columnPad}px`;
-        card.style.width = `${layout.cardWidth}px`;
-        card.style.height = `${layout.cardHeight}px`;
-        card.addEventListener("dragstart", (e) => {
-          e.dataTransfer?.setData("text/plain", rowLabel(table, row));
-          if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-          this.dragging = { id: table.ids[row]!, from: column.group };
-        });
-        card.addEventListener("dragend", () => (this.dragging = null));
-        this.paintCardFace(card, table, index, row, face, layout.coverHeight);
-      }
-    }
   }
 
   /** Move a coluna do kanban: a ordem de agora vira a ordem manual, com a coluna no lugar novo (D-057). */
@@ -2561,13 +2358,21 @@ export class Grid extends Component {
     this.kanban = null;
     if (view.type === "kanban") {
       this.cards = null;
-      this.paintKanban(table, proj, view);
+      this.kanban = paintKanban(this.paintContext(table, proj, view), {
+        columnWidth: this.columnWidth(),
+        locked: this.locked,
+        groupByPick: () => void this.groupByPick(),
+        moveColumnGroup: (group, by) => this.moveColumnGroup(group, by),
+        hideColumnGroup: (group) => this.hideColumnGroup(group),
+        dragStart: (id, from) => (this.dragging = { id, from }),
+        dragEnd: () => (this.dragging = null),
+      });
       this.flushPaint();
       return;
     }
     if (view.type === "cards" || view.type === "list") {
-      if (view.type === "cards") this.paintCards(table, proj, view);
-      else this.paintList(table, proj, view);
+      const ctx = this.paintContext(table, proj, view);
+      this.cards = view.type === "cards" ? paintCards(ctx) : paintList(ctx);
       this.flushPaint();
       return;
     }
