@@ -95,11 +95,12 @@
  *   devolvem a geometria que o teclado usa; as ordens ficam aqui (D-090).
  * - Uma célula de lista, em todo tipo, se desenha como no Bases: cada item
  *   separado e "—" na lista vazia (ui/value, D-059).
- * - Arrastar o cabeçalho de uma coluna da tabela muda a ordem dela; a ordem
- *   mudada na visualização (o arraste, Alt+←/→, o menu Propriedades) vale
- *   também no cabeçalho do arquivo, com as escondidas no lugar (syncFileOrder);
- *   desfazer e refazer essa ordem levam a visualização junto
- *   (followFileOrder). DEC-86, D-087.
+ * - As ações de coluna (inserir, renomear, apagar, o tipo, mover, alargar,
+ *   esconder, o menu Propriedades, a ordem no arquivo, o arraste pelo
+ *   cabeçalho e o aviso das colunas novas e sumidas) são de ui/columns, em
+ *   columns, que fala com a grade pelo columnHost (D-091); os comandos de
+ *   coluna agem em grid.columns. Desfazer e refazer uma ordem do arquivo
+ *   levam a visualização junto (DEC-86, D-087).
  * - Todo valor desenhado (a célula de texto, o item de lista, a fórmula, o
  *   título e as propriedades do cartão, a lista, o rótulo do grupo e a coluna
  *   do kanban) passa pelo renderValue: o valor inteiro [[link]] é clicável e
@@ -119,9 +120,6 @@
  *   as células mudadas numa ordem só (DEC-53, D-050).
  * - showFullValue() mostra o valor calculado completo da célula de fórmula,
  *   sem o arredondamento da tela (VAL-06, D-043).
- * - renameColumn() renomeia a coluna ativa: a do arquivo no cabeçalho, a de
- *   fórmula só na configuração; a configuração segue o nome novo, também no
- *   desfazer e no refazer (D-041).
  * - Os painéis do mesmo CSV dividem a sessão (host.acquireSession): uma
  *   leitura ou uma ordem de um redesenha todos (D-037).
  * - copyMarkdown() copia a visualização como tabela Markdown (D-027).
@@ -156,7 +154,7 @@
  *   lista, pela projeção; a busca da barra é sempre o mesmo elemento.
  *
  * DEPENDÊNCIAS
- * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
+ * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/columns, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
  * Não pode importar: data/csv, ui/main
  *
  * TESTES
@@ -168,7 +166,7 @@
  * DEC-83, DEC-86, DEC-87, DEC-88. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -215,17 +213,17 @@
  */
 
 import { Component, Menu, Notice, setIcon, type App, type TFile } from "obsidian";
-import { columnNameProblem, type CsvSession, type LoadResult, type WriteResult } from "../data/session.js";
+import { type CsvSession, type LoadResult, type WriteResult } from "../data/session.js";
 import { parseTsv, series } from "../grid/fill.js";
 import { cellSource, isList, listOf, parseListText, rowCount, rowLabel, typedValue, valueText, type CellValue, type Table } from "../data/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askColumns, askComparison, askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type ColumnsChange, type FollowOption, askLines, askText, chooseSide, confirm, editRow, pick } from "./modals.js";
+import { askComparison, askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type FollowOption, askLines, askText, chooseSide, confirm, editRow, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine } from "../formula/load.js";
-import { references, toCanonical, toLocalized } from "../formula/syntax.js";
+import { toCanonical, toLocalized } from "../formula/syntax.js";
 import { markdownTable } from "../view/markdown.js";
 import { formulaImage, type ImageSource } from "../view/image.js";
 import {
@@ -235,6 +233,7 @@ import { renderImage } from "./image.js";
 import { renderList, renderValue } from "./value.js";
 import { paintCards, type BandLayout, type CardGeometry, type PaintContext } from "./paint/cards.js";
 import { paintList } from "./paint/list.js";
+import { ColumnActions, type ColumnHost } from "./columns.js";
 import { paintKanban, type KanbanGeometry } from "./paint/kanban.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { viewOfSubpath } from "../view/embed.js";
@@ -243,15 +242,15 @@ import { exportFods, type FodsExport } from "../formula/fods.js";
 import { citedTables, resolveCsv } from "./external.js";
 import type { ReadCache } from "../data/readCache.js";
 import { conflictCopies, conflictPreview, keepFile, takeCopy } from "./files.js";
-import { columnType, isListType, setColumnType, TYPES } from "./types.js";
+import { columnType, isListType } from "./types.js";
 import type { ConfigStore } from "./configStore.js";
 import {
-  csvConfig, deleteView, emptyView, hideColumn, moveColumn, removeFormula, renameColumnInCsv, renameView,
-  rowHeightFactor, saveViewAs, addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, setWidth, showAll, viewConfig, viewNames, DEFAULT_WIDTH,
+  csvConfig, deleteView, emptyView, renameView,
+  rowHeightFactor, saveViewAs, addView, defaultView, freeViewName, moveView, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, viewConfig, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
-import { citedColumns, columnChanges, columnChoices, findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
-import { filterFields, isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
+import { findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
+import { isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
 import type { SortKey } from "../view/sort.js";
 
 const ROW_H = 28;
@@ -271,9 +270,6 @@ const OVERSCAN = 4;
 const LOCK_CHECK_MS = 5000;
 const DOUBLE_CLICK_MS = 450;
 export const WIDTH_STEP = 40;
-const RESIZE_HANDLE = 6;
-/** Quanto o mouse anda no cabeçalho antes de o clique virar arraste da coluna. */
-const COLUMN_DRAG_PX = 5;
 /** A releitura depois do evento de mudança: espera um pouco, dobrando até o teto (ARQ-04). */
 const FIRST_DELAY_MS = 300;
 const MAX_DELAY_MS = 2000;
@@ -308,12 +304,6 @@ interface ExternalEntry {
   unsubscribe: () => void;
 }
 
-interface Resize {
-  column: string;
-  startX: number;
-  startWidth: number;
-}
-
 /**
  * Onde a grade está montada: o painel do arquivo ou o bloco de uma nota.
  * saveState guarda a visualização aberta no estado da folha; titleChanged
@@ -344,6 +334,8 @@ let viewCounter = 0;
 
 export class Grid extends Component {
   file: TFile | null = null;
+  /** As ações de coluna (ui/columns, D-091); os comandos de coluna agem nelas. */
+  readonly columns: ColumnActions;
   session: CsvSession | null = null;
   /** As linhas que outro programa mudou, pela id (D-080). */
   changed = new Set<number>();
@@ -375,12 +367,7 @@ export class Grid extends Component {
   private readonly uid = `tabulae-${++viewCounter}`;
   private active: Cell = { row: 0, col: 0 };
   private proj: Projection | null = null;
-  private prevColumns: string[] | null = null;
-  private newColumns = new Set<string>();
   private searchText = "";
-  private resize: Resize | null = null;
-  /** A coluna arrastada pelo cabeçalho: de onde saiu, onde o mouse começou e onde ela entraria (D-087). */
-  private colDrag: { from: number; startX: number; moved: boolean; insert: number } | null = null;
   private barEl!: HTMLElement;
   private bannerEl!: HTMLElement;
   private searchEl!: HTMLElement;
@@ -406,6 +393,7 @@ export class Grid extends Component {
   ) {
     super();
     this.build();
+    this.columns = new ColumnActions(this.columnHost());
   }
 
   onload(): void {
@@ -509,8 +497,8 @@ export class Grid extends Component {
       this.onClick(e);
       this.openMenu(e);
     });
-    this.registerDomEvent(window, "mousemove", (e) => this.onResizeMove(e));
-    this.registerDomEvent(window, "mouseup", () => this.onResizeEnd());
+    this.registerDomEvent(window, "mousemove", (e) => this.columns.dragMove(e));
+    this.registerDomEvent(window, "mouseup", () => this.columns.dragEnd());
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         if (file === this.file && !this.suspendAutoReload) this.scheduleReload();
@@ -528,8 +516,7 @@ export class Grid extends Component {
     this.file = file;
     this.dropExternals();
     this.proj = null;
-    this.prevColumns = null;
-    this.newColumns.clear();
+    this.columns.reset();
     this.changed.clear();
     this.locked = false;
     this.active = { row: 0, col: 0 };
@@ -626,10 +613,10 @@ export class Grid extends Component {
     if (result.reread) this.changed.clear();
     for (const id of result.changed) this.changed.add(id);
     if (result.readOnly) this.showBanner(t("banner.read_only", { reason: errorText(result.readOnly) }));
-    if (result.reread) this.noticeColumns(result.table);
+    if (result.reread) this.columns.notice(result.table);
     else {
       // As ordens desta sessão: as colunas dela não são novidade, e a linha apagada sai do destaque.
-      this.prevColumns = [...result.table.columns];
+      this.columns.remember(result.table.columns);
       if (this.changed.size > 0) {
         const live = new Set(result.table.ids);
         for (const id of this.changed) if (!live.has(id)) this.changed.delete(id);
@@ -713,7 +700,7 @@ export class Grid extends Component {
 
   clearHighlights(): void {
     this.changed.clear();
-    this.newColumns.clear();
+    this.columns.clearNew();
     this.host.changedCountUpdated(this);
     this.schedulePaint();
   }
@@ -788,43 +775,6 @@ export class Grid extends Component {
   /** Se a célula se escreve como lista: já é uma lista, ou a coluna tem tipo de lista no Obsidian (D-083). */
   private listCell(table: Table, row: number, col: number): boolean {
     return isList(table, row, col) || isListType(columnType(this.app, table.columns[col]!));
-  }
-
-  /**
-   * Renomeia a coluna ativa (D-041): a do arquivo no cabeçalho; a de fórmula
-   * só na configuração. A configuração do CSV acompanha o nome novo.
-   */
-  async renameColumn(): Promise<void> {
-    const column = this.activeColumn();
-    if (!this.session || !column || !this.writable()) return;
-    const name = await askText(this.app, t("column.rename_title", { column: column.name }), column.name);
-    if (name === null || name === column.name || this.nameRefused(name, column.name)) return;
-    if (column.file < 0) this.editCsv((csv) => void renameColumnInCsv(csv, column.name, name));
-    else this.afterWrite(await this.session.renameColumn(column.name, name));
-  }
-
-  /** A configuração e a lembrança das colunas deste painel seguem a coluna renomeada (D-041). */
-  private followRename(from: string, to: string): void {
-    this.editCsv((csv) => void renameColumnInCsv(csv, from, to));
-    // As fórmulas de outros CSVs que citam esta coluna também (D-066).
-    if (this.file) this.host.columnRenamed(this.file.path, from, to);
-    this.prevColumns = this.prevColumns?.map((c) => (c === from ? to : c)) ?? null;
-  }
-
-  async deleteColumn(): Promise<void> {
-    const table = this.table();
-    const column = this.activeColumn();
-    if (!this.session || !table || !column || !this.writable()) return;
-    // Apagar é apagar (D-077): toda coluna pede a mesma confirmação, a do arquivo e a de fórmula.
-    const def = column.formula >= 0 ? this.formulas()[column.formula] : undefined;
-    const filled = column.file >= 0 ? table.values[column.file]!.filter((v) => v !== "").length : 0;
-    const lines =
-      column.file >= 0
-        ? [filled === 0 ? t("column.delete_empty") : t("column.delete_filled", { n: filled })]
-        : [...(def ? [t("column.delete_formula", { formula: `=${this.localized(def.formula)}` })] : []), t("column.delete_config")];
-    if (!(await confirm(this.app, t("column.delete_title", { column: column.name }), lines, t("column.delete_action")))) return;
-    if (column.formula >= 0) this.editCsv((csv) => removeFormula(csv, column.name));
-    else this.afterWrite(await this.session.deleteColumn(column.name));
   }
 
   async emptyCell(): Promise<void> {
@@ -995,14 +945,14 @@ export class Grid extends Component {
     if (!this.session || !this.writable()) return;
     const r = await this.session.undo();
     this.afterWrite(r);
-    if (r.kind === "done" && r.reordered) this.followFileOrder();
+    if (r.kind === "done" && r.reordered) this.columns.followFileOrder();
   }
 
   async redo(): Promise<void> {
     if (!this.session || !this.writable()) return;
     const r = await this.session.redo();
     this.afterWrite(r);
-    if (r.kind === "done" && r.reordered) this.followFileOrder();
+    if (r.kind === "done" && r.reordered) this.columns.followFileOrder();
   }
 
   // ----- a visualização (especificação 4.2) -----
@@ -1161,57 +1111,6 @@ export class Grid extends Component {
     return true;
   }
 
-  /** O menu Propriedades (o do Bases, D-067): mostrar, esconder e reordenar as colunas. */
-  async columnsMenu(): Promise<void> {
-    const table = this.table();
-    if (!table || this.toggledClosed("columns") || this.viewFixed()) return;
-    const formulas = this.formulas().map((f) => f.name);
-    const order = () => columnOrder(this.readView(), table.columns, formulas);
-    const state = () => {
-      const hidden = new Set(this.readView().hidden);
-      const fx = new Set(formulas);
-      return order().map((name) => ({ name, kind: (fx.has(name) ? "formula" : "file") as "file" | "formula", shown: !hidden.has(name) }));
-    };
-    await askColumns(this.barButton("columns"), state, (c: ColumnsChange) => {
-      if (c.kind === "shown") this.editView((v) => setShown(v, c.name, c.on));
-      else if (c.kind === "all") this.editView((v) => (c.on ? showAll(v) : hideAll(v, order())));
-      else {
-        const next = order();
-        const from = next.indexOf(c.name);
-        if (from < 0) return;
-        next.splice(c.to, 0, next.splice(from, 1)[0]!);
-        this.editView((v) => setColumnOrder(v, next));
-        this.syncFileOrder(true);
-      }
-    }, () => void this.newFormulaColumn());
-    this.gridEl.focus();
-  }
-
-  /**
-   * A coluna nova entra no cabeçalho na hora, vazia, no fim do arquivo; na
-   * tela, à direita da ativa (DEC-81). "=…" faz uma coluna de fórmula.
-   */
-  async insertColumn(): Promise<void> {
-    if (!this.session || !this.writable()) return;
-    const name = await askText(this.app, t("column.insert_title"), "");
-    if (name === null || name === "") return;
-    if (name.startsWith("=")) {
-      await this.newFormulaColumn(name.slice(1));
-      return;
-    }
-    if (this.nameRefused(name)) return;
-    const shown = this.proj?.columns.map((c) => c.name) ?? [];
-    const r = await this.session.insertColumn(name);
-    this.afterWrite(r);
-    if (r.kind !== "done") return;
-    // No bloco, a nova não muda a visualização; com columns, o bloco não a mostra e avisa (D-088, D-089).
-    if (this.embedded) {
-      if (this.place.block?.columns != null) new Notice(t("embed.column_hidden", { column: name }));
-    } else this.editView((view) => moveColumn(view, [...shown, name], shown.length, Math.min(this.active.col + 1, shown.length)));
-    const col = this.proj?.columns.findIndex((c) => c.name === name) ?? -1;
-    if (col >= 0) this.setActive({ row: this.active.row, col });
-  }
-
   // ----- fórmulas (seção 6) -----
 
   /**
@@ -1241,15 +1140,10 @@ export class Grid extends Component {
     const formula = await this.askFormula(t("formula.new_title"), initial);
     if (formula === null) return;
     const name = await askText(this.app, t("formula.name_title"), "");
-    if (name === null || name === "" || this.nameRefused(name)) return;
-    const shown = this.proj?.columns.map((c) => c.name) ?? [];
+    if (name === null || name === "" || this.columns.nameRefused(name)) return;
+    const shown = this.columns.shownNames();
     this.editCsv((csv) => void setFormula(csv, name, formula, table.columns));
-    // No bloco, a nova não muda a visualização; com columns, o bloco não a mostra e avisa (D-088, D-089).
-    if (this.embedded) {
-      if (this.place.block?.columns != null) new Notice(t("embed.column_hidden", { column: name }));
-    } else this.editView((view) => moveColumn(view, [...shown, name], shown.length, Math.min(this.active.col + 1, shown.length)));
-    const col = this.proj?.columns.findIndex((c) => c.name === name) ?? -1;
-    if (col >= 0) this.setActive({ row: this.active.row, col });
+    this.columns.placeNew(name, shown);
   }
 
   /** Troca a fórmula da coluna de fórmula ativa. */
@@ -1401,76 +1295,6 @@ export class Grid extends Component {
     return table.columns.length === 0 && rowCount(table) === 0;
   }
 
-  moveColumnBy(delta: number): void {
-    if (this.viewFixed()) return;
-    const shown = this.proj?.columns.map((c) => c.name) ?? [];
-    const to = this.active.col + delta;
-    if (to < 0 || to >= shown.length) return;
-    this.editView((view) => moveColumn(view, shown, this.active.col, to));
-    this.syncFileOrder();
-    this.setActive({ row: this.active.row, col: to });
-  }
-
-  /**
-   * A ordem das colunas mudada na visualização vale também no arquivo (DEC-86,
-   * D-087): as colunas do CSV ficam no cabeçalho na ordem em que a
-   * visualização as tem, com as escondidas no lugar delas. Num arquivo só de
-   * leitura, só a visualização muda.
-   */
-  private syncFileOrder(withHidden = false): void {
-    const table = this.table();
-    // O bloco não muda a ordem das colunas (D-089).
-    if (this.embedded || !this.session || !table || !this.writable()) return;
-    const hidden = new Set(withHidden ? [] : this.storedView().hidden);
-    // As colunas que mudaram de lugar (todas, pelo menu; senão, as mostradas) ocupam, na ordem nova, as casas que já eram delas no arquivo; as outras não saem do lugar.
-    const inFile = new Set(table.columns.filter((c) => !hidden.has(c)));
-    const moved = columnOrder(this.storedView(), table.columns, this.formulas().map((f) => f.name)).filter((c) => inFile.has(c));
-    let k = 0;
-    const order = table.columns.map((c) => (inFile.has(c) ? moved[k++]! : c));
-    void this.session.reorderColumns(order).then((r) => this.afterWrite(r));
-  }
-
-  /** Depois de desfazer ou refazer uma ordem do arquivo, a visualização segue a ordem dele (D-087). */
-  private followFileOrder(): void {
-    const table = this.table();
-    if (!table) return;
-    const inFile = new Set(table.columns);
-    const full = columnOrder(this.storedView(), table.columns, this.formulas().map((f) => f.name));
-    let k = 0;
-    const next = full.map((c) => (inFile.has(c) ? table.columns[k++]! : c));
-    this.writeView((v) => setColumnOrder(v, next));
-  }
-
-  /** O tipo da propriedade da coluna ativa, trocado na vault como no Obsidian (D-083). */
-  async setType(): Promise<void> {
-    const column = this.activeColumn();
-    if (!column || column.file < 0) return;
-    const current = columnType(this.app, column.name);
-    const items = TYPES.map((type) => ({ type, text: `${t(`type.${type}`)}${type === current ? " ✓" : ""}` }));
-    const picked = await pick(this.app, t("type.pick", { column: column.name }), items, (x) => x.text);
-    if (!picked || picked.type === current) return;
-    await setColumnType(this.app, column.name, picked.type);
-    this.schedulePaint();
-    this.gridEl.focus();
-  }
-
-  resizeColumnBy(delta: number): void {
-    const column = this.activeColumn();
-    if (!column) return;
-    this.editView((view) => setWidth(view, column.name, column.width + delta));
-  }
-
-  hideColumn(): void {
-    if (this.viewFixed()) return;
-    const column = this.activeColumn();
-    if (column) this.editView((view) => hideColumn(view, column.name));
-  }
-
-  showAllColumns(): void {
-    if (this.viewFixed()) return;
-    this.editView((view) => showAll(view));
-  }
-
   sortBy(desc: boolean, add: boolean): void {
     const column = this.activeColumn();
     if (!column) return;
@@ -1581,18 +1405,6 @@ export class Grid extends Component {
   }
 
   /**
-   * Um nome de coluna é o de uma propriedade do Obsidian, um só no CSV entre
-   * as do arquivo e as de fórmula, sem acentos nem maiúsculas (D-077, D-082);
-   * o recusado avisa. self é a coluna que está sendo renomeada.
-   */
-  private nameRefused(name: string, self?: string): boolean {
-    const taken = [...(this.table()?.columns ?? []), ...this.formulas().map((f) => f.name)].filter((c) => c !== self);
-    const problem = columnNameProblem(name, taken);
-    if (problem) new Notice(errorText(problem, { column: name }));
-    return problem !== null;
-  }
-
-  /**
    * A visualização aberta; no bloco, com o limite e as colunas dele por cima
    * (D-088): as colunas do bloco, nesta ordem, e as outras escondidas. As
    * mudanças vão sempre à visualização guardada (editView).
@@ -1652,42 +1464,6 @@ export class Grid extends Component {
     if (redraw) this.refresh();
   }
 
-  /** As colunas novas e sumidas desde a leitura anterior (GRD-11). */
-  private noticeColumns(table: Table): void {
-    const before = this.prevColumns;
-    this.prevColumns = [...table.columns];
-    this.newColumns.clear();
-    const csv = this.csv();
-    if (before === null) return;
-    const view = this.readView();
-    const changes = columnChanges(before, table.columns, citedColumns(view, filterFields(view.filter)));
-    for (const column of changes.added) {
-      const filled = table.values[table.columns.indexOf(column)]!.filter((v) => v !== "").length;
-      this.newColumns.add(column);
-      new Notice(t("column.appeared", { column, n: filled }));
-    }
-    // A coluna sumida que a configuração cita (visualização, fórmulas, rodapé): oferecer a troca (D-040).
-    const formulaCited = [...(csv?.formulas ?? []).map((f) => f.formula), ...Object.values(view.footer ?? {})].flatMap((f) => references(f).filter((r) => r.table === undefined).map((r) => r.column));
-    for (const column of changes.removed) {
-      const cited = changes.removedCited.includes(column) || formulaCited.includes(column);
-      new Notice(t(cited ? "column.gone_cited" : "column.gone", { column }));
-      if (cited) void this.pointCitations(column, before, table.columns);
-    }
-  }
-
-  /** Troca a citação de uma coluna sumida por uma coluna de agora, em toda a configuração do CSV (D-040). */
-  private async pointCitations(column: string, before: readonly string[], now: readonly string[]): Promise<void> {
-    const columns = columnChoices(before, now, column);
-    if (columns.length === 0) return;
-    const choice = await chooseSide(this.app, t("column.point_title", { column }), [
-      ...columns.map((c) => ({ label: t("column.point_to", { column: c }), value: "" })),
-      { label: t("column.point_keep"), value: "" },
-    ]);
-    if (choice === null || choice >= columns.length) return;
-    this.editCsv((c) => void renameColumnInCsv(c, column, columns[choice]!));
-    new Notice(t("column.pointed", { from: column, to: columns[choice]! }));
-  }
-
   private updateBar(): void {
     // O bloco é só o conteúdo, sem a barra (DEC-88, D-089).
     if (this.embedded) {
@@ -1741,7 +1517,7 @@ export class Grid extends Component {
     properties.toggleClass("is-active", openDropdownKey() === "columns");
     setIcon(properties.createSpan({ cls: "tabulae-bar-icon-span" }), "list");
     properties.createSpan({ text: t("columns.title") });
-    properties.addEventListener("click", () => void this.columnsMenu());
+    properties.addEventListener("click", () => void this.columns.columnsMenu());
     bar = this.barTail;
     if (view.filter !== null) {
       const f = bar.createSpan({ cls: "tabulae-bar-item", text: t("bar.filter", { text: filterSummary(view.filter) }) });
@@ -1766,7 +1542,7 @@ export class Grid extends Component {
   private afterWrite(r: WriteResult): void {
     if (r.kind === "done") {
       this.hideBanner();
-      if (r.renamed) this.followRename(r.renamed.from, r.renamed.to);
+      if (r.renamed) this.columns.followRename(r.renamed.from, r.renamed.to);
       return;
     }
     const reason = errorText(r.code, { column: r.typed });
@@ -1812,6 +1588,45 @@ export class Grid extends Component {
   /** O caminho do CSV na vault, de onde partem os links e as imagens das células. */
   private csvPath(): string {
     return this.file?.path ?? "";
+  }
+
+  /** O que as ações de coluna usam da grade (ui/columns, D-091). */
+  private columnHost(): ColumnHost {
+    const grid = this;
+    return {
+      app: this.app,
+      get gridEl() {
+        return grid.gridEl;
+      },
+      keyWidth: KEY_W,
+      embedded: this.embedded,
+      blockColumns: this.place.block?.columns ?? null,
+      session: () => this.session,
+      table: () => this.table(),
+      proj: () => this.proj,
+      active: () => this.active,
+      setActive: (cell) => this.setActive(cell),
+      activeColumn: () => this.activeColumn(),
+      writable: () => this.writable(),
+      afterWrite: (r) => this.afterWrite(r),
+      editView: (change) => this.editView(change),
+      writeView: (change) => this.writeView(change),
+      editCsv: (change) => this.editCsv(change),
+      viewFixed: () => this.viewFixed(),
+      readView: () => this.readView(),
+      storedView: () => this.storedView(),
+      csv: () => this.csv(),
+      formulas: () => this.formulas(),
+      localized: (formula) => this.localized(formula),
+      columnRenamed: (from, to) => {
+        if (this.file) this.host.columnRenamed(this.file.path, from, to);
+      },
+      newFormulaColumn: (initial) => void this.newFormulaColumn(initial),
+      barButton: (key) => this.barButton(key),
+      toggledClosed: (key) => this.toggledClosed(key),
+      focus: () => this.gridEl.focus(),
+      schedulePaint: () => this.schedulePaint(),
+    };
   }
 
   /** O que os desenhos dos cartões, da lista e do kanban leem da grade (ui/paint, D-090). */
@@ -2414,13 +2229,13 @@ export class Grid extends Component {
         const def = this.formulas()[column.formula];
         h.setAttr("title", t("formula.hint", { formula: def ? this.localized(def.formula) : "" }));
       }
-      if (this.newColumns.has(column.name)) {
+      if (this.columns.isNew(column.name)) {
         h.addClass("is-new");
         h.createSpan({ cls: "tabulae-sr", text: t("column.new_sr") });
       }
       h.createDiv({ cls: "tabulae-resize", attr: { "data-resize": String(c), "aria-hidden": "true" } });
-      const drag = this.colDrag;
-      if (drag?.moved) {
+      const drag = this.columns.dropMarks();
+      if (drag) {
         if (c === drag.from) h.addClass("is-dragging");
         if (c === drag.insert) h.addClass("is-drop-before");
         if (c === proj.columns.length - 1 && drag.insert === proj.columns.length) h.addClass("is-drop-after");
@@ -2576,24 +2391,8 @@ export class Grid extends Component {
    */
   private onMouseDown(e: MouseEvent): void {
     if (e.button !== 0 || this.editorEl) return;
-    const handle = (e.target as HTMLElement).closest("[data-resize]");
-    if (handle instanceof HTMLElement && !this.embedded) {
-      const column = this.proj?.columns[Number(handle.dataset.resize)];
-      if (column) {
-        e.preventDefault();
-        this.resize = { column: column.name, startX: e.clientX, startWidth: column.width };
-      }
-      return;
-    }
-    const header = headerAt(e);
-    if (header !== null) {
-      // Arrastar o cabeçalho muda a ordem da coluna (D-087); o clique sem arrastar segue como antes.
-      e.preventDefault();
-      this.gridEl.focus();
-      if (this.embedded) return;
-      this.colDrag = { from: header, startX: e.clientX, moved: false, insert: header };
-      return;
-    }
+    // O cabeçalho: a largura pela alça e a ordem pelo arraste (ui/columns, D-087).
+    if (this.columns.startDrag(e, headerAt(e))) return;
     const cell = cellAt(e);
     if (!cell) return;
     const now = performance.now();
@@ -2605,63 +2404,6 @@ export class Grid extends Component {
       this.setActive(cell);
       this.startEdit(null);
     }
-  }
-
-  private onResizeMove(e: MouseEvent): void {
-    if (this.colDrag) {
-      this.onColumnDrag(e);
-      return;
-    }
-    const r = this.resize;
-    if (!r || !this.proj) return;
-    const column = this.proj.columns.find((c) => c.name === r.column);
-    if (!column) return;
-    // Durante o arraste, só a projeção muda; a configuração é gravada no fim.
-    column.width = Math.max(RESIZE_HANDLE * 4, r.startWidth + e.clientX - r.startX);
-    this.proj.prefix = [0];
-    for (const c of this.proj.columns) this.proj.prefix.push(this.proj.prefix[this.proj.prefix.length - 1]! + c.width);
-    this.schedulePaint();
-  }
-
-  /** O arraste da coluna: passa de COLUMN_DRAG_PX, marca onde ela entraria, entre duas colunas. */
-  private onColumnDrag(e: MouseEvent): void {
-    const d = this.colDrag!;
-    const proj = this.proj;
-    if (!proj) return;
-    if (!d.moved && Math.abs(e.clientX - d.startX) < COLUMN_DRAG_PX) return;
-    d.moved = true;
-    const x = e.clientX - this.gridEl.getBoundingClientRect().left + this.gridEl.scrollLeft - KEY_W;
-    let insert = proj.columns.length;
-    for (let c = 0; c < proj.columns.length; c++) {
-      if (x < proj.prefix[c]! + proj.columns[c]!.width / 2) {
-        insert = c;
-        break;
-      }
-    }
-    if (insert !== d.insert) {
-      d.insert = insert;
-      this.schedulePaint();
-    }
-  }
-
-  private onResizeEnd(): void {
-    const d = this.colDrag;
-    if (d) {
-      this.colDrag = null;
-      const to = d.insert > d.from ? d.insert - 1 : d.insert;
-      const shown = this.proj?.columns.map((c) => c.name) ?? [];
-      if (d.moved && to !== d.from && to >= 0 && to < shown.length) {
-        this.editView((view) => moveColumn(view, shown, d.from, to));
-        this.syncFileOrder();
-        this.setActive({ row: this.active.row, col: to });
-      } else this.schedulePaint();
-      return;
-    }
-    const r = this.resize;
-    if (!r) return;
-    this.resize = null;
-    const width = this.proj?.columns.find((c) => c.name === r.column)?.width;
-    if (width !== undefined && width !== r.startWidth) this.editView((view) => setWidth(view, r.column, width));
   }
 
   private onSearchKey(e: KeyboardEvent): void {
@@ -2712,7 +2454,7 @@ export class Grid extends Component {
     const ctrl = e.ctrlKey || e.metaKey;
     const nav = navKey(e);
     const lower = e.key.toLowerCase();
-    if (e.key === "Tab" && proj.columns.length === 0) void this.insertColumn();
+    if (e.key === "Tab" && proj.columns.length === 0) void this.columns.insertColumn();
     else if (nav) {
       const pageRows = Math.max(1, Math.floor((this.gridEl.clientHeight - HEADER_H) / this.rowH) - 1);
       this.setActive(move(this.active, nav, { rows: this.shownRows(), cols: proj.columns.length, pageRows }));
@@ -2759,12 +2501,12 @@ export class Grid extends Component {
       ],
       [
         ["command.column_menu", "columns-3", () => this.openColumnMenu(null)],
-        ["command.insert_column", "between-vertical-start", () => this.insertColumn()],
+        ["command.insert_column", "between-vertical-start", () => this.columns.insertColumn()],
       ],
       [
         ["command.delete_row", "trash-2", () => this.deleteRow()],
-        ["command.rename_column", "pencil", () => this.renameColumn()],
-        ["command.delete_column", "trash-2", () => this.deleteColumn()],
+        ["command.rename_column", "pencil", () => this.columns.renameColumn()],
+        ["command.delete_column", "trash-2", () => this.columns.deleteColumn()],
       ],
       [
         ["command.undo", "undo-2", () => this.undo()],
@@ -2791,21 +2533,21 @@ export class Grid extends Component {
       ],
       [["command.group_by", "group", () => this.groupByColumn()]],
       [
-        ["command.move_column_left", "arrow-left", () => this.moveColumnBy(-1)],
-        ["command.move_column_right", "arrow-right", () => this.moveColumnBy(1)],
-        ["command.widen_column", "unfold-horizontal", () => this.resizeColumnBy(WIDTH_STEP)],
-        ["command.narrow_column", "fold-horizontal", () => this.resizeColumnBy(-WIDTH_STEP)],
-        ["command.hide_column", "eye-off", () => this.hideColumn()],
-        ["command.show_all_columns", "eye", () => this.showAllColumns()],
+        ["command.move_column_left", "arrow-left", () => this.columns.moveColumnBy(-1)],
+        ["command.move_column_right", "arrow-right", () => this.columns.moveColumnBy(1)],
+        ["command.widen_column", "unfold-horizontal", () => this.columns.resizeColumnBy(WIDTH_STEP)],
+        ["command.narrow_column", "fold-horizontal", () => this.columns.resizeColumnBy(-WIDTH_STEP)],
+        ["command.hide_column", "eye-off", () => this.columns.hideColumn()],
+        ["command.show_all_columns", "eye", () => this.columns.showAllColumns()],
       ],
       [
-        ["command.insert_column", "between-vertical-start", () => this.insertColumn()],
+        ["command.insert_column", "between-vertical-start", () => this.columns.insertColumn()],
         ["command.new_formula_column", "sigma", () => this.newFormulaColumn()],
         ...(this.activeColumn()?.formula ?? -1) >= 0 ? [["command.edit_formula", "function-square", () => this.editFormula()] as [string, string, () => unknown]] : [],
         ["command.edit_footer", "panel-bottom", () => this.editFooter()],
-        ["command.column_type", "shapes", () => this.setType()],
-        ["command.rename_column", "pencil", () => this.renameColumn()],
-        ["command.delete_column", "trash-2", () => this.deleteColumn()],
+        ["command.column_type", "shapes", () => this.columns.setType()],
+        ["command.rename_column", "pencil", () => this.columns.renameColumn()],
+        ["command.delete_column", "trash-2", () => this.columns.deleteColumn()],
       ],
     ]);
   }
