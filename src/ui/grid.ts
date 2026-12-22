@@ -29,6 +29,14 @@
  *   bloco é só o conteúdo (D-089): sem a barra, e toda mudança da
  *   visualização (editView, os menus, a alça de largura, o arraste do
  *   cabeçalho) só avisa; os dados se editam como no painel.
+ * - O filtro é um só, o do Bases (view/expr, D-093): o da visualização e
+ *   o do bloco, compilados uma vez por desenho e avaliados juntos (E) por
+ *   ui/external, rowWhere. "Filtrar pelo valor desta célula" junta, com E,
+ *   Coluna == valor (o valor lido pelo tipo da coluna; a lista como lista);
+ *   "Filtrar por esta coluna" pede a expressão, começada pela coluna, e
+ *   "Editar o filtro" edita o filtro inteiro em YAML, como o filters do
+ *   bloco; os dois conferem com compileFilter antes de aceitar. A barra
+ *   mostra as expressões (view/expr, filterSummary).
  * - A grade é role="grid"; a célula ativa é anunciada por
  *   aria-activedescendant; aria-rowcount e aria-colcount são os mostrados.
  * - A célula ativa é uma posição da tela (linha e coluna da projeção); as
@@ -157,19 +165,19 @@
  *   aria-activedescendant).
  *
  * DEPENDÊNCIAS
- * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/columns, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/match, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
+ * Pode importar: data/session, data/table, data/readCache, view/embed, view/expr, ui/columns, ui/paint/cards, ui/paint/list, ui/paint/kanban, grid/fill, grid/viewport, grid/navigation, ui/locale, ui/modals, ui/configStore, ui/image, ui/value, ui/external, ui/files, ui/types, view/config, view/folds, view/image, view/cards, view/project, view/sort, view/markdown, formula/engine, formula/fods, formula/functions, formula/load, formula/syntax, formula/xlsx
  * Não pode importar: data/csv, ui/main
  *
  * TESTES
  * Sem teste automático (DOM do Obsidian); as regras estão nos módulos puros
- * testados (session, table, viewport, navigation, match, sort, config,
+ * testados (session, table, viewport, navigation, expr, sort, config,
  * project). Aceite das fases 2, 3 e 4 e da seção 8.
  *
  * REFERÊNCIAS
- * DEC-83, DEC-86, DEC-87, DEC-88. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
+ * DEC-83, DEC-86, DEC-87, DEC-88, DEC-89. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -207,7 +215,9 @@
  * L-08 (2026-11-11): o filtro se monta por coluna (uma comparação, com
  *   "não", somada ao E da visualização) e se edita inteiro em JSON (E, OU, NÃO).
  *   Por quê: o caso comum é uma comparação por vez; a árvore inteira, rara,
- *   tem a forma da configuração (4.4). Status: ativa.
+ *   tem a forma da configuração (4.4). Status: revogada → D-093 (o filtro
+ *   é o do Bases: a coluna pede uma expressão, a célula junta Coluna ==
+ *   valor, e o filtro inteiro se edita em YAML, como o filters do bloco).
  * L-09 (2026-11-11): o menu da célula tem o item "menu da coluna", que abre
  *   o do cabeçalho. Por quê: o caminho de teclado para as ações de coluna
  *   (Shift+F10, depois o item), sem tecla nova nem modo escondido. Status:
@@ -217,14 +227,14 @@
  *   planilha; 180 px era a largura de um nome. Status: ativa.
  */
 
-import { Component, Menu, Notice, setIcon, type App, type TFile } from "obsidian";
+import { Component, Menu, Notice, parseYaml, setIcon, stringifyYaml, TFile, type App } from "obsidian";
 import { type CsvSession, type LoadResult, type WriteResult } from "../data/session.js";
 import { parseTsv, series } from "../grid/fill.js";
 import { cellSource, listOf, parseListText, rowCount, rowLabel, typedValue, valueText, type CellValue, type Table } from "../data/table.js";
 import { scrollToShow, scrollToShowBy, visibleRange, visibleRangeBy } from "../grid/viewport.js";
 import { move, type Cell, type NavKey } from "../grid/navigation.js";
 import { errorText, FUNCTIONS, t, tn } from "./locale.js";
-import { askComparison, askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type FollowOption, askLines, askText, chooseSide, confirm, editRow, pick } from "./modals.js";
+import { askGroups, closeDropdown, openDropdownKey, askViewConfig, askViews, cardSettings, listSettings, tableSettings, type FollowOption, askLines, askText, chooseSide, confirm, editRow, pick } from "./modals.js";
 import type { FormulaSheet } from "../formula/engine.js";
 import { unsupported } from "../formula/functions.js";
 import { loadedEngine, loadEngine, type Engine } from "../formula/load.js";
@@ -242,20 +252,19 @@ import { ColumnActions, type ColumnHost } from "./columns.js";
 import { paintKanban, type KanbanGeometry } from "./paint/kanban.js";
 import { readFolds, writeFolds, FOLDS_PREFIX } from "../view/folds.js";
 import { viewOfSubpath } from "../view/embed.js";
-import { ExprError } from "../view/expr.js";
+import { addToFilter, allOf, cellFilter, columnRef, compileFilter, ExprError, filterSummary, fromText, type Filter, type FilterValue } from "../view/expr.js";
 import { exportFods, type FodsExport } from "../formula/fods.js";
-import { citedTables, resolveCsv } from "./external.js";
+import { citedTables, resolveCsv, rowWhere } from "./external.js";
 import type { ReadCache } from "../data/readCache.js";
 import { conflictCopies, conflictPreview, keepFile, takeCopy } from "./files.js";
 import { columnType, isListType } from "./types.js";
 import type { ConfigStore } from "./configStore.js";
 import {
   csvConfig, deleteView, emptyView, renameView,
-  rowHeightFactor, saveViewAs, addView, defaultView, freeViewName, moveView, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, viewNames, DEFAULT_WIDTH,
+  rowHeightFactor, viewFilter, saveViewAs, addView, defaultView, freeViewName, moveView, viewOrder, setCardOptions, setFollow, setKanbanOptions, setListOptions, setFooter, setFormula, setGroupBy, setGroupOrder, setRowHeight, setViewType, setLimit as setViewLimit, viewNames, DEFAULT_WIDTH,
   ROW_HEIGHTS, VIEW_TYPES, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
 import { findNext, project, type DisplayColumn, type Projection } from "../view/project.js";
-import { isComparison, isValidComparison, isValidFilter, OPS, type Comparison, type Filter, type Op } from "../view/match.js";
 import type { SortKey } from "../view/sort.js";
 
 const ROW_H = 28;
@@ -323,8 +332,10 @@ export interface GridFrame {
 
 /** O que o bloco ```tabulae põe por cima da visualização (D-086, D-088). */
 export interface GridBlock {
-  /** O filtro do bloco, montado para a tabela lida; lança ExprError. */
-  where: ((table: Table, formulaNames: string[], formulaText: (row: number, k: number) => string) => (row: number) => boolean) | null;
+  /** O filtro do bloco (view/expr), junto (E) com o da visualização; null sem filtro. */
+  filters: Filter | null;
+  /** O caminho da nota do bloco: this, e de onde os links do filtro se acham. */
+  note: string;
   /** As colunas do bloco, nesta ordem; null mostra as da visualização. */
   columns: string[] | null;
   limit: number | null;
@@ -618,7 +629,7 @@ export class Grid extends Component {
     if (!engine && (formulas.length > 0 || (table && view.footer))) void loadEngine().then(() => this.refresh());
     this.sheet = table && engine && formulas.length > 0 ? engine.sheetFor(table, formulas, this.externals(formulas.map((f) => f.formula))) : null;
     const follow = this.shouldFollow(view);
-    const where = table ? this.blockWhere(table, formulas.map((f) => f.name)) : undefined;
+    const where = table ? this.rowFilter(table, view, formulas.map((f) => f.name)) : undefined;
     this.proj = table
       ? project(table, view, formulas.map((f) => f.name), (row, k) => this.formulaText(row, k), { search: this.rowSearch, collapsed: view.type === "kanban" ? new Set() : this.folds(), ...(where ? { where } : {}) })
       : null;
@@ -643,33 +654,19 @@ export class Grid extends Component {
   }
 
   /**
-   * O filtro do bloco para a tabela lida (D-086, D-088): o que não se avalia
-   * mostra a expressão e o motivo na faixa e não deixa passar nenhuma linha.
+   * O filtro da visualização junto (E) com o do bloco, compilado uma vez por
+   * desenho (D-086, D-093): o que não se avalia mostra a expressão e o motivo
+   * na faixa e não deixa passar nenhuma linha.
    */
-  private blockWhere(table: Table, formulaNames: string[]): ((row: number) => boolean) | undefined {
-    const make = this.place.block?.where;
-    if (!make) return undefined;
-    const refuse = (e: unknown): (row: number) => boolean => {
+  private rowFilter(table: Table, view: ViewConfig, formulaNames: string[]): ((row: number) => boolean) | undefined {
+    const block = this.place.block;
+    const filter = allOf(block?.filters ?? null, viewFilter(view));
+    if (!filter) return undefined;
+    const note = block ? this.app.vault.getAbstractFileByPath(block.note) : null;
+    return rowWhere(this.app, filter, table, formulaNames, (row, k) => this.formulaText(row, k), block?.note ?? this.file?.path ?? "", note instanceof TFile ? note : null, (e) => {
       if (e instanceof ExprError) this.showBanner(t("embed.bad_filter", { filter: e.statement, reason: t(`expr.${e.code}`, e.args) }));
       else this.showBanner(t("banner.refused_plain", { reason: e instanceof Error ? e.message : String(e) }));
-      return () => false;
-    };
-    try {
-      const test = make(table, formulaNames, (row, k) => this.formulaText(row, k));
-      let failed = false;
-      return (row) => {
-        if (failed) return false;
-        try {
-          return test(row);
-        } catch (e) {
-          failed = true;
-          refuse(e);
-          return false;
-        }
-      };
-    } catch (e) {
-      return refuse(e);
-    }
+    });
   }
 
   clearHighlights(): void {
@@ -1261,35 +1258,44 @@ export class Grid extends Component {
     this.editView((v) => (v.sort = []));
   }
 
+  /**
+   * Junta ao filtro da visualização, com E, a coluna igual ao valor da célula
+   * (byCell) ou a expressão que a pessoa escreve, começada pela coluna (D-093).
+   */
   async filterColumn(byCell: boolean): Promise<void> {
     const column = this.activeColumn();
     const row = this.tableRow(this.active.row);
-    if (!column) return;
-    const initial = byCell && row !== undefined ? this.cellSourceAt(row, column) : "";
-    let input: { op: string; value: string | boolean; not: boolean } | null;
-    if (byCell) input = { op: "eq", value: initial, not: false };
-    else input = await askComparison(this.app, column.name, OPS, initial, (c) => isValidComparison({ field: column.name, op: c.op, value: c.value }));
-    if (input === null) return;
-    const comparison: Comparison = { field: column.name, op: input.op as Op, value: input.value };
-    const added: Filter = input.not ? { not: comparison } : comparison;
-    const current = this.readView().filter;
-    const next: Filter = current === null ? added : "all" in current ? { all: [...current.all, added] } : { all: [current, added] };
-    this.editView((v) => (v.filter = next));
+    const table = this.table();
+    if (!column || !table) return;
+    let expression: string | null;
+    if (byCell) {
+      if (row === undefined) return;
+      const items = column.file >= 0 ? listOf(table, row, column.file) : undefined;
+      const text = column.formula >= 0 ? this.formulaText(row, column.formula) : this.cellSourceAt(row, column);
+      expression = cellFilter(column.name, items ? items.map((i) => fromText(i)) : fromText(text, column.file >= 0 ? columnType(this.app, column.name) : null));
+    } else {
+      expression = await askLines(this.app, t("filter.title", { column: column.name }), `${columnRef(column.name)} `, (x) => filterProblem(x.trim()));
+      if (expression !== null) expression = expression.trim();
+    }
+    if (expression === null || expression === "") return;
+    const added = expression;
+    this.editView((v) => (v.filter = addToFilter(v.filter, added)));
     this.active = { row: 0, col: this.active.col };
   }
 
+  /** O filtro inteiro, em YAML, como o filters do bloco; vazio o tira (D-093). */
   async editFilter(): Promise<void> {
     const current = this.readView().filter;
-    const text = await askLines(this.app, t("filter.edit_title"), current === null ? "" : JSON.stringify(current, null, 2), (x) => {
+    const text = await askLines(this.app, t("filter.edit_title"), current === null ? "" : stringifyYaml(current), (x) => {
       if (x.trim() === "") return null;
       try {
-        return isValidFilter(JSON.parse(x)) ? null : t("filter.json_invalid");
-      } catch {
-        return t("filter.json_invalid");
+        return filterProblem(parseYaml(x));
+      } catch (e) {
+        return t("filter.bad_yaml", { reason: e instanceof Error ? e.message.split("\n")[0]! : String(e) });
       }
     });
     if (text === null) return;
-    this.editView((v) => (v.filter = text.trim() === "" ? null : (JSON.parse(text) as Filter)));
+    this.editView((v) => (v.filter = text.trim() === "" ? null : (parseYaml(text) as FilterValue)));
   }
 
   clearFilter(): void {
@@ -2541,12 +2547,10 @@ function display(engine: Engine, v: Parameters<Engine["display"]>[0]): string {
   return engine.display(v, { yes: t("formula.true"), no: t("formula.false") });
 }
 
-function filterSummary(filter: Filter): string {
-  if ("all" in filter) return filter.all.map(filterSummary).join(" ∧ ");
-  if ("any" in filter) return `(${filter.any.map(filterSummary).join(" ∨ ")})`;
-  if ("not" in filter) return `¬${filterSummary(filter.not)}`;
-  if (isComparison(filter)) return `${filter.field} ${t(`filter.op.${filter.op}`)} ${filter.op === "exists" ? "" : String(filter.value)}`.trim();
-  return "";
+/** O motivo de um filtro não entendido, como o do bloco; null quando vale. */
+function filterProblem(value: unknown): string | null {
+  const compiled = compileFilter(value);
+  return compiled.kind === "ok" ? null : t("embed.bad_filter", { filter: compiled.statement, reason: t(`expr.${compiled.code}`, compiled.args) });
 }
 
 function cellAt(e: MouseEvent): Cell | null {

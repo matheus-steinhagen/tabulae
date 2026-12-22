@@ -4,11 +4,12 @@
  * O QUE É
  * A linguagem dos filtros do Bases: as expressões (`Data >= date("2026-09-10")`,
  * `Tipo.contains("show")`, `today() - "1 week"`) e a árvore and/or/not que as
- * junta, lidas, conferidas e avaliadas linha a linha.
+ * junta, lidas, conferidas e avaliadas linha a linha; e o filtro guardado
+ * na visualização, como texto: montar, juntar, renomear a coluna, resumir.
  *
  * POR QUE EXISTE
- * O bloco ```tabulae filtra como o Bases (DEC-84): quem já escreve um .base
- * escreve o filtro do bloco do mesmo jeito. A linguagem é pura, sem DOM e sem
+ * O bloco ```tabulae e a grade filtram como o Bases (DEC-84, DEC-89): quem
+ * já escreve um .base escreve o filtro do mesmo jeito, e há um filtro só. A linguagem é pura, sem DOM e sem
  * o Obsidian; o que só o Obsidian sabe (a data de agora, o formato do moment,
  * achar um arquivo pelo link) chega pelo ExprHost.
  *
@@ -49,6 +50,20 @@
  * - Limites, porque o filtro vem de uma nota: MAX_DEPTH parênteses,
  *   colchetes e sinais (too_deep); repeat até MAX_TEXT caracteres; só as
  *   funções e as propriedades próprias, nunca as herdadas do JavaScript.
+ * - allOf(filtros) junta os que existem com E (o do bloco e o da
+ *   visualização).
+ * - O filtro guardado (FilterValue, D-093): columnRef(nome) é a coluna numa
+ *   expressão (o nome solto, ou note["Nome"] quando não é identificador ou
+ *   é reservado); cellFilter(coluna, valor) é Coluna == literal (null,
+ *   número e booleano sem aspas, a lista entre colchetes, o link como
+ *   link("alvo"), o resto entre aspas, com a barra antes da aspa e da
+ *   barra); addToFilter(atual, expressão) junta com E (no fim do and ou da
+ *   lista, ou num and novo); filterColumns(valor) são as colunas citadas;
+ *   renameInFilter(valor, de, para) troca a coluna em cada expressão;
+ *   filterSummary(valor) é a linha da barra (∧, ∨, ¬). Coluna citada é o
+ *   nome solto que não é chamada de função nem vem depois de um ponto, e
+ *   note.x e note["x"]; o texto entre aspas nunca, nem this.x, formula.x e
+ *   file.x.
  *
  * DEPENDÊNCIAS
  * Pode importar: view/value
@@ -58,7 +73,7 @@
  * tests/expr.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. DEC-84. D-085, D-086.
+ * Especificação, seções 4.2 e 7. DEC-84, DEC-89. D-085, D-086, D-093.
  *
  * NOTAS PARA IA
  * As funções e os métodos são os da página "Functions" da ajuda do Bases
@@ -67,7 +82,11 @@
  * analisador é próprio, e a expressão vem da nota. A data lida de um texto
  * é guardada (até DATE_MEMO textos) e dividida entre as linhas: nunca mude
  * uma DateV, crie outra. O [[link]] de um valor é a regra de view/value
- * (D-085).
+ * (D-085). A renomeação lê o texto com o mesmo tokenize da avaliação
+ * (cada pedaço sabe onde começa e acaba): nunca uma expressão regular
+ * própria. Dentro de filter(), map() e reduce(), value, index e acc são
+ * as variáveis do Bases; uma coluna com um desses nomes é renomeada
+ * também ali (o caso raro fica).
  *
  * DIÁRIO DE DECISÕES
  * Nenhuma decisão local.
@@ -381,12 +400,14 @@ function arithmetic(op: string, a: Value, b: Value): Value {
 
 // ----- a leitura do texto -----
 
-type Token =
+/** Cada pedaço lido guarda onde começa e onde acaba no texto (at, end): a renomeação da coluna troca só o pedaço dela. */
+type Token = (
   | { k: "num"; v: number }
   | { k: "str"; v: string }
   | { k: "re"; v: RegExp }
   | { k: "id"; v: string }
-  | { k: "op"; v: string };
+  | { k: "op"; v: string }
+) & { at: number; end: number };
 
 /** O maior texto que repeat monta, e o máximo de parênteses, colchetes e sinais de um lado só numa expressão: o filtro vem de uma nota, e não pode estourar a pilha nem travar o Obsidian. */
 const MAX_TEXT = 100_000;
@@ -410,7 +431,7 @@ function tokenize(text: string): Token[] {
     const rest = text.slice(i);
     const num = /^\d+(?:\.\d+)?/.exec(rest);
     if (num) {
-      out.push({ k: "num", v: Number(num[0]) });
+      out.push({ k: "num", v: Number(num[0]), at: i, end: i + num[0].length });
       i += num[0].length;
       continue;
     }
@@ -423,7 +444,7 @@ function tokenize(text: string): Token[] {
         j++;
       }
       if (j >= text.length) throw new ExprError("unclosed_text");
-      out.push({ k: "str", v: s });
+      out.push({ k: "str", v: s, at: i, end: j + 1 });
       i = j + 1;
       continue;
     }
@@ -431,7 +452,7 @@ function tokenize(text: string): Token[] {
       const re = /^\/((?:\\.|[^\\/])+)\/([gimsuy]*)/.exec(rest);
       if (!re) throw new ExprError("bad_regex");
       try {
-        out.push({ k: "re", v: new RegExp(re[1]!, re[2]) });
+        out.push({ k: "re", v: new RegExp(re[1]!, re[2]), at: i, end: i + re[0].length });
       } catch {
         throw new ExprError("bad_regex");
       }
@@ -440,13 +461,13 @@ function tokenize(text: string): Token[] {
     }
     const id = /^[\p{L}_$][\p{L}\p{N}_$]*/u.exec(rest);
     if (id) {
-      out.push({ k: "id", v: id[0] });
+      out.push({ k: "id", v: id[0], at: i, end: i + id[0].length });
       i += id[0].length;
       continue;
     }
     const op = OPS.find((o) => rest.startsWith(o));
     if (!op) throw new ExprError("unexpected", { text: c });
-    out.push({ k: "op", v: op });
+    out.push({ k: "op", v: op, at: i, end: i + op.length });
     i += op.length;
   }
   return out;
@@ -621,6 +642,132 @@ export function testFilter(filter: Filter, scope: RowScope): boolean {
 /** Avalia uma expressão solta (o teste e quem mais precisar). */
 export function evaluateText(text: string, scope: RowScope): Value {
   return evaluate(parse(text), scope, NO_VARS);
+}
+
+/** Os filtros que valem juntos (E), sem os ausentes: o do bloco e o da visualização (D-093); null se nenhum. */
+export function allOf(...filters: (Filter | null)[]): Filter | null {
+  const list = filters.filter((f): f is Filter => f !== null);
+  return list.length === 0 ? null : list.length === 1 ? list[0]! : { and: list };
+}
+
+// ----- o filtro guardado, como texto (a visualização, D-093) -----
+
+/** O filtro como o YAML do bloco o escreve: uma expressão, uma lista (E) ou { and | or | not: [...] }; compileFilter o confere. */
+export type FilterValue = string | number | boolean | FilterValue[] | { and: FilterValue[] } | { or: FilterValue[] } | { not: FilterValue[] };
+
+const IDENTIFIER = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
+/** Os nomes que não são coluna quando soltos. */
+const RESERVED = new Set(["true", "false", "null", "this", "file", "note", "formula"]);
+
+/** Um texto entre aspas, como o tokenize o lê (a barra protege a aspa e a própria barra). */
+export function quoteText(text: string): string {
+  return `"${text.replace(/[\\"]/g, "\\$&")}"`;
+}
+
+/** A coluna numa expressão: o nome solto, ou note["Nome"] quando o nome não é um identificador. */
+export function columnRef(name: string): string {
+  return IDENTIFIER.test(name) && !RESERVED.has(name) ? name : `note[${quoteText(name)}]`;
+}
+
+/** O valor como literal da linguagem: o que a expressão compara com ==. */
+function literal(v: Value): string {
+  if (v === null || typeof v === "number" || typeof v === "boolean") return String(v);
+  if (typeof v === "string") return quoteText(v);
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (v.t === "link") return `link(${quoteText(v.target)})`;
+  return quoteText(toText(v));
+}
+
+/** "Filtrar pela célula": a coluna igual ao valor da célula, já lido pelo tipo da coluna (fromText). */
+export function cellFilter(column: string, value: Value): string {
+  return `${columnRef(column)} == ${literal(value)}`;
+}
+
+type ColumnSpan = { at: number; end: number; name: string; form: "bare" | "member" | "index" };
+
+/**
+ * Os pedaços de uma expressão que citam uma coluna: o nome solto (que não
+ * é chamada de função nem vem depois de um ponto), note.x e note["x"]. O
+ * texto entre aspas nunca é coluna, a não ser dentro de note[...].
+ */
+function columnSpans(text: string): ColumnSpan[] {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(text);
+  } catch {
+    return [];
+  }
+  const isOp = (t: Token | undefined, v: string) => t?.k === "op" && t.v === v;
+  const out: ColumnSpan[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (t.k !== "id" || isOp(tokens[i - 1], ".")) continue;
+    const [a, b, c] = [tokens[i + 1], tokens[i + 2], tokens[i + 3]];
+    if (t.v === "note" && isOp(a, ".") && b?.k === "id") {
+      out.push({ at: t.at, end: b.end, name: b.v, form: "member" });
+      i += 2;
+    } else if (t.v === "note" && isOp(a, "[") && b?.k === "str" && isOp(c, "]")) {
+      out.push({ at: t.at, end: c!.end, name: b.v, form: "index" });
+      i += 3;
+    } else if (!RESERVED.has(t.v) && !isOp(a, "(")) out.push({ at: t.at, end: t.end, name: t.v, form: "bare" });
+  }
+  return out;
+}
+
+/** Aplica fn a cada expressão da árvore, mantendo a forma (lista, and, or, not). */
+function mapExpressions(value: unknown, fn: (text: string) => string): unknown {
+  if (typeof value === "string") return fn(value);
+  if (Array.isArray(value)) return value.map((v) => mapExpressions(v, fn));
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapExpressions(v, fn)]));
+  return value;
+}
+
+/** As colunas que o filtro cita, cada uma uma vez. */
+export function filterColumns(value: unknown): string[] {
+  const names = new Set<string>();
+  mapExpressions(value, (text) => {
+    for (const s of columnSpans(text)) names.add(s.name);
+    return text;
+  });
+  return [...names];
+}
+
+/** Troca a coluna from pela to em cada expressão do filtro; os textos entre aspas ficam (D-093). */
+export function renameInFilter<T>(value: T, from: string, to: string): T {
+  return mapExpressions(value, (text) => {
+    let out = text;
+    for (const s of columnSpans(text).reverse()) {
+      if (s.name !== from) continue;
+      const ref = s.form === "index" || !IDENTIFIER.test(to) ? `note[${quoteText(to)}]` : s.form === "member" ? `note.${to}` : columnRef(to);
+      out = out.slice(0, s.at) + ref + out.slice(s.end);
+    }
+    return out;
+  }) as T;
+}
+
+/** Junta uma expressão ao filtro, com E: no fim do and (ou da lista) que já existe, ou num and novo. */
+export function addToFilter(current: FilterValue | null, expression: string): FilterValue {
+  if (current === null) return expression;
+  if (Array.isArray(current)) return [...current, expression];
+  if (typeof current === "object" && "and" in current && Array.isArray(current.and)) return { and: [...current.and, expression] };
+  return { and: [current, expression] };
+}
+
+/** O filtro numa linha, para a barra: as expressões, com ∧ (and), ∨ (or) e ¬ (not); os grupos de dentro entre parênteses. */
+export function filterSummary(value: unknown, nested = false): string {
+  const join = (items: unknown, sep: string, inner: boolean) => {
+    const list = Array.isArray(items) ? items : [items];
+    const text = list.map((i) => filterSummary(i, true)).join(sep);
+    return inner && list.length > 1 ? `(${text})` : text;
+  };
+  if (Array.isArray(value)) return join(value, " ∧ ", nested);
+  if (value !== null && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    if ("and" in o) return join(o.and, " ∧ ", nested);
+    if ("or" in o) return join(o.or, " ∨ ", nested);
+    if ("not" in o) return `¬(${join(o.not, " ∨ ", false)})`;
+  }
+  return String(value);
 }
 
 // ----- a avaliação -----

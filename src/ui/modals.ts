@@ -5,8 +5,8 @@
  * As janelas da grade: pedir um texto (um nome), confirmar uma operação,
  * escolher entre opções, escolher numa lista com busca difusa
  * (visualização, linha, coluna), os menus das colunas e das visualizações
- * (os do Bases), pedir várias linhas de texto, montar uma comparação do
- * filtro, a conversão para UTF-8 e a janela da linha.
+ * (os do Bases), pedir várias linhas de texto (também o filtro, D-093), a
+ * conversão para UTF-8 e a janela da linha.
  *
  * POR QUE EXISTE
  * Criar e renomear pedem um nome; apagar pede confirmação mostrando o que
@@ -24,8 +24,6 @@
  * - askLines(app, título, valor inicial, validar) pede um texto de várias
  *   linhas; Ctrl+Enter confirma; validar devolve a mensagem de erro (fica na
  *   janela) ou null.
- * - askComparison(app, coluna, valor inicial) monta { op, value, not } com
- *   os operadores do filtro (o rótulo de cada op vem do locale, filter.op.*).
  * - askConvert(app, nome, codificações, prévia) pede a codificação e o nome
  *   do CSV novo e mostra a prévia a cada mudança (prévia(cod, nome) devolve
  *   o texto e a contagem, ou o motivo); devolve { encoding, name } ou null
@@ -74,7 +72,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072.
+ * e 4). D-025, D-035, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072, D-093.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos
@@ -837,49 +835,6 @@ export function askLines(app: App, title: string, initial: string, validate: (te
     m.buttons(t("modal.apply"), submit);
     m.open();
     area.focus();
-  });
-}
-
-export interface ComparisonInput {
-  op: string;
-  value: string | boolean;
-  not: boolean;
-}
-
-export function askComparison(app: App, column: string, ops: readonly string[], initial: string, validate: (c: ComparisonInput) => boolean): Promise<ComparisonInput | null> {
-  return new Promise((resolve) => {
-    const m = new Base<ComparisonInput | null>(app, resolve, null);
-    m.titleEl.setText(t("filter.title", { column }));
-    const state: ComparisonInput = { op: "eq", value: initial, not: false };
-    let input: HTMLInputElement | null = null;
-    const error = m.contentEl.createEl("p", { cls: "tabulae-hint mod-warning" });
-    const current = (): ComparisonInput => (state.op === "exists" ? { ...state, value: true } : { ...state, value: input?.value ?? "" });
-    const submit = () => {
-      const c = current();
-      if (validate(c)) m.finish(c);
-      else error.setText(t("filter.invalid"));
-    };
-    new Setting(m.contentEl).setName(t("filter.op")).addDropdown((d) => {
-      for (const op of ops) d.addOption(op, t(`filter.op.${op}`));
-      d.setValue(state.op).onChange((v) => {
-        state.op = v;
-        input?.toggleAttribute("disabled", v === "exists");
-      });
-    });
-    new Setting(m.contentEl).setName(t("filter.value")).setDesc(t("filter.value_hint")).addText((x) => {
-      input = x.inputEl;
-      x.setValue(initial);
-      x.inputEl.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          submit();
-        }
-      });
-    });
-    new Setting(m.contentEl).setName(t("filter.not")).addToggle((x) => x.onChange((v) => (state.not = v)));
-    m.buttons(t("modal.apply"), submit);
-    m.open();
-    window.setTimeout(() => input?.focus(), 0);
   });
 }
 

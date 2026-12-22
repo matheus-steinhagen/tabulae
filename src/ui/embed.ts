@@ -22,10 +22,10 @@
  *   ouvinte do hover-link.
  * - O texto do bloco é lido pelo YAML do Obsidian (parseBlockText) e
  *   conferido por view/embed; o filters é a linguagem do Bases (view/expr),
- *   com o ExprHost daqui: agora, o moment do Obsidian e o arquivo achado
- *   pelo link a partir da nota (file.tags, file.links, as propriedades);
- *   this é a nota que tem o bloco. A expressão que não se avalia mostra a
- *   expressão e o motivo na faixa da grade (D-086, D-088).
+ *   avaliada pela grade com o da visualização (ui/external, rowWhere):
+ *   this é a nota que tem o bloco, e os links se acham a partir dela. A
+ *   expressão que não se avalia mostra a expressão e o motivo na faixa da
+ *   grade (D-086, D-088, D-093).
  * - O bloco monta a grade só quando aparece na tela (IntersectionObserver),
  *   só o conteúdo, sem a barra (D-089), com o filtro, as colunas e o limite
  *   dele por cima da visualização (D-088); a grade divide a sessão com os painéis do mesmo CSV e se
@@ -48,7 +48,7 @@
  *   cursor, ou null (o comando "abrir o CSV do bloco").
  *
  * DEPENDÊNCIAS
- * Pode importar: data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/grid, ui/locale, ui/value, ui/types, view/expr
+ * Pode importar: data/table, view/config, view/embed, view/project, formula/load, ui/external, ui/grid, ui/locale, ui/value
  * Não pode importar: data/session, ui/gridView
  *
  * TESTES
@@ -56,7 +56,7 @@
  * tests/readCache.test.ts; o desenho é do aceite (seção 7.3).
  *
  * REFERÊNCIAS
- * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-031, D-039, D-066, D-068, D-074, D-077, D-085, D-086, D-088, D-089. DEC-84, DEC-87, DEC-88.
+ * Especificação, seções 5.2 (itens 3 e 7) e 7. D-026, D-039, D-066, D-068, D-074, D-077, D-085, D-086, D-088, D-089, D-093. DEC-84, DEC-87, DEC-88, DEC-89.
  *
  * NOTAS PARA IA
  * O evento hover-link não está nos tipos do Obsidian; é registrado pelo
@@ -72,18 +72,16 @@
  *   Status: ativa.
  */
 
-import { getAllTags, MarkdownRenderChild, HoverPopover, Modal, moment, parseYaml, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
+import { MarkdownRenderChild, HoverPopover, Modal, parseYaml, TFile, type Editor, type Plugin, type App, type HoverParent } from "obsidian";
 import type { Table } from "../data/table.js";
-import { defaultView, resolveView, type ViewConfig } from "../view/config.js";
+import { defaultView, resolveView, viewFilter, type ViewConfig } from "../view/config.js";
 import { Grid, type GridHost } from "./grid.js";
-import { blockWhere, linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
-import type { ExprHost, FileInfo } from "../view/expr.js";
+import { linkAt, readBlock, splitLink, untab, type Block, type BlockError } from "../view/embed.js";
 import { project } from "../view/project.js";
 import { loadEngine, type Engine } from "../formula/load.js";
-import { citedTables, resolveCsv } from "./external.js";
+import { citedTables, resolveCsv, rowWhere } from "./external.js";
 import { t, tn } from "./locale.js";
 import { renderValue } from "./value.js";
-import { columnType } from "./types.js";
 
 const PREVIEW_ROWS = 8;
 
@@ -120,7 +118,10 @@ function drawTable(app: App, origin: string, el: HTMLElement, table: Table, view
   const sheet = engine && usable.length > 0 ? engine.sheetFor(table, usable, externals) : null;
   const texts = { yes: t("formula.true"), no: t("formula.false") };
   const formulaText = (row: number, k: number) => (sheet && engine ? engine.display(sheet.value(row, k), texts) : "");
-  const proj = project(table, view, usable.map((f) => f.name), formulaText);
+  const filter = viewFilter(view);
+  // A expressão que não se avalia não deixa passar nenhuma linha; a prévia cala, e a grade aberta mostra o motivo.
+  const where = filter ? rowWhere(app, filter, table, usable.map((f) => f.name), formulaText, origin, null, () => {}) : undefined;
+  const proj = project(table, view, usable.map((f) => f.name), formulaText, where ? { where } : {});
   const shown = proj.columns;
   el.empty();
   if (proj.rows.length === 0 && table.columns.length === 0) {
@@ -221,16 +222,10 @@ class EmbedChild extends MarkdownRenderChild {
     this.drop();
     this.body.empty();
     const holder = this.body.createDiv({ cls: "tabulae-embed-grid" });
-    const filters = block.filters;
     const grid = new Grid(this.app, holder, this.host, {
       block: {
-        where: filters
-          ? (table, formulaNames, formulaText) => {
-              const note = this.app.vault.getAbstractFileByPath(this.notePath);
-              const self = note instanceof TFile ? fileInfo(this.app, note) : null;
-              return blockWhere(filters, table, formulaNames, formulaText, (c) => columnType(this.app, c), self, exprHost(this.app, this.notePath));
-            }
-          : null,
+        filters: block.filters,
+        note: this.notePath,
         columns: block.columns,
         limit: block.limit,
         source: file.path,
@@ -259,45 +254,6 @@ export function parseBlockText(text: string): ReturnType<typeof readBlock> {
 /** A mensagem de um bloco recusado, com o motivo do filtro quando houver. */
 export function blockErrorText(e: BlockError): string {
   return t(e.key, { ...e.values, reason: e.reason ? t(e.reason.key, e.reason.values) : "" });
-}
-
-/** Um arquivo da vault como a linguagem do Bases o vê (file.name, file.tags, file.links…). */
-function fileInfo(app: App, file: TFile): FileInfo {
-  const cache = app.metadataCache.getFileCache(file);
-  return {
-    name: file.name,
-    basename: file.basename,
-    path: file.path,
-    folder: file.parent && !file.parent.isRoot() ? file.parent.path : "",
-    ext: file.extension,
-    size: file.stat.size,
-    ctime: file.stat.ctime,
-    mtime: file.stat.mtime,
-    tags: cache ? (getAllTags(cache) ?? []) : [],
-    links: Object.keys(app.metadataCache.resolvedLinks[file.path] ?? {}),
-    properties: (cache?.frontmatter as Record<string, unknown> | undefined) ?? {},
-  };
-}
-
-/** O moment que o Obsidian traz (o mesmo do Bases); os tipos dele o declaram como módulo, não como função. */
-const clock = moment as unknown as (ms: number) => { format(pattern: string): string; fromNow(): string };
-
-/** O que só o Obsidian sabe para a linguagem do Bases: agora, o moment e achar um arquivo pelo link. */
-function exprHost(app: App, from: string): ExprHost {
-  // Um desenho pergunta o mesmo arquivo a cada linha: a resposta fica guardada até o próximo desenho.
-  const found = new Map<string, FileInfo | null>();
-  return {
-    now: () => Date.now(),
-    format: (ms, pattern) => clock(ms).format(pattern),
-    relative: (ms) => clock(ms).fromNow(),
-    file: (path) => {
-      if (!found.has(path)) {
-        const file = app.metadataCache.getFirstLinkpathDest(path.replace(/#.*$/, ""), from) ?? app.vault.getAbstractFileByPath(path);
-        found.set(path, file instanceof TFile ? fileInfo(app, file) : null);
-      }
-      return found.get(path)!;
-    },
-  };
 }
 
 /** A prévia de um CSV: o título e as primeiras PREVIEW_ROWS linhas da visualização citada (ou da padrão). */

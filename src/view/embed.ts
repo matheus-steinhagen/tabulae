@@ -3,8 +3,9 @@
  *
  * O QUE É
  * O bloco ```tabulae numa nota, já lido como YAML: as chaves source, view,
- * filters, columns e limit, conferidas, e o filtro do bloco aplicado a cada
- * linha com a linguagem do Bases (view/expr).
+ * filters, columns e limit, conferidas; e o teste de cada linha da tabela
+ * por um filtro do Bases (view/expr), o do bloco junto com o da
+ * visualização.
  *
  * POR QUE EXISTE
  * O bloco embutido mostra uma tabela de CSV dentro de uma nota, com a
@@ -31,10 +32,11 @@
  *   - limit: quantas linhas mostrar, no lugar do limite da visualização
  *     (sem ele, o da visualização; D-088).
  *   Outra chave é erro (embed.bad_key), com as chaves que valem.
- * - blockWhere(filtro, tabela, fórmulas, texto da fórmula, tipo da coluna,
+ * - filterWhere(filtro, tabela, fórmulas, texto da fórmula, tipo da coluna,
  *   nota, host) devolve o teste de cada linha: a coluna pelo tipo dela no
  *   Obsidian (expr.fromText), a coluna de fórmula pelo texto calculado; um
- *   escopo só, trocado de linha a linha, sem objeto novo por linha.
+ *   escopo só, trocado de linha a linha, sem objeto novo por linha. É o
+ *   único caminho do filtro, o da visualização e o do bloco (D-093).
  * - splitLink(link) separa o caminho e a visualização (depois do #,
  *   decodificada); viewOfSubpath(subpath) dá o nome da visualização de um
  *   "#Nome". É a regra única do link, da prévia e da grade (D-077).
@@ -51,7 +53,7 @@
  * tests/embed.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 7. DEC-84. D-031, D-039, D-077, D-086, D-088, D-089.
+ * Especificação, seção 7. DEC-84, DEC-89. D-039, D-077, D-086, D-088, D-089, D-093.
  *
  * NOTAS PARA IA
  * O filtro é o do Bases, nunca uma sintaxe própria; a antiga filter: de uma
@@ -140,8 +142,8 @@ export function readBlock(data: unknown): { kind: "ok"; block: Block } | BlockEr
   return { kind: "ok", block };
 }
 
-/** O teste de cada linha da tabela pelo filtro do bloco; lança ExprError quando a expressão não se avalia. */
-export function blockWhere(
+/** O teste de cada linha da tabela por um filtro (o do bloco e o da visualização); lança ExprError quando a expressão não se avalia. */
+export function filterWhere(
   filter: Filter,
   table: Table,
   formulas: readonly string[],

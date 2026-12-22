@@ -1,7 +1,8 @@
-// A linguagem dos filtros do Bases (DEC-84, D-086): o texto, os operadores, as funções e a árvore and/or/not.
+// A linguagem dos filtros do Bases (DEC-84, D-086): o texto, os operadores, as funções e a árvore and/or/not;
+// o filtro guardado da visualização, como texto (DEC-89, D-093).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compileFilter, evaluateText, ExprError, fromText, parseDuration, testFilter, toText, type ExprHost, type FileInfo, type RowScope, type Value } from "../src/view/expr.js";
+import { addToFilter, cellFilter, columnRef, compileFilter, evaluateText, ExprError, filterColumns, filterSummary, fromText, parseDuration, renameInFilter, testFilter, toText, type ExprHost, type FileInfo, type RowScope, type Value } from "../src/view/expr.js";
 
 const NOW = new Date(2026, 11, 21, 15, 30, 0).getTime();
 
@@ -233,4 +234,40 @@ test("o texto da célula pelo tipo da coluna", () => {
   assert.equal(fromText("2026-09-10", "text"), "2026-09-10");
   assert.deepEqual(fromText("[[Ana|a Ana]]", "text"), { t: "link", target: "Ana", display: "a Ana" });
   assert.equal(fromText(""), null);
+});
+
+test("o filtro da visualização como texto: a célula, a coluna, o E, a barra (D-093)", () => {
+  assert.equal(columnRef("Tipo"), "Tipo");
+  assert.equal(columnRef("Título longo"), 'note["Título longo"]');
+  assert.equal(columnRef("note"), 'note["note"]', "o nome reservado vai entre aspas");
+  assert.equal(cellFilter("Tipo", fromText("a \"b\" \\ c")), 'Tipo == "a \\"b\\" \\\\ c"');
+  assert.equal(cellFilter("Nota", fromText("8", "number")), "Nota == 8");
+  assert.equal(cellFilter("Nota", fromText("8", "text")), 'Nota == "8"', "o número numa coluna de texto é texto");
+  assert.equal(cellFilter("Feito", fromText("true", "checkbox")), "Feito == true");
+  assert.equal(cellFilter("Vazio", fromText("")), "Vazio == null");
+  assert.equal(cellFilter("Tags", ["rock", "mpb"]), 'Tags == ["rock", "mpb"]');
+  assert.equal(cellFilter("Quem", fromText("[[Ana]]")), 'Quem == link("Ana")');
+  // Cada expressão montada pela célula casa a própria linha.
+  for (const [column, text] of [["Tipo", "show"], ["Nota", "8"], ["Título longo", "Noite Boa"], ["Vazio", ""], ["Quem", "[[Ana]]"], ["Data", "2026-09-15"]] as const) {
+    assert.equal(ev(cellFilter(column, fromText(text))), true, `${column}`);
+  }
+  assert.equal(ev(cellFilter("Tags", ["rock", "mpb"])), true);
+  assert.equal(addToFilter(null, "a"), "a");
+  assert.deepEqual(addToFilter("a", "b"), { and: ["a", "b"] });
+  assert.deepEqual(addToFilter({ and: ["a"] }, "b"), { and: ["a", "b"] });
+  assert.deepEqual(addToFilter({ or: ["a", "c"] }, "b"), { and: [{ or: ["a", "c"] }, "b"] });
+  assert.deepEqual(addToFilter(["a"], "b"), ["a", "b"]);
+  assert.equal(filterSummary({ and: ['Tipo == "show"', { or: ["Nota > 5", "!Vazio"] }, { not: ["Tags.isEmpty()"] }] }), 'Tipo == "show" ∧ (Nota > 5 ∨ !Vazio) ∧ ¬(Tags.isEmpty())');
+  assert.equal(filterSummary("Nota > 5"), "Nota > 5");
+});
+
+test("renomear a coluna reescreve as expressões do filtro, nunca os textos (D-093)", () => {
+  const filter = { and: ['Tipo == "Tipo" && Tipo.contains("x")', { or: ['note.Tipo > 1', 'note["Tipo"] != formula.Tipo', "this.Tipo == file.Tipo", "Tipos == 1"] }] };
+  assert.deepEqual(renameInFilter(filter, "Tipo", "Gênero"), { and: ['Gênero == "Tipo" && Gênero.contains("x")', { or: ["note.Gênero > 1", 'note["Gênero"] != formula.Tipo', "this.Tipo == file.Tipo", "Tipos == 1"] }] });
+  assert.equal(renameInFilter('Tipo == 1 && note.Tipo == 2', "Tipo", "Tipo novo"), 'note["Tipo novo"] == 1 && note["Tipo novo"] == 2', "o nome que não é identificador vai para note[...]");
+  assert.equal(renameInFilter('note["a \\"b"] == 1', 'a "b', "c"), 'note["c"] == 1');
+  assert.equal(renameInFilter("date(Data) < today()", "date", "x"), "date(Data) < today()", "a função não é coluna");
+  assert.deepEqual(filterColumns(filter), ["Tipo", "Tipos"]);
+  // O resultado continua sendo um filtro válido.
+  assert.equal(compileFilter(renameInFilter(filter, "Tipo", "Tipo novo")).kind, "ok");
 });

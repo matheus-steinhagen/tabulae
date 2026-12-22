@@ -4,6 +4,12 @@ import assert from "node:assert/strict";
 import { tableOf } from "./tables.js";
 import { emptyView } from "../src/view/config.js";
 import { citedColumns, columnChanges, columnChoices, findNext, project } from "../src/view/project.js";
+import { filterWhere } from "../src/view/embed.js";
+import { compileFilter, type Filter } from "../src/view/expr.js";
+
+const host = { now: () => 0, format: () => "", relative: () => "", file: () => null };
+/** O filtro do Bases montado para a tabela, como a grade o monta (ui/external, rowWhere; D-093). */
+const whereOf = (t: typeof table, filter: unknown) => filterWhere((compileFilter(filter) as { filter: Filter }).filter, t, [], () => "", () => null, null, host);
 
 const table = tableOf(["autor", "ano", "tags"], [
   { autor: "Ana", ano: "1965", tags: ["ficção", "classico"] },
@@ -13,12 +19,16 @@ const table = tableOf(["autor", "ano", "tags"], [
 
 test("filtro, ordem e colunas; a coluna que o arquivo não tem sai da tela", () => {
   const view = emptyView();
-  view.filter = { field: "ano", op: "gt", value: "1962" };
   view.sort = [{ column: "ano", desc: true }];
   view.hidden = ["tags"];
   view.columns = [{ name: "status", width: 90 }, { name: "autor", width: 100 }];
-  const p = project(table, view);
+  const p = project(table, view, [], () => "", { where: whereOf(table, "ano > 1962") });
   assert.deepEqual(p.rows.map((r) => table.values[0]![r]), ["Ângela", "Ana"]);
+  // O filtro do Bases compara como o Bases: com acentos e maiúsculas; a lista é lista (DEC-89).
+  const rows = (filter: unknown) => project(table, emptyView(), [], () => "", { where: whereOf(table, filter) }).rows;
+  assert.deepEqual(rows('autor == "ana"'), [], "maiúsculas contam");
+  assert.deepEqual(rows('autor == "Ângela"'), [2]);
+  assert.deepEqual(rows({ or: ['tags.contains("classico")', { not: ["ano"] }] }), [0]);
   assert.deepEqual(p.columns.map((c) => [c.name, c.file, c.width]), [["autor", 0, 100], ["ano", 1, 160]]);
   assert.deepEqual(p.prefix, [0, 100, 260]);
 });
@@ -39,7 +49,8 @@ test("colunas novas e sumidas", () => {
   assert.deepEqual(columnChoices(["a", "b", "c"], ["a", "x", "c", "y"], "b"), ["x", "y", "a", "c"], "a do mesmo lugar primeiro (D-040)");
   const view = emptyView();
   view.sort = [{ column: "x" }];
-  assert.deepEqual(citedColumns(view, ["y"]), ["x", "y"]);
+  view.filter = { and: ['y == "x"', 'note["a b"] > 1 && date(z) < today()'] };
+  assert.deepEqual(citedColumns(view), ["x", "y", "a b", "z"], "as colunas das expressões do filtro, não os textos nem as funções");
 });
 
 test("busca, limite e grupos, como no Bases (D-052)", () => {

@@ -231,7 +231,7 @@ Ver o CSV do jeito de cada uso, sem mudar o arquivo (DEC-10, FRO-04): esconder, 
 |---|---|---|
 | 1 | **A configuração no `data.json`** (DEC-11), com versão de esquema, validação por entrada (a entrada inválida fica de fora, com aviso: R-01), conferência antes de gravar (o arquivo mudou desde a leitura, ou há um `data.sync-conflict-*.json`: para e avisa, sem "o último vence"), releitura pelo `onExternalSettingsChange` e a configuração que segue o CSV renomeado dentro do Obsidian | VIS-01, VIS-03, VIS-04, R-01; D-021 |
 | 2 | **A visualização**: a ordem das colunas, as escondidas, as larguras, a ordem das linhas (regra, nunca resultado: DEC-30) e o filtro. Toda mudança vale na hora e é guardada sozinha: a visualização padrão do CSV, ou a visualização com nome aberta (como o Bases) | DEC-10, DEC-30, GRD-07, VIS-02; D-022 |
-| 3 | **Filtrar** com E, OU e NÃO, pela **semântica do `where` do incisa** (seção 5.3 da especificação dele: texto sem acentos nem maiúsculas; número quando o valor pedido é número; datas e `--MM-DD`; as datas do mesmo campo num E valem juntas; numa lista, algum item), com testes cruzados contra o `record.query` real | FRO-04, S-18, ARQ-08; D-023 |
+| 3 | **Filtrar** com o filtro do Bases, o mesmo do bloco (seção 7.2, item 2): as expressões e o `and`, `or` e `not`, com a semântica do Bases (com acentos e maiúsculas; a lista é lista). "Filtrar pelo valor desta célula" junta, com E, `Coluna == valor`; "Filtrar por esta coluna" pede a expressão, começada pela coluna; "Editar o filtro" edita o filtro inteiro em YAML, como o `filters:` do bloco; renomear a coluna reescreve as expressões. Até 2026-12-22 foi um filtro próprio, pela semântica do `where` do incisa (sem acentos nem maiúsculas, o período anual `--MM-DD`), que saiu sem conversão (DEC-89) | FRO-04, DEC-89; D-093 |
 | 4 | **Ordenar** por uma ou mais colunas, pela regra do `--sort` do incisa (números, depois textos normalizados, vazios sempre no fim), ou por uma **lista de valores** (os valores fora da lista num grupo no fim) | DEC-10, GRD-07; D-023 |
 | 5 | **Visualizações com nome**: salvar como, abrir (modal difuso), renomear, apagar; `[[x.csv#Nome]]` abre a visualização (F-06); a visualização de cada painel fica no estado da folha. Precedência: o subcaminho, o estado da folha, a visualização padrão | GRD-10, VIS-02 |
 | 6 | **Criar coluna** como **coluna de intenção**: o nome fica na configuração do CSV e na ordem da visualização até o primeiro valor, que a cria no arquivo (`record.edit`, D-334 do incisa); a coluna de mesmo nome criada por fora é adotada com um aviso discreto | DEC-19, DEC-41, GRD-03, GRD-06 |
@@ -265,10 +265,10 @@ O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL)
   "schema": 1,
   "csvs": {
     "Pasta/Livros.csv": {
-      "intents": ["status"],
+      "formulas": [{ "name": "dobro", "formula": "[@ano]*2" }],
       "views": {
         "": { "columns": [{ "name": "autor", "width": 200 }, { "name": "status" }], "hidden": ["tags"], "sort": [{ "column": "ano", "desc": true }], "filter": null },
-        "Emprestados": { "columns": [], "hidden": [], "sort": [], "filter": { "all": [{ "field": "status", "op": "eq", "value": "emprestado" }] } }
+        "Emprestados": { "columns": [], "hidden": [], "sort": [], "filter": { "and": ["status == \"emprestado\"", { "not": ["ano < 1960"] }] } }
       }
     }
   }
@@ -276,7 +276,7 @@ O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL)
 ```
 
 - `""` é a visualização padrão. As colunas do arquivo que a visualização não cita aparecem no fim, na ordem do arquivo.
-- O filtro é uma árvore: `{ "all": [...] }` (E), `{ "any": [...] }` (OU), `{ "not": ... }` (NÃO) e a comparação `{ "field", "op", "value" }`, com os `op` do `where` do incisa (`eq`, `ne`, `contains`, `gt`, `lt`, `gte`, `lte`, `exists`).
+- O filtro é o do Bases, guardado como o YAML do bloco o escreve (seção 7.2, item 2): uma expressão (`"status == \"emprestado\""`), uma lista (E) ou `{ "and" | "or" | "not": [...] }`, aninhados. O que não compila (também o formato antigo, com `all`, `any`, `field` e `op`) põe a visualização na quarentena, sem conversão (DEC-89, D-093).
 - Uma ordem com lista de valores: `{ "column": "status", "values": ["a fazer", "fazendo", "feito"] }`.
 - A chave do CSV é o caminho na vault; a renomeação dentro do Obsidian move a entrada (VIS-03).
 - Uma entrada inválida fica numa lista `quarantine`, guardada e regravada, sem efeito, com aviso (R-01). Um `schema` maior que 1 (versão mais nova do plugin noutra máquina) não é lido nem gravado.
@@ -285,7 +285,7 @@ O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL)
 ### 4.5 Como se usa
 
 - **Menu da célula** (botão direito, tecla de menu, Shift+F10): ganha "filtrar pelo valor desta célula", "menu da coluna…" e "inserir uma coluna…".
-- **Menu da coluna** (botão direito no cabeçalho, ou "menu da coluna…"): ordenar crescente e decrescente, acrescentar à ordem, ordenar por uma lista de valores (um por linha), tirar a ordem; filtrar por esta coluna (uma comparação, com "não", somada ao E da visualização), editar o filtro inteiro em JSON (`all`, `any`, `not`), tirar o filtro; mover, alargar, estreitar, esconder, mostrar as escondidas; inserir e apagar coluna.
+- **Menu da coluna** (botão direito no cabeçalho, ou "menu da coluna…"): ordenar crescente e decrescente, acrescentar à ordem, ordenar por uma lista de valores (um por linha), tirar a ordem; filtrar por esta coluna (uma expressão do Bases, começada pela coluna, somada ao E da visualização), editar o filtro inteiro em YAML (como o `filters:` do bloco), tirar o filtro; mover, alargar, estreitar, esconder, mostrar as escondidas; inserir e apagar coluna.
 - **Largura com o mouse:** arrastar a borda direita do cabeçalho.
 - **Teclas da grade:** Ctrl+G vai para a linha; Ctrl+F abre a busca (Enter, a próxima; Shift+Enter, a anterior; Esc fecha); F3 e Shift+F3 repetem. Tudo também é comando, com atalho configurável.
 - **A barra da visualização**, acima da grade: o nome da visualização (clique: abrir outra), "N de M linhas", o filtro (clique: editar; ×: tirar), a ordem (×: tirar). As colunas escondidas não aparecem na barra: o menu Propriedades as mostra (D-072).
@@ -293,7 +293,7 @@ O agrupamento e os resumos (com as fórmulas, DEC-22); os tipos e o locale (VAL)
 
 ### 4.6 Aceite da fase 4
 
-1. `npm run check` e `npm test` passam; o filtro tem testes cruzados com o `record.query` real (os mesmos casos, o mesmo resultado); a ordem, a validação da configuração e a janela visível com larguras variáveis têm testes puros; o exemplo da configuração da versão 1 e o inválido são gerados pelo código e validados.
+1. `npm run check` e `npm test` passam; o filtro tem testes cruzados com o `record.query` real (os mesmos casos, o mesmo resultado; desde a DEC-89, o filtro é o do Bases, com os testes da linguagem em `tests/expr.test.ts`); a ordem, a validação da configuração e a janela visível com larguras variáveis têm testes puros; o exemplo da configuração da versão 1 e o inválido são gerados pelo código e validados.
 2. Na vault de teste, no Obsidian: cada peça da 4.2 pelo teclado e pelo menu; uma visualização com nome aberta por um link com subcaminho; uma coluna de intenção criada, preenchida e materializada; uma coluna acrescentada por fora avisada.
 
 > **Fase 4 aceita pelo Stein em 2026-11-11** ("a fase 4 está aceita"). O problema relatado na troca de visualização ficou como provável engano de uso, nas palavras do Stein.

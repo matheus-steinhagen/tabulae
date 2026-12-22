@@ -2,7 +2,7 @@
 
 > **Para quem:** o Stein, escrevendo notas no Obsidian. **Criado em:** 2026-12-21.
 > **Fiel ao Bases (DEC-85):** o filtro se comporta como o do Bases, inclusive nos casos estranhos (seção 5).
-> **O que manda:** a especificação (`docs/especificacao.md`, seção 7) e as decisões D-059, D-085 e D-086 (`docs/decisoes.md`). Este manual só ensina; se ele e a especificação discordarem, vale a especificação.
+> **O que manda:** a especificação (`docs/especificacao.md`, seção 7) e as decisões D-059, D-085, D-086 e D-093 (`docs/decisoes.md`). Este manual só ensina; se ele e a especificação discordarem, vale a especificação.
 > **Os exemplos** usam um CSV inventado, `Eventos.csv`, com as colunas `Data`, `Tipo`, `Cidade`, `Status`, `Nota`, `Tags` (uma lista) e `Contato` (um link).
 
 ---
@@ -111,7 +111,7 @@ filters:
 
 **Regra do recuo:** cada nível entra mais para a direita que o de cima. Dois espaços por nível é o costume. O tab e o espaço copiado de uma página também valem: o tabulae troca por espaço antes de ler.
 
-O filtro do bloco vale **junto** com o filtro da visualização (`view:`), nunca no lugar dele.
+O filtro do bloco vale **junto** com o filtro da visualização (`view:`), nunca no lugar dele. O filtro da visualização, montado no arquivo aberto (menu da coluna: "Filtrar por esta coluna…", "Filtrar pelo valor desta célula", "Editar o filtro…"), é a mesma linguagem, e "Editar o filtro…" mostra o mesmo YAML deste `filters:` (DEC-89, D-093).
 
 ---
 

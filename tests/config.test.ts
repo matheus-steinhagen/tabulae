@@ -9,6 +9,7 @@ import {
   moveColumn, parseConfig, renameColumnInCsv, rowHeightFactor, setCardOptions, setFollow, setGroupBy, setGroupOrder, setKanbanOptions, setListOptions, setRowHeight, setViewType, renameCsv, renameView, saveViewAs, serialize, setWidth, showAll, viewConfig, viewNames, widthOf, SCHEMA,
   addView, columnOrder, defaultView, freeViewName, hideAll, moveView, setColumnOrder, setShown, viewOrder,
 } from "../src/view/config.js";
+import type { FilterValue } from "../src/view/expr.js";
 
 /** O exemplo da versão 1 (VIS-06), feito pelas mesmas funções do plugin. */
 function exampleConfig(): Record<string, unknown> {
@@ -22,7 +23,7 @@ function exampleConfig(): Record<string, unknown> {
   saveViewAs(books, "", "Lendo");
   const reading = viewConfig(config, "Pasta/Livros.csv", "Lendo");
   reading.sort = [{ column: "status", values: ["lendo", "a ler", "lido"] }];
-  reading.filter = { all: [{ field: "status", op: "ne", value: "lido" }, { any: [{ field: "ano", op: "gte", value: "1960" }, { not: { field: "tags", op: "contains", value: "classico" } }] }] };
+  reading.filter = { and: ['status != "lido"', { or: ["ano >= 1960", { not: ['tags.contains("classico")'] }] }] };
   return serialize(config);
 }
 
@@ -33,7 +34,7 @@ function invalidExample(): Record<string, unknown> {
   return {
     schema: SCHEMA,
     csvs: {
-      "Pasta/Livros.csv": { formulas: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: { field: "ano", op: "between", value: "1" } } } },
+      "Pasta/Livros.csv": { formulas: "status", views: { ...books.views, Quebrada: { columns: "autor", filter: "ano >=" } } },
       "Gastos.csv": 7,
     },
   };
@@ -106,11 +107,23 @@ test("os exemplos do data.json no repositório são os gerados pelo código", ()
   }
 });
 
+test("o filtro é o do Bases; o formato antigo, ou a expressão não entendida, vai para a quarentena, sem conversão (D-093)", () => {
+  const view = (filter: unknown) => ({ schema: SCHEMA, csvs: { "D.csv": { views: { "": { columns: [], hidden: [], sort: [], filter } } } }, quarantine: [] });
+  const ok = parseConfig(view({ or: ['Status == "feito"', { not: ["valor > 10"] }] }));
+  assert.deepEqual(ok.problems, []);
+  assert.deepEqual(ok.config.csvs["D.csv"]!.views[""]!.filter, { or: ['Status == "feito"', { not: ["valor > 10"] }] });
+  for (const old of [{ field: "status", op: "eq", value: "feito" }, { all: [{ field: "ano", op: "gte", value: "1960" }] }, "status ==", { and: "x", or: "y" }]) {
+    const bad = parseConfig(view(old));
+    assert.deepEqual(bad.problems, ["D.csv"], JSON.stringify(old));
+    assert.equal(bad.config.quarantine.length, 1);
+  }
+});
+
 test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro, rodapé, fórmulas (D-040)", () => {
   const csv = {
     formulas: [{ name: "dobro", formula: "[@autor]&[@ano]*2" }],
     views: {
-      "": { columns: [{ name: "autor", width: 200 }, { name: "ano" }], hidden: ["autor"], sort: [{ column: "autor", desc: true }], filter: { all: [{ field: "autor", op: "eq" as const, value: "X" }, { not: { field: "ano", op: "exists" as const, value: true } }] }, footer: { autor: "COUNTA([autor])" } },
+      "": { columns: [{ name: "autor", width: 200 }, { name: "ano" }], hidden: ["autor"], sort: [{ column: "autor", desc: true }], filter: { and: ['autor == "autor"', { not: ["!ano"] }] } as FilterValue | null, footer: { autor: "COUNTA([autor])" } },
       Outra: { columns: [], hidden: [], sort: [], filter: null },
     },
   };
@@ -119,7 +132,7 @@ test("trocar uma coluna em toda a configuração do CSV: visualizações, filtro
   assert.deepEqual(v.columns, [{ name: "escritor", width: 200 }, { name: "ano" }]);
   assert.deepEqual(v.hidden, ["escritor"]);
   assert.deepEqual(v.sort, [{ column: "escritor", desc: true }]);
-  assert.deepEqual(v.filter, { all: [{ field: "escritor", op: "eq", value: "X" }, { not: { field: "ano", op: "exists", value: true } }] });
+  assert.deepEqual(v.filter, { and: ['escritor == "autor"', { not: ["!ano"] }] }, "o texto entre aspas fica (D-093)");
   assert.deepEqual(v.footer, { escritor: "COUNTA([escritor])" });
   assert.equal(csv.formulas[0]!.formula, "[@escritor]&[@ano]*2");
   assert.equal(renameColumnInCsv(csv, "autor", "outro"), false, "nada cita mais a antiga");

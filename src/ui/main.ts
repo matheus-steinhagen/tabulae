@@ -32,7 +32,7 @@
  *   quem só lê (o bloco e a prévia); o modify, delete, create e rename de um
  *   .csv a descartam; uma mudança da configuração redesenha também os blocos.
  * - "Abrir o CSV do bloco sob o cursor" abre a grade na visualização do
- *   bloco (D-031).
+ *   bloco (D-089).
  * - A medição não é do plugin: fica no bench (npm run bench, D-092).
  * - O create, delete e rename de qualquer arquivo redesenham as grades e os
  *   blocos abertos, juntos numa rajada de RELINK_MS, para o [[link]] de um
@@ -46,7 +46,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-025, D-026, D-031, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-025, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:
@@ -226,7 +226,7 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     }
   }
 
-  /** Abre o CSV numa aba, na visualização pedida ("" é a padrão, D-031). */
+  /** Abre o CSV numa aba, na visualização pedida ("" é a padrão, D-089). */
   private openCsv(file: TFile, view: string): Promise<void> {
     return this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false);
   }

@@ -37,10 +37,11 @@
  *   a coluna entra (dropMarks). No bloco, nenhum dos dois.
  * - notice(tabela) avisa as colunas novas e sumidas desde a leitura
  *   anterior (GRD-11): a nova fica destacada (isNew); a sumida que a
- *   configuração cita abre a escolha de apontar para outra coluna (D-040).
+ *   configuração cita (também nas expressões do filtro, view/project,
+ *   citedColumns) abre a escolha de apontar para outra coluna (D-040, D-093).
  *
  * DEPENDÊNCIAS
- * Pode importar: data/session, data/table, grid/navigation, view/config, view/match, view/project, formula/syntax, ui/locale, ui/modals, ui/types
+ * Pode importar: data/session, data/table, grid/navigation, view/config, view/project, formula/syntax, ui/locale, ui/modals, ui/types
  * Não pode importar: data/csv, ui/grid, ui/main
  *
  * TESTES
@@ -48,7 +49,7 @@
  * testados (session, config, project).
  *
  * REFERÊNCIAS
- * Especificação, seções 2.6, 4.2 e 8. D-040, D-041, D-066, D-067, D-077, D-081, D-082, D-083, D-087, D-089, D-091.
+ * Especificação, seções 2.6, 4.2 e 8. D-040, D-041, D-066, D-067, D-077, D-081, D-082, D-083, D-087, D-089, D-091, D-093.
  *
  * NOTAS PARA IA
  * O ColumnHost é feito de funções, para a grade continuar com o estado
@@ -66,7 +67,6 @@ import {
   columnOrder, hideAll, hideColumn, moveColumn, removeFormula, renameColumnInCsv, setColumnOrder, setShown, setWidth, showAll,
   type csvConfig, type FormulaColumn, type ViewConfig,
 } from "../view/config.js";
-import { filterFields } from "../view/match.js";
 import { citedColumns, columnChanges, columnChoices, type DisplayColumn, type Projection } from "../view/project.js";
 import { references } from "../formula/syntax.js";
 import { errorText, t } from "./locale.js";
@@ -164,7 +164,7 @@ export class ColumnActions {
     const csv = this.g.csv();
     if (before === null) return;
     const view = this.g.readView();
-    const changes = columnChanges(before, table.columns, citedColumns(view, filterFields(view.filter)));
+    const changes = columnChanges(before, table.columns, citedColumns(view));
     for (const column of changes.added) {
       const filled = table.values[table.columns.indexOf(column)]!.filter((v) => v !== "").length;
       this.newColumns.add(column);

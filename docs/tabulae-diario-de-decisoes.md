@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.33 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.34 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -308,6 +308,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-86 | **A ordem das colunas se muda clicando e arrastando o cabeçalho, e muda também no CSV**, não só na visualização. Decisão do Stein, 2026-12-21 |
 | DEC-87 | **O bloco ```tabulae edita os dados**, com a mesma grade do arquivo aberto (a opção A), e não só uma edição de célula; junto, a divisão do `gridView.ts` (P-34). Decisão do Stein, 2026-12-21 |
 | DEC-88 | **O bloco é só o conteúdo, sem a barra e sem configurar a visualização**: a visualização se escolhe no YAML (`view:`), entre as que a pessoa já configurou no arquivo. Decisão do Stein, 2026-12-21 |
+| DEC-89 | **Um filtro só, o do Bases** ("Unificar no do Bases"): o filtro da grade, montado pelo menu da coluna e guardado na visualização, passa a ser o mesmo do bloco (DEC-84), as expressões e o `and`/`or`/`not` do Bases; o filtro próprio da grade sai. Consequências aceitas: a comparação segue o Bases, com acentos e maiúsculas (`Status == "feito"` deixa de pegar `Feito`); o período anual ("de 18/12 a 05/01") sai; os filtros já guardados nas visualizações vão para a quarentena, sem conversão. Decisão do Stein, 2026-12-22 (revisão geral) |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -771,3 +772,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.31 | 2026-12-21 | DEC-83: o link em qualquer valor, apagado quando a nota não existe |
 | 1.32 | 2026-12-21 | DEC-84: o filtro do bloco é o do Bases |
 | 1.33 | 2026-12-21 | DEC-85: o mais fiel possível ao Bases; DEC-86: arrastar a coluna muda o CSV; DEC-87: o bloco edita; DEC-88: o bloco é só o conteúdo |
+| 1.34 | 2026-12-22 | DEC-89: um filtro só, o do Bases |

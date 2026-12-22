@@ -61,25 +61,15 @@
             }
           ],
           "filter": {
-            "all": [
+            "and": [
+              "status != \"lido\"",
               {
-                "field": "status",
-                "op": "ne",
-                "value": "lido"
-              },
-              {
-                "any": [
+                "or": [
+                  "ano >= 1960",
                   {
-                    "field": "ano",
-                    "op": "gte",
-                    "value": "1960"
-                  },
-                  {
-                    "not": {
-                      "field": "tags",
-                      "op": "contains",
-                      "value": "classico"
-                    }
+                    "not": [
+                      "tags.contains(\"classico\")"
+                    ]
                   }
                 ]
               }
@@ -88,11 +78,7 @@
         },
         "Quebrada": {
           "columns": "autor",
-          "filter": {
-            "field": "ano",
-            "op": "between",
-            "value": "1"
-          }
+          "filter": "ano >="
         }
       }
     },

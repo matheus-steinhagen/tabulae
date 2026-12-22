@@ -14,8 +14,9 @@
  * CONTRATO
  * - project(table, view, fórmulas, textoDaFórmula, opções) devolve
  *   { rows, columns, prefix, shown, matched, groups, lines, lineOf }: rows
- *   são os índices de linha da tabela que passam no filtro, no teste a mais
- *   (options.where, o filtro do bloco) e na busca
+ *   são os índices de linha da tabela que passam no filtro (options.where:
+ *   o da visualização junto com o do bloco, montado por quem chama com
+ *   view/embed, filterWhere, D-093) e na busca
  *   (opções.search, sem acentos nem maiúsculas, em qualquer coluna mostrada:
  *   o Search do Bases), na ordem da visualização, até o limite (view.limit),
  *   sem as dos grupos recolhidos (opções.collapsed); shown tem também essas;
@@ -28,24 +29,24 @@
  *   os grupos delas (D-057). Cada grupo traz members, as linhas dele; columns são as colunas
  *   mostradas ({ name, file, formula, width }: file -1 fora do arquivo;
  *   formula, o índice da coluna de fórmula, ou -1); prefix são as posições
- *   acumuladas das larguras. O filtro e a ordem veem o texto calculado de
- *   uma coluna de fórmula, como o mostrado.
- * - O filtro vê a lista como lista, o texto como texto e nada (undefined)
- *   numa coluna que não existe; a ordem vê o texto da célula como o arquivo
- *   o tem (a lista em JSON), vazio numa coluna que não existe.
+ *   acumuladas das larguras. A ordem vê o texto calculado de uma coluna de
+ *   fórmula, como o mostrado, e o texto da célula como o arquivo o tem (a
+ *   lista em JSON), vazio numa coluna que não existe.
  * - findNext(table, projection, texto, de, para trás, textoDaFórmula)
  *   procura, sem acentos nem maiúsculas, o mesmo texto que a busca da barra
  *   vê em cada célula mostrada (o mostrado, o do arquivo, cada item de uma
  *   lista e o calculado de uma coluna de fórmula, D-077), da célula
  *   seguinte em diante, linha por linha, dando a volta; null se não há.
  * - columnChanges(antes, depois, citadas) devolve as colunas novas e as
- *   sumidas (e, das sumidas, as que a visualização cita).
+ *   sumidas (e, das sumidas, as que a visualização cita); citedColumns(view)
+ *   são as citadas: na ordem, nas larguras, na ordem das linhas e no filtro
+ *   (view/expr, filterColumns).
  * - columnChoices(antes, agora, sumida) são as colunas de agora para onde
  *   apontar a citação de uma coluna sumida: a que ficou no lugar dela, se é
  *   nova (a renomeada), depois as outras novas, depois as demais (D-040).
  *
  * DEPENDÊNCIAS
- * Pode importar: data/csv, data/table, view/config, view/match, view/sort
+ * Pode importar: data/csv, data/table, view/config, view/expr, view/sort
  * Não pode importar: obsidian
  *
  * TESTES
@@ -53,7 +54,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 2, 3, 4, 7 e 8) e 6.2. D-023, D-024,
- * D-030, D-040, D-052, D-057, D-077, D-086.
+ * D-030, D-040, D-052, D-057, D-077, D-093.
  *
  * NOTAS PARA IA
  * A projeção é refeita a cada leitura e a cada mudança da visualização; com 30 mil
@@ -69,7 +70,7 @@
 import { normalize } from "../data/csv.js";
 import { cellSource, listOf, rowCount, type Table } from "../data/table.js";
 import { displayColumns, widthOf, type ViewConfig } from "./config.js";
-import { matches, type FieldValue } from "./match.js";
+import { filterColumns } from "./expr.js";
 import { sortRows } from "./sort.js";
 
 export interface DisplayColumn {
@@ -116,19 +117,13 @@ interface ProjectOptions {
   search?: string;
   /** Os grupos recolhidos, pela chave. */
   collapsed?: ReadonlySet<string>;
-  /** Um teste a mais de cada linha, junto (E) com o filtro da visualização: o filtro do bloco (D-086). */
+  /** O teste de cada linha: o filtro da visualização junto com o do bloco, já montado (view/embed, filterWhere; D-093). */
   where?: (row: number) => boolean;
 }
 
 interface Position {
   row: number;
   col: number;
-}
-
-function fieldValue(table: Table, row: number, field: string): FieldValue {
-  const col = table.columns.indexOf(field);
-  if (col < 0) return undefined;
-  return listOf(table, row, col) ?? table.values[col]![row];
 }
 
 function sortText(table: Table, row: number, column: string): string {
@@ -151,8 +146,7 @@ export function project(
     const k = table.columns.includes(field) ? -1 : formulas.indexOf(field);
     return k < 0 ? undefined : formulaText(row, k);
   };
-  const byView = view.filter === null ? all : all.filter((row) => matches(view.filter, (field) => fieldValue(table, row, field) ?? formulaOf(row, field)));
-  const filtered = options.where ? byView.filter(options.where) : byView;
+  const filtered = options.where ? all.filter(options.where) : all;
   const columns = displayColumns(view, table.columns, formulas).map((name) => {
     const file = table.columns.indexOf(name);
     return { name, file, formula: file < 0 ? formulas.indexOf(name) : -1, width: widthOf(view, name) };
@@ -262,8 +256,8 @@ export function columnChanges(before: readonly string[], after: readonly string[
 }
 
 /** As colunas que a visualização cita: na ordem, nas larguras, na ordem das linhas e no filtro. */
-export function citedColumns(view: ViewConfig, filterFields: readonly string[]): string[] {
-  return [...new Set([...view.columns.map((c) => c.name), ...view.sort.map((k) => k.column), ...filterFields])];
+export function citedColumns(view: ViewConfig): string[] {
+  return [...new Set([...view.columns.map((c) => c.name), ...view.sort.map((k) => k.column), ...filterColumns(view.filter)])];
 }
 
 export function columnChoices(before: readonly string[], now: readonly string[], column: string): string[] {

@@ -1,7 +1,7 @@
 // O bloco ```tabulae (especificação 7; EMB-01; D-031; DEC-84, D-086).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockWhere, linkAt, readBlock, splitLink, untab, viewOfSubpath } from "../src/view/embed.js";
+import { filterWhere, linkAt, readBlock, splitLink, untab, viewOfSubpath } from "../src/view/embed.js";
 import { ExprError, type ExprHost } from "../src/view/expr.js";
 import { tableOf } from "./tables.js";
 
@@ -15,7 +15,7 @@ test("lê as chaves do YAML; o filters é o do Bases", () => {
   assert.deepEqual(r.block.columns, ["autor", "ano"]);
   assert.equal(r.block.limit, 5);
   const table = tableOf(["autor", "ano"], [{ autor: "Ana", ano: "1970" }, { autor: "Bia", ano: "1950" }, { autor: "Caio", ano: "1990" }]);
-  const where = blockWhere(r.block.filters!, table, [], () => "", () => null, null, host);
+  const where = filterWhere(r.block.filters!, table, [], () => "", () => null, null, host);
   assert.deepEqual([0, 1, 2].filter(where), [0]);
   const listed = readBlock({ source: "Livros.csv", columns: ["autor", "ano"] });
   assert.ok(listed.kind === "ok");
@@ -33,15 +33,15 @@ test("a coluna de fórmula e o tipo da coluna entram no filtro", () => {
   const table = tableOf(["dia"], [{ dia: "2026-09-15" }, { dia: "2026-08-01" }]);
   const r = readBlock({ source: "X", filters: ["dia >= \"2026-09-01\"", "dobro > 3"] });
   assert.ok(r.kind === "ok");
-  const where = blockWhere(r.block.filters!, table, ["dobro"], (row) => String((row + 2) * 2), (c) => (c === "dia" ? "date" : null), null, host);
+  const where = filterWhere(r.block.filters!, table, ["dobro"], (row) => String((row + 2) * 2), (c) => (c === "dia" ? "date" : null), null, host);
   assert.deepEqual([0, 1].filter(where), [0]);
   const missing = readBlock({ source: "X", filters: "nada == 1" });
   assert.ok(missing.kind === "ok");
-  const none = blockWhere(missing.block.filters!, table, [], () => "", () => null, null, host);
+  const none = filterWhere(missing.block.filters!, table, [], () => "", () => null, null, host);
   assert.equal(none(0), false, "a coluna que não existe é null, como no Bases");
   const wrong = readBlock({ source: "X", filters: "dia.nada()" });
   assert.ok(wrong.kind === "ok");
-  const bad = blockWhere(wrong.block.filters!, table, [], () => "", () => "date", null, host);
+  const bad = filterWhere(wrong.block.filters!, table, [], () => "", () => "date", null, host);
   assert.throws(() => bad(0), (e: unknown) => e instanceof ExprError && e.code === "unknown_method");
 });
 

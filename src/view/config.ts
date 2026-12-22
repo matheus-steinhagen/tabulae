@@ -33,7 +33,13 @@
  *   configuração do CSV: em cada visualização (ordem, larguras, escondidas,
  *   ordem das linhas, filtro, rodapé, inclusive dentro das fórmulas do
  *   rodapé, e o agrupamento), nas colunas de fórmula (o nome e a fórmula); devolve
- *   se algo mudou (D-040).
+ *   se algo mudou (D-040). No filtro, troca a coluna nas expressões
+ *   (view/expr, renameInFilter), nunca dentro de um texto entre aspas.
+ * - view.filter é o filtro do Bases como o YAML do bloco o escreve (uma
+ *   expressão, uma lista ou { and | or | not: [...] }), conferido por
+ *   compileFilter; o que não compila (também o formato antigo, de field e
+ *   op) põe a visualização de quarentena, sem conversão (D-093).
+ *   viewFilter(view) o compila, uma vez por desenho.
  * - csv.formulas: [{ name, formula }], a fórmula na forma canônica (FOR-03,
  *   FOR-06); view.footer: { coluna: fórmula canônica } (DEC-22).
  * - view.groupOrder: a ordem manual dos grupos (null é o sem valor; o valor
@@ -71,7 +77,7 @@
  *   e se apaga como as outras, e só a última que sobra não se apaga (D-068).
  *
  * DEPENDÊNCIAS
- * Pode importar: view/match, view/sort, view/cards, formula/syntax
+ * Pode importar: view/expr, view/sort, view/cards, formula/syntax
  * Não pode importar: obsidian
  *
  * TESTES
@@ -80,7 +86,7 @@
  * REFERÊNCIAS
  * Especificação, seções 4.2 (itens 1, 2, 5 e 6), 4.4 e 6.2. D-021, D-022,
  * D-030, D-040, D-052, D-053, D-054, D-055, D-056, D-057, D-061, D-062, D-066,
- * D-067, D-068, D-078.
+ * D-067, D-068, D-078, D-093.
  *
  * NOTAS PARA IA
  * Um campo novo numa visualização é uma versão nova do esquema só se o plugin
@@ -103,7 +109,7 @@
  *   os exemplos (P-10). Status: ativa.
  */
 
-import { isValidFilter, type Filter } from "./match.js";
+import { compileFilter, renameInFilter, type Filter, type FilterValue } from "./expr.js";
 import { isValidSortKey, type SortKey } from "./sort.js";
 import { CARD_DEFAULTS, CARD_LIMITS, KANBAN_DEFAULTS, KANBAN_LIMITS, LIST_DEFAULTS } from "./cards.js";
 import { renameExternal, renameReference, SYNTAX_VERSION, type Reference } from "../formula/syntax.js";
@@ -122,7 +128,8 @@ export interface ViewConfig {
   columns: ColumnSetting[];
   hidden: string[];
   sort: SortKey[];
-  filter: Filter | null;
+  /** O filtro do Bases, como o YAML do bloco o escreve (D-093). */
+  filter: FilterValue | null;
   footer?: Record<string, string>;
   /** Agrupar por uma coluna (o groupBy do Bases, D-052). */
   groupBy?: GroupBy;
@@ -249,6 +256,13 @@ export function emptyView(): ViewConfig {
   return { columns: [], hidden: [], sort: [], filter: null };
 }
 
+/** O filtro da visualização, compilado uma vez por desenho (a configuração já o conferiu); null sem filtro. */
+export function viewFilter(view: ViewConfig): Filter | null {
+  if (view.filter === null) return null;
+  const compiled = compileFilter(view.filter);
+  return compiled.kind === "ok" ? compiled.filter : null;
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
@@ -279,7 +293,7 @@ function parseView(raw: unknown): ViewConfig | null {
   const filter = raw.filter ?? null;
   if (!Array.isArray(columns) || !columns.every((c) => isObject(c) && typeof c.name === "string")) return null;
   if (!isStringList(hidden) || !Array.isArray(sort) || !sort.every(isValidSortKey)) return null;
-  if (filter !== null && !isValidFilter(filter)) return null;
+  if (filter !== null && compileFilter(filter).kind !== "ok") return null;
   const footer = raw.footer;
   if (footer !== undefined && !(isObject(footer) && Object.values(footer).every((v) => typeof v === "string"))) return null;
   const groupBy = raw.groupBy;
@@ -293,7 +307,7 @@ function parseView(raw: unknown): ViewConfig | null {
     }),
     hidden: [...hidden],
     sort: sort.map((k: SortKey) => ({ column: k.column, ...(k.desc ? { desc: true } : {}), ...(k.values ? { values: [...k.values] } : {}) })),
-    filter: filter as Filter | null,
+    filter: filter === null ? null : structuredClone(filter as FilterValue),
     ...(footer && Object.keys(footer).length > 0 ? { footer: { ...(footer as Record<string, string>) } } : {}),
     ...(groupBy ? { groupBy: { property: groupBy.property as string, direction: groupBy.direction as "ASC" | "DESC" } } : {}),
     ...(groupBy && groupOrder !== undefined ? { groupOrder: [...(groupOrder as (string | null)[])] } : {}),
@@ -509,17 +523,11 @@ export function setFooter(view: ViewConfig, column: string, formula: string | nu
 export function renameColumnInCsv(csv: CsvConfig, from: string, to: string): boolean {
   const before = JSON.stringify(csv);
   const name = (c: string) => (c === from ? to : c);
-  const renameFilter = (f: Filter): Filter => {
-    if ("all" in f) return { all: f.all.map(renameFilter) };
-    if ("any" in f) return { any: f.any.map(renameFilter) };
-    if ("not" in f) return { not: renameFilter(f.not) };
-    return { ...f, field: name(f.field) };
-  };
   for (const view of Object.values(csv.views)) {
     view.columns = view.columns.map((c) => ({ ...c, name: name(c.name) }));
     view.hidden = view.hidden.map(name);
     view.sort = view.sort.map((k) => ({ ...k, column: name(k.column) }));
-    if (view.filter) view.filter = renameFilter(view.filter);
+    if (view.filter !== null) view.filter = renameInFilter(view.filter, from, to);
     if (view.footer) view.footer = Object.fromEntries(Object.entries(view.footer).map(([c, f]) => [name(c), renameReference(f, from, to)]));
     if (view.groupBy) view.groupBy = { ...view.groupBy, property: name(view.groupBy.property) };
     if (view.image) view.image = name(view.image);

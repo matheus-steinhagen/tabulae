@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { translate, translateCount } from "../src/i18n/i18n.js";
-import { OPS } from "../src/view/match.js";
 
 const ROOT = process.cwd();
 const messages = JSON.parse(readFileSync(join(ROOT, "locale/pt-BR.json"), "utf8")) as Record<string, string>;
@@ -49,7 +48,6 @@ test("toda chave usada em src/ existe no locale", () => {
   assert.ok(ids.length > 0, "GRID_ACTIONS achado em src/ui/grid.ts");
   assert.equal(ids.length, (actions.match(/\(g\) =>/g) ?? []).length, "todo id de GRID_ACTIONS lido");
   for (const id of [...ids, "column_menu"]) assert.ok(`command.${id}` in messages, `command.${id}`);
-  for (const op of OPS) assert.ok(`filter.op.${op}` in messages, `filter.op.${op}`);
   for (const name of SUPPORTED) assert.ok(`function.${name.toLowerCase()}` in messages, `function.${name.toLowerCase()} (nome da função no locale)`);
   // Os motivos de um filtro do bloco não entendido (view/expr) e as recusas do bloco (view/embed), montados em tempo de execução.
   for (const m of readFileSync(join(ROOT, "src/view/expr.ts"), "utf8").matchAll(/ExprError\("([a-z_]+)"/g)) assert.ok(`expr.${m[1]}` in messages, `expr.${m[1]}`);
