@@ -1,6 +1,6 @@
 # tabulae — Diário de Decisões Consolidado
 
-> **Versão do documento:** 1.36 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
+> **Versão do documento:** 1.37 (consolidado) · **Criado em:** 2026-11-11 · **Encerrado em:** 2026-11-11 · **Autor e decisor:** Stein · **Juiz/consolidador:** Claude
 > **Idioma do documento:** PT-BR (identificadores de código em inglês)
 > **O que é:** o diário de decisões do tabulae, o plugin do Obsidian que abre, mostra e edita os CSVs da vault. Foi **vivo** de 2026-11-11 até a v0.10: oito rodadas de revisão por sete famílias de modelo, cada uma com uma persona, consolidadas por um juiz. As rodadas foram encerradas pelo Stein; **deixou de ser vivo**. Junta os tópicos do diário e os do relatório consolidado, todos trabalhados.
 > **Precedência:** ainda não há especificação. As regras do ecossistema (seção 3) valem acima de tudo; depois, as regras invioláveis (seção 4, DEC-39); depois, as decisões do autor (seção 5); depois, as decisões técnicas do juiz (DEC-25). Quando houver `docs/especificacao.md`, ela manda no que construir, e este diário explica a origem.
@@ -252,7 +252,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-30 | A ordem de linhas lembrada é uma **regra de ordenação**, sem coluna técnica no CSV (resposta à Q-10) |
 | DEC-31 | Com o `.~lock` do LibreOffice, a grade abre **só para leitura**, com "editar assim mesmo" (Q-09) |
 | DEC-32 | O **arquivo derivado** (`.xlsx`, `.ods` exportado) é gravado pelo tabulae; o CSV continua do incisa (Q-08) |
-| DEC-33 | O **fechamento verificável** fica para depois da v1 (P-03, Q-12) |
+| DEC-33 | O **fechamento verificável** fica para depois da v1 (P-03, Q-12) **Revogada → DEC-92.** |
 | DEC-34 | Na v1, a referência a outro CSV é só a uma **coluna inteira**; a uma célula, depois (P-04, Q-11) |
 | DEC-35 | A **visualização de cartões** fica para depois da v1 (P-05, Q-13) |
 | DEC-36 | A DEC-23 continua: **não há link para uma linha** (Q-14). **Substituída pela DEC-47** |
@@ -311,6 +311,7 @@ Todas de 2026-11-11, `aceito`.
 | DEC-89 | **Um filtro só, o do Bases** ("Unificar no do Bases"): o filtro da grade, montado pelo menu da coluna e guardado na visualização, passa a ser o mesmo do bloco (DEC-84), as expressões e o `and`/`or`/`not` do Bases; o filtro próprio da grade sai. Consequências aceitas: a comparação segue o Bases, com acentos e maiúsculas (`Status == "feito"` deixa de pegar `Feito`); o período anual ("de 18/12 a 05/01") sai; os filtros já guardados nas visualizações vão para a quarentena, sem conversão. Decisão do Stein, 2026-12-22 (revisão geral) |
 | DEC-90 | **O livro de pendências guarda só o que um editor de planilhas tem** ("mantenha na lista apenas pendências que correspondam a um aplicativo de edição de planilhas"; exemplo do Stein: "é uma funcionalidade que se encontra no LibreOffice ou Excel?"). Saem, descartadas: a P-10 (migrar os exemplos do `data.json` entre versões, que também contraria a regra de nunca ter retrocompatibilidade) e a P-11 (o link para uma linha, `[[Livros.csv#@Duna]]`; revoga a DEC-47 e o `#` para a linha da DEC-48). O `[[Livros.csv#Nome]]` segue abrindo a visualização "Nome". Decisão do Stein, 2026-12-22 |
 | DEC-91 | **A P-04 fica só com a coluna de fórmula de outro CSV** ("pode implementar a P-04 só com a coluna de fórmula"). Quem cita `Câmbio[taxa]` vê também as colunas de fórmula de `Câmbio`, e a mudança lá recalcula aqui. Não entram o endereço de uma célula de outro CSV (`Compras[@valor]`), porque a busca pela chave com o `PROCX` já faz isso sem quebrar ao reordenar, nem a fórmula dentro de uma célula avulsa, porque o CSV continua texto puro. Decisão do Stein, 2026-12-22 |
+| DEC-92 | **A P-03, o fechamento verificável, é descartada** ("pode descartar a P-03"). Pela régua da DEC-90: o Bases não tem registro de alterações, e o LibreOffice e o Excel não têm um fechamento por período (o mais próximo, "Rastrear alterações", é outra coisa). O valor antigo fica com o desfazer da sessão e com a recuperação de arquivos do próprio Obsidian. Revoga a DEC-33. Decisão do Stein, 2026-12-22 |
 
 **Notas do juiz sobre as decisões** (decididas sob elas):
 - **DEC-10, a regra de ordenação:** a ordem "na mão" vem de graça com uma coluna comum (`prioridade`); a regra aceita uma **lista de valores** (`alta, média, baixa`). Os detalhes estão na GRD-07.
@@ -701,7 +702,7 @@ As Q-01 a Q-22 foram respondidas pelo Stein: são as DEC-25 a DEC-44 (seção 5)
 | GRA-08 | "O que mudou desde a última abertura": hashes por máquina no armazenamento local; linhas novas e alteradas destacadas, com "próxima/anterior alterada"; quem mudou depende do G-163 **Rodada 8 (decidido, juiz):** ao abrir, um resumo discreto ("4 linhas mudaram desde a sua última abertura") que filtra a visualização para elas; o que mudou vem dos hashes de linha, quem mudou do `op.history` ("de fora" quando não houver). Continua por máquina: o que conta é o que se viu nesta máquina, e o `data.json` daria conflito no Syncthing. | os hashes de toda leitura | decidido (juiz) |
 | GRA-09 | **O LibreOffice como oráculo:** sem interface, calcula a bateria (ARQ-09) e o exportado (FOR-05); a DEC-26 vira teste automático; por macro Python (S-16) | o LibreOffice 26.8 | decidido (juiz) |
 | GRA-10 | A configuração relida quando o Syncthing troca o `data.json` (VIS-04) | `onExternalSettingsChange` (F-01) | `medir` |
-| GRA-11 | O fechamento verificável de um período | os hashes de linha | adiado (DEC-33, P-03) |
+| GRA-11 | O fechamento verificável de um período | os hashes de linha | adiado (DEC-33, P-03); descartado (DEC-92) |
 | GRA-12 | O número com procedência: "copiar com procedência" (`média = 0,4237 (n = 720; 720 de 720 linhas; filtro: status = pago; leitura 14:02; arquivo a1b2c3)`), com o filtro e o escopo da visualização | o motor, a leitura, o incisa (o hash: G-163) | decidido (juiz) |
 | GRA-13 | A prévia de um CSV ao passar o mouse sobre `[[Compras.csv]]`: as primeiras linhas da visualização padrão; pelo teclado, um comando sobre o link sob o cursor | `registerHoverLinkSource`, `HoverPopover` (verificar se a prévia de página chama o plugin para `.csv`); usa a leitura em memória quando houver, e diz se está desatualizada | decidido (juiz) |
 | GRA-14 | **Tudo pelo teclado sem código de atalho próprio** (v0.7): os comandos com atalho configurável (GRD-01), o modal difuso de "Abrir visualização…" e "Ir para a linha" (GRD-10), a visualização de cada painel lembrada pelo estado da folha | `addCommand`, `FuzzySuggestModal`, `getState`/`setState` | decidido (juiz) |
@@ -777,3 +778,4 @@ Rejeitados (com o motivo, para não voltarem): a busca global do Obsidian (sem A
 | 1.34 | 2026-12-22 | DEC-89: um filtro só, o do Bases |
 | 1.35 | 2026-12-22 | DEC-90: o livro de pendências só com o que um editor de planilhas tem; P-10 e P-11 descartadas |
 | 1.36 | 2026-12-22 | DEC-91: a P-04 só com a coluna de fórmula de outro CSV |
+| 1.37 | 2026-12-22 | DEC-92: a P-03 descartada |
