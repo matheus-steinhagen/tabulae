@@ -348,7 +348,7 @@ Contas que o CSV não guarda: um total por linha, uma soma no pé da coluna, com
 | 5 | **O motor**, HyperFormula 3.5.0, num módulo só, e **a bateria contra o LibreOffice** (seção 6.4) | ARQ-09, GRA-09, VAL-06; D-029 |
 | 6 | **O valor completo** de uma célula de fórmula ("Valor completo da fórmula", comando e menu): o número sem o arredondamento da tela | VAL-06; D-043 |
 | 7 | **A imagem na tabela:** a coluna de fórmula `=IMAGEM([@capa])` desenha a imagem que o texto aponta (um caminho da vault, um link `[[…]]` ou uma URL), com as regras do `image()` do Bases; `IMAGEM` vale só como a fórmula inteira e fica fora da bateria | DEC-52, DEC-54; D-051 |
-| 8 | **A exportação com as fórmulas**: "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam `<nome do CSV>.fods` ou `.xlsx` ao lado do CSV, com os valores na ordem do arquivo, as fórmulas vivas em `A1`, as linhas fora da visualização escondidas, o rodapé e uma folha por outro CSV citado | FOR-05, DEC-32, DEC-68; D-065, D-073 |
+| 8 | **A exportação com as fórmulas**: "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam `<nome do CSV>.fods` ou `.xlsx` ao lado do CSV, com os valores na ordem do arquivo, as fórmulas vivas em `A1`, as linhas fora da visualização escondidas, o rodapé e uma folha por outro CSV citado | FOR-05, DEC-32, DEC-68; D-065, D-094 |
 | 9 | **A referência a outro CSV** (`Compras[valor]`, `'Pasta/Compras'[valor]`): na grade, no bloco embutido e na prévia | FOR-04, DEC-67; D-066, D-074 |
 
 ### 6.3 O subconjunto de funções

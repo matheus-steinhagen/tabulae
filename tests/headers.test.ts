@@ -68,7 +68,7 @@ for (const file of sources(join(ROOT, "src"))) {
     const refs = body.slice(body.indexOf("REFERÊNCIAS"), body.indexOf("NOTAS PARA IA"));
     for (const id of refs.match(/D-\d{3}/g) ?? []) {
       assert.ok(decisionStatus.has(id), `${id} existe em docs/decisoes.md`);
-      assert.notEqual(decisionStatus.get(id), "revogada", `${id} não está revogada`);
+      assert.ok(!decisionStatus.get(id)!.startsWith("revogada"), `${id} não está revogada`);
     }
   });
 }

@@ -118,7 +118,7 @@
  *   leitura compartilhada, e recalcula quando ele muda (externals, D-066).
  * - "Exportar com as fórmulas (.fods)" e "(.xlsx)" gravam o derivado ao lado
  *   do CSV, com as fórmulas em A1 (formula/fods, D-065; formula/xlsx, que
- *   carrega a SheetJS só na hora, D-073).
+ *   que grava o zip sozinho, D-094).
  * - Seguir (view.follow): a visualização abre no fim e, no fim, acompanha as
  *   linhas novas; rolar para cima ou editar pausa (shouldFollow, D-061).
  * - Os grupos recolhidos ficam no armazenamento local do Obsidian, por CSV e
@@ -175,9 +175,9 @@
  *
  * REFERÊNCIAS
  * DEC-83, DEC-86, DEC-87, DEC-88, DEC-89. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
- * D-019, D-022, D-023, D-024, D-025, D-027, D-028, D-030,
+ * D-019, D-022, D-023, D-024, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-073, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093, D-094.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -1188,7 +1188,7 @@ export class Grid extends Component {
     await this.exportTo("fods", async (data) => exportFods(data));
   }
 
-  /** A mesma exportação num .xlsx, pela SheetJS (DEC-32, D-073). */
+  /** A mesma exportação num .xlsx (DEC-32, D-094). */
   async exportXlsx(): Promise<void> {
     await this.exportTo("xlsx", async (data) => {
       const { exportXlsx } = await import("../formula/xlsx.js");
@@ -1196,7 +1196,7 @@ export class Grid extends Component {
     });
   }
 
-  /** Grava <nome do CSV>.<extensão> ao lado do CSV, confirmando antes de regravar (D-065, D-073). */
+  /** Grava <nome do CSV>.<extensão> ao lado do CSV, confirmando antes de regravar (D-065, D-094). */
   private async exportTo(extension: string, write: (data: FodsExport) => Promise<string | Uint8Array>): Promise<void> {
     const table = this.table();
     const proj = this.proj;

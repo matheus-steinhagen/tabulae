@@ -39,7 +39,7 @@
  * tests/csv.test.ts e tests/session.test.ts.
  *
  * REFERÊNCIAS
- * Especificação, seção 8.3. D-025, D-035, D-036, D-080.
+ * Especificação, seção 8.3. D-035, D-036, D-080.
  *
  * NOTAS PARA IA
  * A lixeira é a do fileManager.trashFile, que segue a escolha da pessoa nas

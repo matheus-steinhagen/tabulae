@@ -38,7 +38,7 @@
  * tests/table.test.ts
  *
  * REFERÊNCIAS
- * Especificação, seção 8.3. D-047, D-075, D-076, D-079, D-080, D-083.
+ * Especificação, seção 8.3. D-075, D-076, D-079, D-080, D-081, D-083.
  *
  * NOTAS PARA IA
  * A lista vai no arquivo como o json.dumps a escrevia (["a", "b"], com o

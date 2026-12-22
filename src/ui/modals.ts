@@ -72,7 +72,7 @@
  *
  * REFERÊNCIAS
  * Especificação, seções 3.2, 3.5, 4.2 (itens 3, 4, 5 e 8) e 5.2 (itens 1
- * e 4). D-025, D-035, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072, D-093.
+ * e 4). D-035, D-050, D-054, D-055, D-057, D-061, D-067, D-068, D-069, D-070, D-071, D-072, D-080, D-093.
  *
  * NOTAS PARA IA
  * Os textos chegam prontos do chamador (já traduzidos); aqui só os rótulos

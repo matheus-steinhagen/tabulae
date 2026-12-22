@@ -15,7 +15,7 @@
  * arquivo, nunca na da visualização (FOR-05).
  *
  * CONTRATO
- * - cellInput(texto): vazio é null; ^-?\d+(\.\d+)?$ é número; AAAA-MM-DD é
+ * - cellInput(texto): vazio é null; ^-?\d+(\.\d+)?$ é número (se couber no double; senão, texto); AAAA-MM-DD é
  *   data (o texto); o resto é texto, com o apóstrofo na frente, nunca
  *   interpretado (L-01 de formula/engine).
  * - dataCell(texto) e formulaCell(fórmulaA1 | null): as células em XML; a
@@ -26,7 +26,7 @@
  *   fórmula em A1 pelo endereçamento dado) e se vai escondida; belowHeader
  *   desloca as linhas para baixo do cabeçalho; valueCell é o valor do CSV
  *   como célula. O .fods e o .xlsx (formula/xlsx) escrevem as mesmas folhas
- *   (D-073).
+ *   (D-094).
  * - exportFods({ name, header, rows, formulas, footers, hidden })
  *   devolve o documento: a linha 1 é o cabeçalho (header, as colunas do
  *   arquivo, e os nomes das colunas de fórmula); as linhas do arquivo vêm da 2
@@ -47,7 +47,7 @@
  * mesmo dataCell e formulaCell.
  *
  * REFERÊNCIAS
- * D-029, D-065, D-066, D-073.
+ * D-029, D-065, D-066, D-094.
  *
  * NOTAS PARA IA
  * Leve de propósito: o plugin o carrega sem o HyperFormula (formula/engine
@@ -64,7 +64,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function cellInput(text: string): string | number | null {
   if (text === "") return null;
-  if (NUMBER.test(text)) return Number(text);
+  // O número grande demais para o double (Infinity) fica texto: o .xlsx e a planilha não o aceitam.
+  if (NUMBER.test(text) && Number.isFinite(Number(text))) return Number(text);
   if (DATE.test(text)) return text;
   return `'${text}`;
 }
@@ -100,7 +101,7 @@ export interface FodsExport {
   externals?: { name: string; header: string[]; rows: string[][] }[];
 }
 
-/** Uma célula da planilha exportada, antes do formato (.fods ou .xlsx, D-073). */
+/** Uma célula da planilha exportada, antes do formato (.fods ou .xlsx, D-094). */
 export type SheetCell =
   | { kind: "empty" }
   | { kind: "text"; value: string }
@@ -132,7 +133,7 @@ export function belowHeader(base: Addressing): Addressing {
 }
 
 /**
- * As folhas da exportação (D-065, D-073): a do CSV (cabeçalho, linhas na ordem
+ * As folhas da exportação (D-065, D-094): a do CSV (cabeçalho, linhas na ordem
  * do arquivo, as fórmulas em A1 pelo addressing, o rodapé) e uma por outro CSV
  * citado. A fórmula que cita uma coluna que não existe vira o texto #REF!.
  */

@@ -1,5 +1,5 @@
-// A exportação com as fórmulas em .xlsx (FOR-05, DEC-32, D-073): as mesmas
-// folhas do .fods, na forma do Excel; lida de volta pela própria SheetJS.
+// A exportação com as fórmulas em .xlsx (FOR-05, DEC-32, D-094): as mesmas
+// folhas do .fods, na forma do Excel; lida de volta pela SheetJS, só nos testes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { read } from "xlsx";
@@ -37,4 +37,11 @@ test("o cabeçalho, os valores, as fórmulas, a linha escondida, o rodapé e o o
   assert.equal(ws.E2?.f, "SUMIF('Pasta_Cats'!A2:A2,A2,'Pasta_Cats'!B2:B2)");
   assert.equal(ws.A4?.f, "SUBTOTAL(109,A2:A3)");
   assert.equal(ws["!rows"]?.[2]?.hidden, true, "a linha fora da visualização vai escondida");
+});
+
+test("o texto com <, &, aspas, caractere de controle e _xHHHH_ volta igual", async () => {
+  // O \r vai como _x000D_, mas a SheetJS, ao ler, troca o \r\n por \n: fica fora daqui.
+  const value = 'a<b & "c"\u0001 _x0041_';
+  const bytes = await exportXlsx({ name: "T", header: [value], rows: [], formulas: [], footers: {}, hidden: new Set() });
+  assert.equal(read(bytes).Sheets.T!.A1?.v, value);
 });

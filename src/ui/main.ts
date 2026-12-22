@@ -46,7 +46,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-025, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:

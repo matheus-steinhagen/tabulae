@@ -20,10 +20,10 @@
     "@types/node": "22.20.5",
     "esbuild": "0.28.2",
     "obsidian": "1.14.4",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "dependencies": {
-    "hyperformula": "3.5.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "hyperformula": "3.5.0"
   }
 }
