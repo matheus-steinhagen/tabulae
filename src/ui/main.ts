@@ -26,8 +26,9 @@
  *   onExternalSettingsChange; o rename de um .csv dentro do Obsidian leva a
  *   configuração dele junto (VIS-03); uma mudança numa grade redesenha as
  *   outras grades abertas do mesmo CSV.
- * - "Novo CSV…" cria o arquivo vazio na pasta da nota aberta e abre a grade
- *   (D-025); "Converter para UTF-8…" grava o CSV novo ao lado (D-035).
+ * - "Nova planilha" (comando, e o menu de uma pasta na árvore de arquivos) cria
+ *   o CSV vazio Sem título, sem perguntar, na pasta clicada ou na das notas
+ *   novas, e o abre com o título em edição, como o Bases (D-097); "Converter para UTF-8…" grava o CSV novo ao lado (D-035).
  * - A leitura compartilhada (ReadCache, D-026), pelo caminho na vault, é de
  *   quem só lê (o bloco e a prévia); o modify, delete, create e rename de um
  *   .csv a descartam; uma mudança da configuração redesenha também os blocos
@@ -48,7 +49,7 @@
  * Sem teste automático (depende do Obsidian); aceite da fase 2, item 3.
  *
  * REFERÊNCIAS
- * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092, D-095.
+ * Especificação, seções 2.2, 2.9, 3.2, 4.2, 5.2, 6.2, 7.2 e 8. D-021, D-026, D-035, D-036, D-037, D-039, D-043, D-044, D-077, D-080, D-083, D-084, D-085, D-092, D-095, D-097.
  *
  * NOTAS PARA IA
  * Tudo passa pela API da vault (ui/files), a mesma no desktop e no celular:
@@ -65,7 +66,7 @@ import { debounce, MarkdownView, Notice, Plugin, TFile, TFolder, type WorkspaceL
 import { GridView, VIEW_TYPE } from "./gridView.js";
 import { GRID_ACTIONS, liveGrids, type Grid, type GridHost } from "./grid.js";
 import { t, tn } from "./locale.js";
-import { askConvert, askText } from "./modals.js";
+import { askConvert } from "./modals.js";
 import { blockErrorText, blockUnderCursor, parseBlockText, previewUnderCursor, refreshEmbeds, registerEmbeds } from "./embed.js";
 import { ReadCache } from "../data/readCache.js";
 import { CsvSession } from "../data/session.js";
@@ -133,6 +134,12 @@ export default class TabulaePlugin extends Plugin implements GridHost {
       name: t("command.new_csv"),
       callback: () => void this.newCsv(),
     });
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (!(file instanceof TFolder)) return;
+        menu.addItem((item) => item.setSection("action-primary").setTitle(t("command.new_csv")).setIcon("table").onClick(() => void this.newCsv(file)));
+      }),
+    );
     this.addCommand({
       id: "convert-csv",
       name: t("command.convert_csv"),
@@ -235,15 +242,15 @@ export default class TabulaePlugin extends Plugin implements GridHost {
     return this.app.workspace.openLinkText(view === "" ? file.path : `${file.path}#${view}`, "", false);
   }
 
-  /** Novo CSV (GRD-03): o arquivo vazio na pasta da nota aberta; a grade abre nele (D-025). */
-  private async newCsv(): Promise<void> {
-    const parent = this.app.workspace.getActiveFile()?.parent;
-    const folder = parent instanceof TFolder && !parent.isRoot() ? parent.path : "";
-    const name = (await askText(this.app, t("csv.new_title", { folder: folder === "" ? "/" : folder }), ""))?.trim();
-    if (!name) return;
-    const file = await createCsv(this.app, folder, name);
+  /**
+   * Nova planilha (D-097): o CSV vazio Sem título na pasta dada ou na das notas
+   * novas, aberto com o título em edição, como o Bases.
+   */
+  private async newCsv(parent?: TFolder): Promise<void> {
+    const folder = parent ?? this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? "");
+    const file = await createCsv(this.app, folder.isRoot() ? "" : folder.path);
     if (typeof file === "string") new Notice(t("csv.create_failed", { reason: file }), 0);
-    else await this.app.workspace.getLeaf(false).openFile(file);
+    else await this.app.workspace.getLeaf(false).openFile(file, { eState: { rename: "all" } });
   }
 
   /** Converte para UTF-8 (D-035): o CSV novo ao lado, na codificação que a pessoa escolhe, e o novo abre. */

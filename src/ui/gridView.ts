@@ -2,7 +2,7 @@
  * src/ui/gridView.ts
  *
  * O QUE É
- * O painel do Obsidian (FileView) que abre um .csv: monta nele a grade
+ * O painel do Obsidian (EditableFileView) que abre um .csv: monta nele a grade
  * (ui/grid) e lhe passa o arquivo, a visualização pedida e o subcaminho do
  * link.
  *
@@ -17,6 +17,9 @@
  *   chave "view"); o subpath "#Nome" de um link abre a visualização com esse nome
  *   (F-06). Precedência: o subpath, o estado da folha, a visualização padrão
  *   (a primeira da ordem, D-068).
+ * - O título do painel é o nome do arquivo e se edita ali mesmo, como no
+ *   Bases (EditableFileView): renomear pelo título renomeia o CSV. A
+ *   visualização aberta fica na barra, fora do título (D-097).
  * - grid é a grade do painel: os comandos agem nela; a visualização padrão
  *   vem da configuração do CSV que ela lê (grid.csv()).
  *
@@ -28,7 +31,7 @@
  * Sem teste automático (DOM do Obsidian); aceite da seção 8.
  *
  * REFERÊNCIAS
- * DEC-87. Especificação, seções 2.4 e 4.2. D-068, D-088.
+ * DEC-87. Especificação, seções 2.4 e 4.2. D-068, D-088, D-097.
  *
  * NOTAS PARA IA
  * Nada de regra da grade aqui: o painel só a monta e repassa.
@@ -37,22 +40,20 @@
  * Nenhuma decisão local.
  */
 
-import { FileView, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { EditableFileView, type TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { Grid, type GridHost } from "./grid.js";
 import { defaultView } from "../view/config.js";
+import { t } from "./locale.js";
 
 export const VIEW_TYPE = "tabulae-grid";
 
-export class GridView extends FileView {
+export class GridView extends EditableFileView {
   readonly grid: Grid;
 
   constructor(leaf: WorkspaceLeaf, host: GridHost) {
     super(leaf);
     this.grid = this.addChild(
-      new Grid(this.app, this.contentEl, host, {
-        saveState: () => this.app.workspace.requestSaveLayout(),
-        titleChanged: () => (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.(),
-      }),
+      new Grid(this.app, this.contentEl, host, { saveState: () => this.app.workspace.requestSaveLayout() }),
     );
   }
 
@@ -61,7 +62,7 @@ export class GridView extends FileView {
   }
 
   getDisplayText(): string {
-    return this.grid.title();
+    return this.file?.basename ?? t("view.empty_title");
   }
 
   getIcon(): string {

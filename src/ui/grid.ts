@@ -22,7 +22,7 @@
  * - new Grid(app, elemento, host, frame) monta a grade no elemento; open(file)
  *   abre o CSV, close() o fecha; o Component descarregado devolve a sessão.
  *   liveGrids são as grades montadas, nos painéis e nos blocos.
- * - O frame diz onde ela está: saveState e titleChanged são do painel; block
+ * - O frame diz onde ela está: saveState é do painel; block
  *   é o bloco da nota (D-088): o filtro do bloco junto (E) com o da
  *   visualização, o filtro que não se avalia na faixa e sem linhas; limit
  *   no lugar do da visualização; columns fixa as colunas mostradas. O
@@ -54,8 +54,7 @@
  *   O botão direito no cabeçalho de um grupo só abre o menu (D-092).
  *   Ctrl++ insere e Ctrl+- apaga a linha, como no LibreOffice; Ctrl+G vai
  *   para a linha; Ctrl+F busca, F3 e Shift+F3 repetem.
- * - openSubpath("#Nome") abre a visualização com esse nome (F-06); title()
- *   é o nome do CSV e o da visualização, para o título do painel.
+ * - openSubpath("#Nome") abre a visualização com esse nome (F-06).
  * - Toda mudança da visualização vale na hora e é guardada na visualização aberta (D-022).
  * - A linha nova é vazia, no fim do arquivo, em todo tipo de visualização; a
  *   coluna nova entra no cabeçalho na hora, vazia, e na tela à direita da
@@ -178,7 +177,7 @@
  * DEC-83, DEC-86, DEC-87, DEC-88, DEC-89. Especificação, seções 2.4 a 2.7, 3.2 a 3.5, 4.2, 5.2, 6.2 e 8. D-009, D-011,
  * D-019, D-022, D-023, D-024, D-027, D-028, D-030,
  * D-035, D-036, D-037, D-040, D-041, D-043, D-044,
- * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093, D-094, D-095.
+ * D-045, D-049, D-050, D-051, D-052, D-053, D-054, D-055, D-056, D-057, D-059, D-060, D-061, D-063, D-065, D-066, D-067, D-068, D-069, D-070, D-071, D-072, D-075, D-076, D-077, D-078, D-080, D-081, D-082, D-083, D-085, D-087, D-088, D-089, D-090, D-091, D-092, D-093, D-094, D-095, D-097.
  *
  * NOTAS PARA IA
  * O desenho é refeito inteiro a cada quadro de rolagem (só as células
@@ -315,13 +314,11 @@ export interface GridHost {
 
 /**
  * Onde a grade está montada: o painel do arquivo ou o bloco de uma nota.
- * saveState guarda a visualização aberta no estado da folha; titleChanged
- * avisa que o nome da visualização mudou; block traz o que o bloco
+ * saveState guarda a visualização aberta no estado da folha; block traz o que o bloco
  * acrescenta (DEC-87, D-088).
  */
 export interface GridFrame {
   saveState?(): void;
-  titleChanged?(): void;
   block?: GridBlock;
 }
 
@@ -409,12 +406,6 @@ export class Grid extends Component {
 
   onload(): void {
     liveGrids.add(this);
-  }
-
-  /** O nome da visualização aberta, para o título do painel. */
-  title(): string {
-    const name = this.file?.basename ?? t("view.empty_title");
-    return this.viewName ? `${name} · ${this.viewName}` : name;
   }
 
   /** O subcaminho "#Nome" de um link abre a visualização com esse nome (F-06). */
@@ -925,7 +916,6 @@ export class Grid extends Component {
     this.active = { row: 0, col: 0 };
     if (fromLink) this.place.saveState?.();
     this.refresh();
-    this.place.titleChanged?.();
   }
 
   /**

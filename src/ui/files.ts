@@ -17,8 +17,9 @@
  *   devolve "changed" quando outro programa gravou depois da leitura.
  * - readTable(app, caminho) lê e monta a Table (a leitura compartilhada do
  *   bloco e da prévia); lança Error com a frase do motivo.
- * - createCsv(app, pasta, nome) cria o CSV vazio; devolve o TFile ou a frase
- *   do motivo.
+ * - createCsv(app, pasta) cria o CSV vazio com o primeiro nome livre da
+ *   pasta (Sem título, Sem título 1…, como o Obsidian e o Bases, D-097);
+ *   devolve o TFile ou a frase do motivo.
  * - ENCODINGS são as codificações da conversão (nomes do TextDecoder);
  *   convertPreview(app, arquivo, codificação) decodifica e lê, sem gravar
  *   (o ConvertPreview que a janela da conversão mostra);
@@ -39,7 +40,7 @@
  * tests/csv.test.ts e tests/session.test.ts.
  *
  * REFERÊNCIAS
- * Especificação, seção 8.3. D-035, D-036, D-080.
+ * Especificação, seção 8.3. D-035, D-036, D-080, D-097.
  *
  * NOTAS PARA IA
  * A lixeira é a do fileManager.trashFile, que segue a escolha da pessoa nas
@@ -57,7 +58,7 @@ import { TFile, type App } from "obsidian";
 import { decodeCsv, parseCsv } from "../data/csv.js";
 import type { CsvFile } from "../data/session.js";
 import { buildTable, type Table } from "../data/table.js";
-import { errorText } from "./locale.js";
+import { errorText, t } from "./locale.js";
 import type { ConvertPreview } from "./modals.js";
 
 export const ENCODINGS = ["windows-1252", "iso-8859-15", "macintosh", "utf-16le", "utf-16be"] as const;
@@ -98,9 +99,10 @@ function sibling(file: TFile, name: string): string {
   return file.parent && !file.parent.isRoot() ? `${file.parent.path}/${name}` : name;
 }
 
-export async function createCsv(app: App, folder: string, name: string): Promise<TFile | string> {
-  const path = folder === "" ? `${name}.csv` : `${folder}/${name}.csv`;
-  if (app.vault.getAbstractFileByPath(path)) return errorText("file.exists", { path });
+export async function createCsv(app: App, folder: string): Promise<TFile | string> {
+  const base = (folder === "" ? "" : `${folder}/`) + t("csv.untitled");
+  let path = `${base}.csv`;
+  for (let n = 1; app.vault.getAbstractFileByPath(path); n++) path = `${base} ${n}.csv`;
   try {
     return await app.vault.create(path, "");
   } catch (e) {
